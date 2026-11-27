@@ -6,6 +6,16 @@ import { chromium } from 'playwright'
 import { docsRoot } from '../.vitepress/public-pages.mjs'
 import { diagrams, checkDiagrams } from '../.vitepress/diagram-source.mjs'
 
+function normalizeSvg(svg) {
+  return svg.replace(/<svg\b([^>]*)>/, (tag, attrs) => {
+    const box = attrs.match(/\bviewBox="[^"]*\s([\d.]+)\s+([\d.]+)"/)
+    if (!box) return tag
+    const [, width, height] = box
+    const cleaned = attrs.replace(/\s+\b(?:width|height)="[^"]*"/g, '')
+    return `<svg${cleaned} width="${width}" height="${height}">`
+  })
+}
+
 if (process.argv.includes('--check')) {
   checkDiagrams()
   console.log(`流程图校验通过（${diagrams().length} 个 SVG）`)
@@ -39,7 +49,7 @@ if (process.argv.includes('--check')) {
       for (const source of pending) {
         const svg = await page.evaluate(async ({ code, hash }) =>
           (await window.mermaid.render(`graph${hash}`, code)).svg, source)
-        writeFileSync(path.join(dir, `${source.hash}.svg`), svg + '\n')
+        writeFileSync(path.join(dir, `${source.hash}.svg`), normalizeSvg(svg) + '\n')
         console.log(`生成 ${source.page} → ${source.hash}.svg`)
       }
     } finally {

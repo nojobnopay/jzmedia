@@ -9,7 +9,7 @@
 | `screenshots/` | 正式教程 WebP 截图 | 按下表选择负责该场景的拍摄脚本 |
 | `previews/onboarding/` | 新手向导截图与旧入口跳转页 | `scripts/capture_docs.py`；`index.html` 保留为帮助站兼容入口 |
 | `videos/` | 连续操作录屏；每段包含 `.mp4`、`.webp` 封面和 `.vtt` 字幕 | `scripts/capture_docs.py` |
-| `diagrams/` | 既有媒体库关系、入库流程与电影整理概念 SVG | `scripts/capture_docs_diagrams.py`；新增目录关系优先用响应式 HTML |
+| `diagrams/` | 早期媒体库关系、入库流程与电影整理概念 SVG（清单归档保留） | `scripts/capture_docs_diagrams.py`；现行页面已改用 `DocLibraryMap`、`DocIngestionFlow` 与正文路径示例 |
 | `illustrations/` | 投屏设备的桌面与移动构图 WebP | `design/doc-illustrations/` 母版与 `scripts/build_design.py` |
 | `design/` | 帮助站使用的品牌 SVG、favicon 及位图 | `design/` 母版与 `scripts/build_design.py`；不直接修改生成物 |
 
@@ -37,7 +37,7 @@
 | `capture_docs.py --only subtitles` | 已入库演示的轨道快捷面板、字幕调整和本地字幕录屏 |
 | `capture_docs.py --only onboarding-mobile` | 全新隔离实例的手机欢迎卡与四步向导面板 |
 | `capture_docs.py --only player` | 已入库演示实例的播放信息与实际 720p 输出 |
-| `capture_docs_diagrams.py` | 三个业务概念 SVG |
+| `capture_docs_diagrams.py` | 三个早期业务概念 SVG（清单归档保留） |
 | `build_design.py` | 从 `design/doc-storyboards.json` 与场景母版生成响应式演示数据、两张 WebP 及逐文件清单 |
 
 ### 运行方式与来源边界

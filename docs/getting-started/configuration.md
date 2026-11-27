@@ -128,7 +128,8 @@ Compose 的 `${变量:-默认值}` 用于替换 YAML 中的值，`env_file` 则�
 | `MEDIA_ROOT` / `DATA_DIR` | 宿主默认 `./media` / `./data` | Docker 示例设置为 `/app/media` / `/app/data`，须与容器内挂载目标一致 |
 | `TZ` | Docker 镜像与主 Compose 默认 `Asia/Shanghai` | 容器本地时区，用于闲时时段和本地日志时间；可覆盖为其他时区。宿主直接运行沿用宿主时区 |
 | `UID` / `GID` | 主 Compose 缺省为 `0` / `0`；示例文件为 `1000` / `1000` | 按实际用户改 `user` 或这两个变量；`docker run` 用 `--user` |
-| `LOG_LEVEL` | `INFO` | 应用日志；排障可短期用 DEBUG |
+| `ENV` | `dev` | 仅用于启动日志标注运行环境，不改变日志级别 |
+| `LOG_LEVEL` | `INFO` | 应用日志级别；排障可短期用 `DEBUG` |
 
 `MEDIA_ROOT` 不会改写已登记的库路径；已有 `/media` 部署按[旧路径兼容说明](deployment.md#legacy-media-path)保留映射。
 

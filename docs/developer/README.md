@@ -44,4 +44,4 @@ Android TV 是独立 Gradle 工程，可单独进行[日常构建（GitHub）](h
 - 电视主要播放流程与 ASS/SSA 原生渲染已通过真机验证，当前统一发行默认交付 Debug 试装 APK；设备验收依据及正式签名升级限制见[电视端状态与发布（GitHub）](https://github.com/nojobnopay/jzmedia/blob/main/docs/roadmap/android-tv.md)。
 - 运行数据、媒体、凭据与 `docs/private/` 不进入文档发布包；私有记录不因被 Git 忽略就视为废弃文件。
 
-现有接口以本目录参考为准。贡献前检查本地工作区根目录 `AGENTS.md`（该文件仅存于本地，不入库）。[返回文档导航](../README.md)。
+现有接口以本目录参考为准。贡献前检查本地工作区根目录 `AGENTS.md`（根 `AGENTS.md` 含本机环境信息，仅存于本地不入库；电视端 `android-tv/AGENTS.md` 随仓库维护）。[返回文档导航](../README.md)。

@@ -15,7 +15,7 @@
 | [check_python.py](check_python.py) | 严格运行 Python 静态检查，仅保留固定导出门面与同名重导出例外。 |
 | [build_frontend.py](build_frontend.py) | 按输入摘要构建 `frontend/dist/`；由 `start.sh` 调用，包含删除检测。 |
 | [build_docs.py](build_docs.py) | 按输入摘要构建 `docs/.vitepress/dist/`；由 `start.sh` 调用，排除私有资料、路线图和历史报告。 |
-| [build_design.py](build_design.py) | 从 `design/` 母版生成跨端资产、令牌、用途清单及文档演示图片目录；`--check` 只校验，品牌位图使用 `--render-brand`。详见[设计资产](../design/README.md)。 |
+| [build_design.py](build_design.py) | 从 `design/` 母版生成跨端资产、令牌、用途清单及文档演示图片目录；调用 [design_doc_storyboards.py](design_doc_storyboards.py) 生成帮助站分镜与插图清单。`--check` 只校验，品牌位图使用 `--render-brand`。详见[设计资产](../design/README.md)。 |
 | [check_docs_links.py](check_docs_links.py) | 检查仓库 Markdown 的本地链接、锚点和代码围栏。 |
 
 链接检查默认跳过依赖、构建产物、运行数据和私有目录；`--root docs` 可限定范围。帮助站渲染结果另用 `npm --prefix docs run check`。
@@ -32,12 +32,27 @@
 | [smoke_settings_ui.mjs](smoke_settings_ui.mjs) | 应用数据总预算与缓存分配、设置草稿离开保护、扫描整理工具栏、文件操作与预览、合成片源播放及 ASS 全屏合成。 |
 | [smoke_casting.mjs](smoke_casting.mjs) | 合成电影/分集、真实手机播放器、隔离后端与模拟 DLNA 接收端；需要项目 `.venv` 和已安装的 FFmpeg/FFprobe，不搜索真实设备。 |
 | [smoke_ai_ui.mjs](smoke_ai_ui.mjs) | 智能设置、搜索和匹配，模型及 API 均为模拟。 |
+| [smoke_assistant_player_diagnosis.mjs](smoke_assistant_player_diagnosis.mjs) | 小映在线播放故障诊断、临时直连比对与确认复测。 |
+| [smoke_assistant_source_migration.mjs](smoke_assistant_source_migration.mjs) | 小映在线视频源换址预览、镜像沿用与换片库流程。 |
+| [smoke_online_ui.mjs](smoke_online_ui.mjs) | 在线视频源配置、浏览、详情、长剧选集、记录与主机授权界面；`--capture-docs` 更新教程图。 |
+| [smoke_online_catalog.mjs](smoke_online_catalog.mjs) | 在线目录浏览、分类/年份筛选与详情读取。 |
+| [smoke_online_search.mjs](smoke_online_search.mjs) | 在线渐进搜索会话、组合筛选与续查。 |
+| [smoke_online_player.mjs](smoke_online_player.mjs) | 在线播放会话、备用线路推荐与切换。 |
+| [smoke_online_state.mjs](smoke_online_state.mjs) | 在线收藏、续播进度与清除历史的设备/模式隔离。 |
+| [smoke_online_cache.mjs](smoke_online_cache.mjs) | 在线剧集持久缓存任务管理与本地缓存播放。 |
+| [smoke_online_range.mjs](smoke_online_range.mjs) | 在线媒体网关 Range 透传与 HLS 预取缓存。 |
+| [smoke_online_prototype.mjs](smoke_online_prototype.mjs) | 在线点播端到端原型回归。 |
 | [smoke_movie_context.mjs](smoke_movie_context.mjs) | 电影详情切换时的写入目标、迟到响应及离开页面保护；使用真实 Vue 页面与隔离 API。 |
 | [smoke_browse_filters.mjs](smoke_browse_filters.mjs) | 电影/剧集筛选的真实 Vue 页面与模拟 API。 |
 | [smoke_tv_airing.mjs](smoke_tv_airing.mjs) | 剧集播出/收藏、官方目录、库范围、每周推荐与维护状态。 |
+| [smoke_tv_ingest.mjs](smoke_tv_ingest.mjs) | 统一剧集入库检查、资料补全、整理预览与待办决定。 |
+| [smoke_mobile_settings_ui.mjs](smoke_mobile_settings_ui.mjs) | 手机视口设置目录、分区导航与底部操作栏。 |
+| [smoke_mobile_files_ui.mjs](smoke_mobile_files_ui.mjs) | 手机视口文件管理、预览与扫描提醒。 |
+| [smoke_seek_preview.mjs](smoke_seek_preview.mjs) | 播放器进度条拖动缩略图预览与定位。 |
 | [smoke_design_system.mjs](smoke_design_system.mjs) | 组件和资产目录；`--capture` 保存截图，`--demo` 启动可交互图鉴。 |
 | [ui_visual_review.mjs](ui_visual_review.mjs) | 多视口页面审查与改前/改后比较。 |
 | [capture_ui_pages.mjs](capture_ui_pages.mjs) | 主要页面的桌面/手机截图、溢出、浏览器错误及控件尺寸。 |
+| [probe_online_sources.py](probe_online_sources.py) | 在线视频源目录与媒体样本连通性探测；配合 [probe_online_hls.mjs](probe_online_hls.mjs) 核验 HLS 播放链路。 |
 
 ### 选择验证范围与输出
 
@@ -56,7 +71,7 @@
 | --- | --- |
 | [preview_onboarding.py](preview_onboarding.py) | 临时数据库与合成媒体演示，不读取项目 `.env`。 |
 | [capture_docs.py](capture_docs.py) | 拍摄向导、字幕、整理和播放器教程。 |
-| [capture_docs_diagrams.py](capture_docs_diagrams.py) | 生成 `docs/assets/diagrams/` 中的可编辑业务流程 SVG。 |
+| [capture_docs_diagrams.py](capture_docs_diagrams.py) | 生成 `docs/assets/diagrams/` 中归档保留的早期业务概念 SVG。 |
 | [capture_docs_manifest.py](capture_docs_manifest.py) | 更新 `docs/assets/manifest.json` 中对应素材信息，保留其他拍摄批次及未变化素材的来源。 |
 
 ### 演示与拍摄的前后关系

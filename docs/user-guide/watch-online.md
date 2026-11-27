@@ -225,10 +225,10 @@ HLS 点播时，服务器会提前读取后续片段。暂停时可保持页面�
 
 | 来源 | 在 jzmedia 中使用 | 获取地址与公告 |
 |---|---|---|
-| 量子资源 | 选择模板，或填 `https://lzzyapi.com/api.php/provide/vod/`。新主接口使用 `lzm3u8` 直链 | [量子帮助中心](https://lzizy.net/index.php/help.html) · [播放与封面域名公告](https://lzizy.net/index.php/macrep.html) |
-| 暴风资源 | 选择模板，或填 `https://apibfzy.com/api.php/provide/vod/`。运营方说明其播放线路限制美欧出口 | [暴风帮助中心](https://bfzy.tv/index.php/help.html) · [域名变更公告](https://bfzy.tv/index.php/macrep.html) |
-| 非凡资源 | 帮助页列出带 `?ac=list` 和 `?ac=detail` 的例子，填写 `http://api.ffzyapi.com/api.php/provide/vod/` 即可。2026-11-20 开发机直连该 HTTP 目录失败 | [非凡帮助中心](https://ffzy.tv/help/) |
-| 开放样例目录 | 直接选择模板。目录在 jzmedia 内，只含 Blender 的 **Big Buck Bunny**。影片来自官方站点，完整播放须保留片尾署名 | [官方影片发布页](https://video.blender.org/videos/watch/bf1f3fb5-b119-4f9f-9930-8e20e892b898) · [原项目与 CC BY 3.0 许可](https://peach.blender.org/about/) |
+| 量子资源 | 选模板，或填 `https://lzzyapi.com/api.php/provide/vod/`（`lzm3u8` 直链） | [量子帮助中心](https://lzizy.net/index.php/help.html) · [播放与封面域名公告](https://lzizy.net/index.php/macrep.html) |
+| 暴风资源 | 选模板，或填 `https://apibfzy.com/api.php/provide/vod/`（播放线路限制美欧出口） | [暴风帮助中心](https://bfzy.tv/index.php/help.html) · [域名变更公告](https://bfzy.tv/index.php/macrep.html) |
+| 非凡资源 | 填 `http://api.ffzyapi.com/api.php/provide/vod/`（不带 `?ac=` 参数） | [非凡帮助中心](https://ffzy.tv/help/) |
+| 开放样例目录 | 选模板；内置 Blender **Big Buck Bunny**，完整播放须保留片尾署名 | [官方影片发布页](https://video.blender.org/videos/watch/bf1f3fb5-b119-4f9f-9930-8e20e892b898) · [原项目与 CC BY 3.0 许可](https://peach.blender.org/about/) |
 
 2026-11-20 核对时，开发机与 NAS 直连量子、暴风这两个主接口均读到首页 20 项。量子两个媒体主机返回了有效 HLS 清单与少量分片；整片播放和后续可用性仍取决于节目、时间和服务器出口。需要自行控制可用性的片库，可使用自有或获授权的节目，通过可达的公网 MacCMS JSON 目录提供 MP4 或未加密的 HLS 点播。Blender 的其他开放影片可在发行方目录查找；中文电视剧、纪录片也可直接到央视节目官网观看。[Blender 开放影片](https://studio.blender.org/films/) · [央视节目官网](https://tv.cctv.com/)
 

@@ -5,7 +5,6 @@ import { storyboards } from '../storyboards.mjs'
 
 const props = defineProps({ story: { type: String, required: true } })
 const storyboard = computed(() => storyboards[props.story])
-const headingTag = computed(() => storyboard.value?.kind === 'casting' ? 'h4' : 'h2')
 const id = useId()
 const root = ref(null)
 const enhanced = ref(false)
@@ -114,7 +113,7 @@ onBeforeUnmount(() => {
         :data-frame="index + 1"
         :aria-labelledby="`${id}-heading-${index + 1}`"
       >
-        <component :is="headingTag" :id="`${id}-heading-${index + 1}`" class="doc-storyboard-heading">{{ frame.heading }}</component>
+        <p :id="`${id}-heading-${index + 1}`" class="doc-storyboard-heading">{{ frame.heading }}</p>
         <p v-if="frame.summary && frame.summary !== frame.heading" class="doc-storyboard-summary">{{ frame.summary }}</p>
         <DocLibraryStory v-if="storyboard.kind === 'binding' || storyboard.kind === 'tree'" :kind="storyboard.kind" :frame="frame" />
         <dl v-if="frame.participants?.length" class="doc-casting-participants">

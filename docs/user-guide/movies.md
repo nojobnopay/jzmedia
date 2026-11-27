@@ -1,5 +1,11 @@
 ---
 search: false
+prev:
+  text: 按任务使用 jzmedia
+  link: /user-guide/README.html
+next:
+  text: 找片与筛选
+  link: /user-guide/find-movies.html
 ---
 
 # 电影、合集与人物

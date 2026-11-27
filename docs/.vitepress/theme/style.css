@@ -8,8 +8,11 @@
 }
 .dark { --vp-c-brand-1: #ff899e; --vp-c-brand-2: #ff657f; --vp-c-brand-3: #df3656; }
 .vp-doc { line-height: 1.85; }
-.vp-doc p, .vp-doc li { overflow-wrap: anywhere; }
+.vp-doc p, .vp-doc li, .vp-doc td, .vp-doc td code { overflow-wrap: anywhere; }
 .vp-doc img { border-radius: 10px; }
+@media (min-width: 641px) {
+  .vp-doc th:first-child, .vp-doc td:first-child { min-width: 7.5em; }
+}
 .doc-step { border: 1px solid var(--vp-c-divider); border-radius: 16px; margin: 24px 0; padding: 22px; }
 .vp-doc h3 + .doc-step { margin-top: 16px; }
 .doc-step-body > :last-child { margin-bottom: 0; }
@@ -21,7 +24,7 @@
 .doc-step-image .doc-figure:last-child { margin-bottom: 0; }
 .docs-home-content { max-width: 1184px; padding: clamp(24px, 6vw, 72px) 32px 0; margin: auto; }
 .docs-home-intro { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; gap: clamp(32px, 5vw, 72px); }
-.docs-home-intro .doc-figure { width: 100%; max-width: 478px; margin: 0 auto; }
+.docs-home-intro .doc-figure { width: 100%; max-width: 540px; margin: 0 auto; }
 .docs-home-copy h1 { display: flex; align-items: center; gap: 14px; font-size: clamp(30px, 4vw, 48px); line-height: 1.25; font-weight: 700; }
 .docs-home-copy h1::before { content: ''; flex: none; width: 1.6em; height: 1.6em; background: url('../../../frontend/src/assets/assistant/projector-talk.webp') center / contain no-repeat; }
 .docs-home-copy p, .docs-home-copy ul { margin-top: 16px; line-height: 1.8; }
@@ -61,6 +64,8 @@
 .doc-image-scroll.is-zoomed img { width: 200%; max-width: none; }
 .doc-image-scroll:focus-visible { outline: 2px solid var(--vp-c-brand-1); outline-offset: -3px; }
 .doc-diagram .doc-figure-frame { background: #fff; padding: 12px; }
+.dark .doc-diagram .doc-figure-frame { background: #e8ecf2; }
+.doc-diagram .doc-figure-frame img { width: auto; max-width: 100%; margin: 0 auto; }
 .doc-video video { display: block; width: 100%; height: auto; border: 1px solid var(--vp-c-divider); border-radius: 12px; }
 .doc-video-transcript { border-left: 3px solid var(--vp-c-brand-1); padding-left: 16px; }
 .task-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin: 26px 0; }

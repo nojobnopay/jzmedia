@@ -4,6 +4,8 @@
 
 数据源在 `app/store/_base.py`，使用 Python 标准库 `sqlite3`，不使用 ORM。发行版本以根 `version.properties` 为准，数据库版本由 `SCHEMA_VERSION` 单独维护。启动 `init_db()` 检查 SQLite JSON1/FTS5、建表、按 `PRAGMA user_version` 执行幂等迁移，再视需要重建索引。连接启用 WAL、`busy_timeout=5000` 和 `synchronous=NORMAL`。
 
+按主题跳转：[主要实体与本地表](#主要实体) · [剧集入库与播出表](#剧集入库检查与待办) · [在线来源、状态与缓存表](#在线来源与稳定身份) · [FTS 与字段所有权](#fts-与字段所有权) · [安全迁移步骤](#安全迁移步骤)。
+
 最近迁移为 v28 剧集目录归属及历史、v29 文件实际变更日志 `fs_changes`、v30 媒体探测帧率 `media_info.fps`、v31 独立剧集播出快照与检查队列、v32 在线来源与稳定内容身份、v33 网络档案与来源用途规则、v34 MacCMS 接口兼容选项、v35 设备及观看模式隔离的在线收藏与进度、v36 在线海报受控快照、v37 统一剧集入库待办与整理预览、v38 媒体探测与扫描的片源修订、v39 在线剧集持久缓存任务与共享资料快照。v40 为 `organize_moves` 新增 `object_identity`，撤销剧集整理时用它核对原文件或目录。当前 ffprobe 缓存版本为 `PROBE_VERSION=5`，旧探测结果在播放时重新获取；新增字段不要求用户重新扫描整库。
 
 ## 主要实体
@@ -69,6 +71,7 @@ v32 的独立在线表由 `app/store/online_schema.py` 定义，新库与迁移 
 | `online_sources` | 持久随机 `src_` ID；提供方类型、显示名称、API 基础地址、允许主机、启停、优先级和 `provider_options` |
 | `online_items` | 持久随机 `itm_` ID；`UNIQUE(source_id,kind,external_id)`，电影与剧集及不同来源彼此隔离 |
 | `online_episodes` | 持久随机 `ep_` ID；`UNIQUE(item_id,external_id)`，父项必须是在线剧集，季集号和排序为独立资料 |
+| `online_item_artwork` | v36 `app/store/online_artwork_schema.py`；以 `item_id` 保存受控海报源地址与配置指纹快照，供后续租约校验复用 |
 
 提供方外部 ID 接受文本或整数并规范化为文本；影片标题、分集排序及临时播放地址均不参与主键。资料更新保留既有 ID 与创建时间；来源改名或切换同一片库的接口地址不改变 ID，换成不同片库时应建立新来源，不能仅按同名合并。来源提供方类型创建后不可更改，停用保留配置和身份，目前不提供硬删除接口。
 

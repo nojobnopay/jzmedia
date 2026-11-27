@@ -1,5 +1,11 @@
 ---
 search: false
+prev:
+  text: 追剧与连续播放
+  link: /user-guide/watch-tv.html
+next:
+  text: 播放控件与画质
+  link: /user-guide/playback-controls.html
 ---
 
 # 播放器

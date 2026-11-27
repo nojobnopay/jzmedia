@@ -1,5 +1,11 @@
 ---
 search: false
+prev:
+  text: 影片版本与文件
+  link: /user-guide/movie-versions.html
+next:
+  text: 追剧与连续播放
+  link: /user-guide/watch-tv.html
 ---
 
 # 剧、季、集

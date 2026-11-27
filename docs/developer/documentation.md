@@ -193,7 +193,8 @@ JZMEDIA_DOCS_TARGET=pages JZMEDIA_DOCS_BASE=/jzmedia/ npm --prefix docs run test
 
 - `DocStep` 只负责图文布局：在标签前用标准 `### Step N：动作` 写步骤标题，不传 `number`、`title`。文字放默认 slot，图放 `#image` slot；桌面并排，手机按顺序排列。标签前后保留空行，让 Markdown 正常解析。
 - `DocFigure` 使用 `src`、具体描述的 `alt`、`caption`，支持查看原图。独立手机截图添加 `phone`，正文内居中显示、最大宽度为 320px，窄屏不超过可用宽度；图注仍按正文字号排版。提供 `mobile-src` 时，640px 及以下使用手机素材并采用同样的宽度上限；放大与原图链接保持打开时的素材，关闭 JavaScript 后仍能选择对应图片。桌面 `marks` 与手机 `mobile-marks` 分别按各自图片的百分比坐标标注控件，必须核对实际截图；未提供手机标注时不沿用桌面坐标。重拍后未经重新核对的旧坐标先移除，正文用实际按钮名称说明操作。不要让图注承担唯一操作说明。
-- `DocDiagram` 与图片使用相同字段。适合两层媒体库关系、扫描与整理区别、系统架构等。
+- `DocDiagram` 与图片使用相同字段，用于开发参考中的 Mermaid 架构与流程图。
+- `DocLibraryMap` 与 `DocIngestionFlow` 由页面通过 `script setup` 导入，分别以响应式网页文字展示媒体库两层关系与入库流程。
 - `DocVideo` 使用 `src`、`poster`、`captions`、`title`；slot 放等价文字步骤。视频手动播放，必须有 WebVTT 字幕和封面。
 - `DocStoryboard` 使用固定 `story` 标识：`tv-bindings`、`tv-organizing`、`casting`，例如 `<DocStoryboard story="tv-bindings" />`。默认停在第一步，可选择步骤、播放或暂停；启用减少动态效果时逐步查看。三组的步骤文字由 HTML 排版：剧集归属展示可重排的目录对应关系，整理展示前后目录树，文件名可以选择和复制；投屏使用一张按视口选择构图的设备插图。关闭 JavaScript 后保留完整顺序与含义，投屏只展示一次场景图；关键操作与限制仍写在组件外的正文中。
 
@@ -215,7 +216,7 @@ JZMEDIA_DOCS_TARGET=pages JZMEDIA_DOCS_BASE=/jzmedia/ npm --prefix docs run test
 
 插图负责表现情境，文字负责说明操作；只有关系本身需要解释时才添加连线或状态标记，不为填满版面叠加边框。移动端按 CSS 视口和读者任务重排图文；横向流程难以辨认时改为纵向步骤或独立构图，通过 `picture` 等方式选择适合的素材。文字优先由网页排版，不随整张图缩小；不按每款设备的物理分辨率复制整套内容。
 
-分镜的文字、关系和状态维护在仓库 `design/doc-storyboards.json`，投屏设备的桌面与移动 AI 静态场景母版及来源记录位于 `design/doc-illustrations/`。运行 `python3 scripts/build_design.py` 生成两张 WebP、主题的 `storyboards.mjs` 与逐文件素材清单，再运行同一命令的 `--check` 检查；不要手改生成物。目录关系、前后路径与投屏步骤由响应式网页表达，AI 场景不包含准确控件与操作证据；本流程不代表特定模型或 GIF 输出已实测。既有媒体库、入库与电影整理三张概念 SVG 仍由 `scripts/capture_docs_diagrams.py` 维护。
+分镜的文字、关系和状态维护在仓库 `design/doc-storyboards.json`，投屏设备的桌面与移动 AI 静态场景母版及来源记录位于 `design/doc-illustrations/`。运行 `python3 scripts/build_design.py` 生成两张 WebP、主题的 `storyboards.mjs` 与逐文件素材清单，再运行同一命令的 `--check` 检查；不要手改生成物。目录关系、前后路径与投屏步骤由响应式网页表达，AI 场景不包含准确控件与操作证据；本流程不代表特定模型或 GIF 输出已实测。`docs/assets/diagrams/` 中的三张早期业务概念 SVG 由 `scripts/capture_docs_diagrams.py` 保留在清单中，现行用户手册已改用 `DocLibraryMap`、`DocIngestionFlow` 与正文路径块。
 
 资源目录为仓库 `docs/assets/screenshots/`、`docs/assets/videos/`、`docs/assets/diagrams/` 与 `docs/assets/illustrations/`；新手图位于 `docs/assets/previews/onboarding/`。新素材逐文件信息记录在仓库 `docs/assets/manifest.json`，批次来源和旧素材基线保留在 `docs/assets/README.md`。历史真实库截图与新隔离演示截图分别标明，不将移动模拟当作真机测试。
 
@@ -258,7 +259,7 @@ python3 -m venv /tmp/jzmedia-docs-python
 
 脚本限制目标为 `/tmp/jzmedia-preview-*`，拒绝主服务端口，录屏流程校验视频编码、30–90 秒时长及 10 MB 大小上限。演示启动器复制已构建的帮助站供本地预览；尚未构建时，旧 `/preview/index.html` 展示构建命令和继续配置链接。原始截图、WebM 与运行校验文件留在拍摄器打印的 `/tmp/jzmedia-docs-capture-*`，不随仓库发布。
 
-仓库 `docs/assets/manifest.json` 保存素材关联信息、时长、体积与校验值，`docs/assets/README.md` 记录基线。拍摄成功后自动更新本次实际拍摄项，内容哈希相同的重新拍摄也会记录此次核对；仅单独运行 `scripts/capture_docs_manifest.py` 整理清单时，未变化素材保留原来源和日期。三段视频保留真实操作时长、无旁白，中文说明由 WebVTT 字幕提供。用户概念图由 `scripts/capture_docs_diagrams.py` 生成，图表源可维护，不依赖截图中的文字。
+仓库 `docs/assets/manifest.json` 保存素材关联信息、时长、体积与校验值，`docs/assets/README.md` 记录基线。拍摄成功后自动更新本次实际拍摄项，内容哈希相同的重新拍摄也会记录此次核对；仅单独运行 `scripts/capture_docs_manifest.py` 整理清单时，未变化素材保留原来源和日期。三段视频保留真实操作时长、无旁白，中文说明由 WebVTT 字幕提供。早期三张概念 SVG 由 `scripts/capture_docs_diagrams.py` 生成并归档保留在清单中。
 
 ### 同数据的整页审查与教程截图
 

@@ -1,5 +1,11 @@
 ---
 search: false
+prev:
+  text: 帮助首页
+  link: /index.html
+next:
+  text: 配置并播放第一部内容
+  link: /user-guide/onboarding.html
 ---
 
 # 按任务使用 jzmedia

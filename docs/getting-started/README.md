@@ -1,5 +1,11 @@
 ---
 search: false
+prev:
+  text: 帮助首页
+  link: /index.html
+next:
+  text: 安装 jzmedia
+  link: /getting-started/deployment.html
 ---
 
 # 安装与维护
