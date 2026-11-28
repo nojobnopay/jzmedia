@@ -70,6 +70,13 @@ export function useAiDiscovery({ kind, mediaId, ordinaryQuery, selection, route,
     Object.assign(state, fresh(), { open: true, wallTop: state.wallTop })
     focusInput(true)
   }
+  function start(question) {
+    if (!allowed() || disposed) return
+    if (state.open) restart()
+    else open({ reveal: true })
+    state.draft = question
+    return submit()
+  }
   function changeDraft(value) {
     if (state.busy && !state.refreshing) cancel()
     state.draft = value
@@ -183,5 +190,5 @@ export function useAiDiscovery({ kind, mediaId, ordinaryQuery, selection, route,
   }, { flush: 'sync' })
   watch(() => viewing?.suspended, paused => { if (paused) cancel() }, { flush: 'sync' })
   onScopeDispose(() => { disposed = true; cancel() })
-  return { state, input, open, close, restart, cancel, fill, changeDraft, submit, ask, searchPublic, retry, remember, restore }
+  return { state, input, open, close, restart, start, cancel, fill, changeDraft, submit, ask, searchPublic, retry, remember, restore }
 }

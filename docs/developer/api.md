@@ -818,6 +818,8 @@ AI 服务默认关闭。所有产生外部调用的入口使用 POST，沿用应
 | `POST /api/ai/search/results/refresh` | 提交上次的 `session_id` 及同一页面与库范围，重新核实可见作品和观看状态，恢复返回位置。此请求不调用模型 |
 | `POST /api/ai/match` | `{kind:"movie"\|"tv", id}`；按该行所属视频库查候选，返回 `query/year/candidates/summary/warnings`，不更改绑定或媒体文件 |
 
+普通模式下，`movie` 或 `online` 频道的明确找片请求可收到 `mode: "local"` 和 `search_media: true`。网页将本次提交的 `question` 带入电影页的智能搜索，调用 `POST /api/ai/search/results` 查询当前媒体库。
+
 设置对话可以在本地识别明确的在线视频源换址请求，返回 `suggestion.kind = "online_source"`。`template_id` 标识内置运营方模板，`api_base_url` 可携带用户指定的公开目录地址，两项均可为空。网页让用户核对已有来源、目标地址和勾选的域名替换，同一运营方模板的已知换址按镜像更新，其他地址由用户选择片库关系，再调用相应的管理接口。聊天响应本身只生成建议。
 
 用户报告在线资源播放故障时，浏览或设置对话可返回 `diagnose_online:true` 及可空的 `diagnosis_template_id`。网页选择来源后调用播放诊断接口。启用模型时，服务端可将症状类别、已有工具结果状态和可选的只读工具名交给模型排序。模型不可用或返回未知工具时，使用本地检查顺序；网络目标和配置提案均由服务端根据实际检测结果生成。[诊断和确认请求](#online-diagnosis)

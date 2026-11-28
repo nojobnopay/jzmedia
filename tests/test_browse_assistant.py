@@ -58,6 +58,50 @@ def test_offline_conversation_can_follow_a_channel_switch(client):
     assert again["reaction"] == "dance" and again["answer"] != dance["answer"]
 
 
+@pytest.mark.parametrize("channel, question", [
+    ("movie", "我想要找一下周星驰踢足球的电影"),
+    ("online", "我想要找一下周星驰踢足球的电影"),
+    ("movie", "周星驰踢足球的是哪部电影？"),
+    ("online", "小映，请帮我搜一下《少林足球》"),
+    ("movie", "给我推荐几部我没看过的文艺片"),
+    ("movie", "最近有什么适合下班后看的喜剧片？"),
+    ("online", "我想看一部关于太空救援的电视剧"),
+    ("movie", "今年评分最高的10部电影"),
+])
+def test_explicit_find_media_hands_off_directly(client, monkeypatch, channel, question):
+    monkeypatch.setattr(browse_assistant, "call_json", lambda *args: pytest.fail("unexpected model request"))
+    response = ask(client, question, channel).json()
+    assert response == {"mode": "local", "answer": "我来用智能搜索找片。", "reaction": None, "search_media": True}
+    assert settings.usage()["requests"] == 0
+
+
+@pytest.mark.parametrize("channel, question", [
+    ("movie", "怎么用智能搜索找电影？"),
+    ("movie", "小映，先别给我推荐电影。"),
+    ("movie", "你最喜欢哪部电影？"),
+    ("movie", "帮我找一下《少林足球》的字幕"),
+    ("movie", "帮我找一下这部电影的播放进度"),
+    ("movie", "如果我说帮我找周星驰踢足球的电影，你会怎么做？"),
+    ("online", "请帮我找一下《少林足球》在哪个平台能看？"),
+    ("online", "我想继续播放刚才的电影"),
+    ("collections", "我想要找一下周星驰踢足球的电影"),
+    ("settings", "我想要找一下周星驰踢足球的电影"),
+])
+def test_find_media_does_not_interrupt_other_conversations(client, channel, question):
+    assert "search_media" not in ask(client, question, channel).json()
+
+
+def test_find_media_does_not_override_diagnosis_or_share_private_text(client, monkeypatch):
+    monkeypatch.setattr(browse_assistant, "call_json", lambda *args: pytest.fail("unexpected model request"))
+    diagnosis = ask(client, "量子在线的《少林足球》无法播放", "online").json()
+    assert diagnosis["diagnose_online"] and "search_media" not in diagnosis
+    private = ask(client, "帮我找 https://local/private 里面的电影").json()
+    assert "省略具体值" in private["answer"] and "search_media" not in private
+    history = [{"question": "请看 smb://local/private", "answer": "请省略文件地址"}]
+    private_history = ask(client, "帮我找周星驰的电影", history=history).json()
+    assert "省略具体值" in private_history["answer"] and "search_media" not in private_history
+
+
 def test_source_update_from_browsing_hands_off_without_model_or_source_access(client, monkeypatch):
     monkeypatch.setattr(browse_assistant, "call_json", lambda *args: pytest.fail("unexpected model request"))
     question = "帮我更新量子资源接口"
@@ -115,6 +159,7 @@ def test_restricted_modes_do_not_contact_a_provider(client, monkeypatch, mode):
     assert client.post("/api/viewing/mode", json={"mode": mode, "password": "123456"}).status_code == 200
     monkeypatch.setattr(browse_assistant, "call_json", lambda *args: pytest.fail("unexpected model request"))
     assert ask(client, "小映，招招手！", "collections").json()["reaction"] == "wave"
+    assert "search_media" not in ask(client, "我想要找一下周星驰踢足球的电影").json()
     answer = ask(client, "怎么选集？", "tv").json()
     assert answer["mode"] == "local" and "已收藏" in answer["answer"]
     online = ask(client, "怎么在线看？", "online").json()
@@ -163,6 +208,7 @@ def test_stale_browser_mode_cannot_send_private_turns_after_server_unlock(client
 @pytest.mark.parametrize("raw", [
     {"mode": "ai", "answer": "点 https://example.invalid/ 看看吧"},
     {"mode": "ai", "answer": "好了", "suggestion": {"kind": "display"}},
+    {"mode": "ai", "answer": "好了", "search_media": True},
     {"mode": "social", "answer": "我来了", "reaction": "delete"},
 ])
 def test_model_reply_cannot_introduce_links_or_actions(client, monkeypatch, raw):

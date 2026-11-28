@@ -110,7 +110,7 @@ const props = defineProps({
   docked: Boolean, corner: { type: String, default: 'bottom-right' },
   contextKey: { type: String, default: '' }, settingsVersion: { type: Number, default: 0 },
 })
-const emit = defineEmits(['close', 'rules-saved', 'display-saved', 'configure', 'motion', 'busy', 'update:corner', 'review-source', 'unlock-diagnosis', 'replay'])
+const emit = defineEmits(['close', 'rules-saved', 'display-saved', 'configure', 'motion', 'busy', 'update:corner', 'review-source', 'unlock-diagnosis', 'replay', 'search-media'])
 // The browser host owns completed browsing turns across routes. Settings keeps
 // its own thread in this dialog, with its grants and explicit write confirmations.
 const turns = defineModel('history', { type: Array, default: () => [] })
@@ -289,6 +289,10 @@ async function ask(resume = false) {
     arrivalTimer = setTimeout(endArrival, reaction ? 2000 : 1200)
     transient.value = null
     await nextTick()
+    if (request.signal.aborted) return
+    if (!diagnosis && browse.value && props.viewingMode === 'normal' && result.mode === 'local' && result.search_media === true) {
+      emit('search-media', text)
+    }
     if (!request.signal.aborted && panel.value?.canFocus() && (document.activeElement === document.body ||
       panel.value?.element?.contains(document.activeElement))) {
       latest.value?.focus({ preventScroll: true })

@@ -62,6 +62,11 @@ const viewingSession = { mode: 'normal', enabled: false, management_unlocked: fa
 const assistantTopics = JSON.parse(await readFile(path.join(project, 'docs/settings-assistant-topics.json'), 'utf8'))
 const assistantEndpoint = '/api/ai/settings-assistant'
 const browseAssistantEndpoint = '/api/ai/assistant'
+const assistantSearchQuestion = '我想要找一下周星驰踢足球的电影'
+const onlineDiagnosisQuestion = '为什么演示源1的在线资源无法播放？'
+const onlineDiagnosisAnswer = '模拟诊断：目录可以访问，请检查播放线路。'
+const onlineSources = ['1', '2'].map(n => ({ id: 'src_' + n.repeat(32), name: '演示源' + n,
+  config_fingerprint: n.repeat(64), capabilities: { browse: true } }))
 const ruleWrites = () => requests.filter(r => r.method === 'PUT' && r.path.endsWith('/matching-rules'))
 let beforeMatchingWrite, expectedConflictPath, beforeAssistantReply
 let suggestedSeries = []
@@ -152,6 +157,12 @@ async function mockApi(route) {
   if (key === browseAssistantEndpoint && method === 'POST') {
     assert.deepEqual(Object.keys(body).sort(), ['channel', 'history', 'question'])
     assert.ok(['movie', 'tv', 'online', 'collections', 'settings'].includes(body.channel))
+    if (['movie', 'online'].includes(body.channel) && body.question === assistantSearchQuestion) {
+      return response(route, { mode: 'local', answer: '我来用智能搜索找片。', reaction: null, search_media: true })
+    }
+    if (body.channel === 'online' && body.question === onlineDiagnosisQuestion) {
+      return response(route, { mode: 'local', answer: '我来检查来源和播放线路。', reaction: null, diagnose_online: true })
+    }
     const social = socialExamples.find(item => item.question === body.question)
     return response(route, social
       ? { mode: 'social', answer: social.answer, reaction: social.reaction }
@@ -233,9 +244,12 @@ async function mockApi(route) {
   if (key === '/api/jobs/tv-ingest/demo-tv-ingest') return response(route, { state: 'done', summary: { preview_id: 'demo-tv-ingest', plans: [], metadata_results: [], auto_prompt: false } })
   if (key === '/api/tv/ingestion-reviews') return response(route, { items: [], count: 0 })
   if (key === '/api/metadata/providers') return response(route, { providers: [] })
-  if (key === '/api/online/catalog/sources') return response(route, { enabled: true,
-    scope_token: 'a'.repeat(64), items: ['1', '2'].map(n => ({ id: 'src_' + n.repeat(32), name: '演示源' + n,
-      config_fingerprint: n.repeat(64), capabilities: { browse: true } })) })
+  if (key === '/api/online/catalog/sources') return response(route, { enabled: true, scope_token: 'a'.repeat(64), items: onlineSources })
+  if (key === '/api/online/sources' && method === 'GET') return response(route, { items: onlineSources })
+  if (key === `/api/online/sources/${onlineSources[0].id}/diagnosis` && method === 'POST') {
+    assert.equal(body.question, onlineDiagnosisQuestion)
+    return response(route, { answer: onlineDiagnosisAnswer, evidence: [] })
+  }
   if (key === '/api/online/catalog/health') return response(route, { purposes: {} })
   if (key === '/api/online/state/library') return response(route, { items: [], offset: 0, total: 0, scope_token: 'a'.repeat(64) })
   if (key === '/api/online/catalog/search' || key === '/api/online/catalog/browse') return response(route,
@@ -463,6 +477,7 @@ async function checkGlobalAssistant(go) {
   console.log('PASS 全局小映四频道、跨页冷却、手机布局与静音持久化、空闲打瞌睡、唤醒及减少动态效果')
   await compareAssistantPanels(go)
   await checkChannelChat(go)
+  await checkAssistantSearch(go)
 }
 
 async function checkChannelChat(go) {
@@ -581,6 +596,58 @@ async function checkChannelChat(go) {
   await ask('返回普通模式', 'movie', [])
   viewingSession.enabled = false
   console.log('PASS 四频道提问和跨页追问、表演、手机对话、切库清空、筛选与全屏播放器内提问、观看模式隔离')
+}
+
+async function checkAssistantSearch(go) {
+  const launcher = page.getByRole('button', { name: '打开小映', exact: true })
+  const chat = page.getByRole('complementary', { name: '小映', exact: true })
+    .or(page.getByRole('dialog', { name: '小映', exact: true }))
+  const results = page.getByRole('region', { name: '智能搜索', exact: true })
+  const send = async question => {
+    await chat.getByRole('textbox').fill(question)
+    await chat.getByRole('button', { name: '发送', exact: true }).click()
+  }
+
+  await page.setViewportSize(desktop)
+  await go('/?media=2')
+  await launcher.click()
+  const helpQuestion = '怎么用智能搜索找电影？'
+  const beforeHelp = paid().length
+  const movieUrl = page.url()
+  await send(helpQuestion)
+  await chat.getByText('模拟回答：' + helpQuestion, { exact: true }).waitFor()
+  assert.equal(paid().length, beforeHelp, 'Help about using smart search leaves it idle')
+  assert.equal(page.url(), movieUrl)
+  assert.equal(await results.isVisible(), false)
+
+  for (const channel of ['movie', 'online']) {
+    if (channel === 'online') {
+      const nav = page.getByRole('navigation', { name: '主导航' })
+      await nav.getByRole('link', { name: '在线', exact: true }).click()
+      await page.getByRole('button', { name: '我的记录', exact: true }).waitFor()
+      await page.setViewportSize({ width: 390, height: 844 })
+      await launcher.click()
+      const beforeDiagnosis = paid().length
+      const onlineUrl = page.url()
+      await send(onlineDiagnosisQuestion)
+      await chat.getByRole('region', { name: '在线资源诊断' }).getByText(onlineDiagnosisAnswer, { exact: true }).waitFor()
+      assert.equal(paid().length, beforeDiagnosis, 'Playback diagnosis keeps using the diagnosis workflow')
+      assert.equal(page.url(), onlineUrl)
+      assert.equal(await results.isVisible(), false)
+    }
+    const count = paid().length
+    await send(assistantSearchQuestion)
+    await results.getByRole('link', { name: '远山来信' }).waitFor()
+    await chat.waitFor({ state: 'hidden' })
+    assert.equal(requests.findLast(r => r.path === browseAssistantEndpoint).body.channel, channel)
+    assert.equal(paid().length, count + 1, 'A chat search runs one smart search')
+    assert.deepEqual(paid().at(-1).body, { kind: 'movie', media_library_id: 2, q: assistantSearchQuestion, source: 'library' })
+    assert.equal(new URL(page.url()).pathname, '/')
+    assert.equal(new URL(page.url()).searchParams.get('media'), '2')
+    assert.equal(new URL(page.url()).searchParams.has('q'), false, 'The question stays out of the URL')
+  }
+  await page.setViewportSize(desktop)
+  console.log('PASS 桌面电影和手机在线通过小映原话自动找片，保留媒体库，帮助与播放诊断留在原流程')
 }
 
 // Read the rendered surfaces so a channel-specific rule or a missing color

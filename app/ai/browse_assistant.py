@@ -1,4 +1,4 @@
-"""Read-only conversations about browsing. The assistant never queries the media library."""
+"""Read-only browsing replies and handoffs for explicit requests."""
 import json
 import re
 from typing import Literal, NamedTuple
@@ -61,6 +61,46 @@ _INSTRUCTION = """你是 jzmedia 的小放映机“小映”。结合用户的�
 
 _CHANNEL_NAMES = {"movie": "电影", "tv": "剧集", "collections": "合集", "online": "在线", "settings": "设置"}
 _CHANNEL_FOLLOWUP = re.compile(r"(?:那么?|换成|换作|如果是)?(电影|剧集|电视剧|合集|在线|设置)(?:页|页面)?(?:呢|怎么样)?[？?。！!]*")
+
+_WORK = (r"电影|影片|片名|片子|剧集|剧名|电视剧|网剧|短剧|纪录片|动画|动漫|"
+         r"(?:喜剧|故事|科幻|动作|悬疑|恐怖|文艺|爱情|战争)片")
+_MEDIA_TARGET = re.compile(rf"{_WORK}|片单|《[^》]+》|部(?:好看的|经典的|高分的)?(?:喜剧|悬疑剧|美剧|英剧|港剧|韩剧|日剧)")
+_SEARCH_REQUEST = re.compile(
+    r"^(?:(?:请(?:你)?|麻烦(?:你)?|劳驾|你?(?:可不可以|能不能|可以|能)|"
+    r"我?(?:想(?:要)?|要|需要|希望)|给我|帮(?:我|忙)|替我|为我)[，,\s]*){0,4}"
+    r"(?:用智能搜索|找(?:找|一下)?|搜(?:索|搜|一下|一搜)?|查(?:找|查|一下)?|推荐|挑选|智能搜索)"
+    r"|^我?(?:想(?:要)?|要|希望)看"
+)
+_IDENTIFY_REQUEST = re.compile(
+    rf"(?:是|在)哪(?:一)?部(?:{_WORK})|哪(?:一)?部(?:{_WORK})(?:里|中|是|有|讲|演|拍)"
+    rf"|(?:{_WORK}).{{0,20}}(?:叫(?:什么|啥)(?:名字)?|是哪(?:一)?部)"
+)
+_RECOMMEND_REQUEST = re.compile(
+    rf"(?:有什么|有啥|有哪些|有没有)(?:好看|推荐|值得看|适合).{{0,80}}(?:{_WORK})"
+    rf"|(?:{_WORK})推荐[吗嘛呢吧？?。！!\s]*$"
+)
+_RANK_REQUEST = re.compile(
+    r"^(?:今[年天]|去年|最近|近期|本[年月周]|历年)?\s*(?:评分|口碑|排名|票房|热度)"
+    r"(?:最高|最好|前[\s\d一二三四五六七八九十]+|从高到低)"
+)
+_NOT_MEDIA_SEARCH = re.compile(
+    r"怎么|怎样|如何|为什么|是什么功能|能做什么|教程|操作步骤|用法|说明书|使用说明|"
+    r"举例|比如|例如|示例|假设|假如|如果|(?:不要|别|不用)(?:再|给我|帮我)?(?:查|找|搜|推荐)|"
+    r"你(?:平时|自己|最|更|也)?(?:喜欢|爱看|最爱|看过|想看)|(?:刚才|之前)(?:提到|说过)|"
+    r"(?:哪里|哪儿|在哪(?:里|儿|个平台|个网站)?)(?:能|可以|可)?(?:看|播)|哪(?:能|可以)(?:看|播)|"
+    r"(?:能不能|能否|可不可以|是否能|是否可以)(?:看|播)|(?:能|可以)看.{0,3}吗|"
+    r"(?:有没有|是否有).{0,40}(?:可以|能)(?:看|播)|"
+    r"片源|视频源|播放地址|下载链接|资源链接|搜索功能|(?:播放|观看)(?:进度|记录|历史)|"
+    r"(?:电影|影片|剧集|》)的?(?:字幕|音轨|海报|剧照|截图|演员表|导演|影评|简介)"
+)
+
+
+def _media_search_requested(question):
+    # Interpret the current turn only. The search page receives the original query.
+    text = re.sub(r"^小映[，,、：:\s]*", "", question.strip("“”「」\"'"))
+    return bool(_MEDIA_TARGET.search(text) and not _NOT_MEDIA_SEARCH.search(text) and (
+        _SEARCH_REQUEST.match(text) or _IDENTIFY_REQUEST.search(text) or _RECOMMEND_REQUEST.search(text)
+        or _RANK_REQUEST.match(text)))
 
 
 def _tips_for(channel):
@@ -125,6 +165,8 @@ def reply(body: BrowseQuestion, mode: str):
     if cue or intent in ENCORES:
         answer, reaction = cue or (ENCORE_QUESTION, None)
         return {"mode": "social", "answer": answer, "reaction": reaction}
+    if mode == "normal" and body.channel in {"movie", "online"} and _media_search_requested(body.question):
+        return {"mode": "local", "answer": "我来用智能搜索找片。", "reaction": None, "search_media": True}
     tips = _tips_for(body.channel)
     if mode in {"private", "children"}:
         return _local(body, mode, tips, "")

@@ -1694,5 +1694,5 @@ useAssistantPage('online', () => {
     actionLabel: '查看我的收藏', run: () => showRecords('favorites'),
   })
   return { tips }
-}, diagnosisContext)
+}, { getDiagnosis: diagnosisContext })
 </script>

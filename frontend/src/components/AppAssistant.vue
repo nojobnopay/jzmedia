@@ -13,7 +13,7 @@
         :guide="guide" :initial-diagnosis-question="initialDiagnosisQuestion" :initial-diagnosis-context="resumedContext" :context-key="route.fullPath"
         :diagnosis-context="chatDiagnosisContext" :online-sources="inSettings ? settings?.dialogProps.onlineSources : undefined"
         :needs-diagnosis-unlock="viewing.enabled && !viewing.management_unlocked"
-        @unlock-diagnosis="unlockDiagnosis" @busy="busy = $event" @replay="replay"
+        @unlock-diagnosis="unlockDiagnosis" @busy="busy = $event" @replay="replay" @search-media="searchMedia"
         :viewing-mode="viewingMode" :docked="!modal" :corner="corner"
         @motion="replyMotion = $event" @close="close" @review-source="reviewSource" @update:corner="launcher?.moveToCorner($event)">
         <template #welcome>
@@ -42,6 +42,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ensureManagement, viewing } from '../viewing.js'
 import { assistantPage } from '../assistantPage.js'
 import { createAssistantRoutine } from '../assistantRoutine.js'
+import { currentMediaId, mediaSelectionRevision } from '../libraries.js'
 import { settingsAssistantHost as settings } from '../settingsAssistantHost.js'
 import { activeFocusTraps } from '../useFocusTrap.js'
 import SettingsAssistantLauncher from './SettingsAssistantLauncher.vue'
@@ -184,6 +185,31 @@ async function perform(tip) {
   if (location === route.fullPath && scope === props.scope && !props.blocked && !page.value?.blocked) {
     tips.value.find(current => current.id === tip.id)?.run?.()
   }
+}
+async function searchMedia(question) {
+  if (!open.value || props.blocked || props.viewingMode !== 'normal' || origin.value ||
+      !['movie', 'online'].includes(props.channel)) return
+  const scope = props.scope
+  const mediaRevision = mediaSelectionRevision()
+  const from = router.currentRoute.value
+  const navigating = from.path !== '/'
+  let destination = from
+  if (navigating) {
+    const media = currentMediaId()
+    const target = { path: '/', query: media ? { media } : {} }
+    const expected = router.resolve(target).fullPath
+    try { if (await router.push(target)) return } catch { return }
+    destination = router.currentRoute.value
+    if (destination.fullPath !== expected) return
+  } else {
+    reset()
+  }
+  // Let the destination register and the chat release its focus trap first.
+  await nextTick()
+  if (router.currentRoute.value !== destination || props.scope !== scope || mediaRevision !== mediaSelectionRevision() ||
+      props.blocked || activeFocusTraps.value || !page.value?.searchMedia) return
+  if (navigating) window.scrollTo({ top: 0, behavior: 'instant' })
+  page.value.searchMedia(question)
 }
 watch(manual, value => save(manualKey, value))
 watch(() => route.path, () => {

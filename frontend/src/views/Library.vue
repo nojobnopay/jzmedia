@@ -321,14 +321,15 @@ const curMediaId = ref(currentMediaId())
 const discovery = useAiDiscovery({ kind: 'movie', mediaId: curMediaId, ordinaryQuery: q, selection: sel, route, viewing })
 const ai = discovery.state
 const searchInput = discovery.input
-function setAiOpen(value, reveal = false) {
+function setAiOpen(value, { reveal = false, question = '' } = {}) {
   composing = false
   clearTimeout(suggestTimer)
   suggestSeq++
   closeSuggest()
   filtersOpen.value = false
-  if (value) discovery.open({ reveal })
-  else discovery.close()
+  if (!value) discovery.close()
+  else if (question) void discovery.start(question)
+  else discovery.open({ reveal })
 }
 
 const cwRef = ref(null)
@@ -1011,7 +1012,7 @@ useAssistantPage('movie', () => {
   if (!isChildren.value) tips.push({
     id: 'movie-discovery', manualOnly: !!items.value.length || !appliedQuery.value.trim(),
     text: '只记得电影里的一幕？打开智能搜索，描述你记得的情节就行。',
-    actionLabel: '打开智能搜索', run: () => setAiOpen(true, true),
+    actionLabel: '打开智能搜索', run: () => setAiOpen(true, { reveal: true }),
   })
   if (items.value.length || activeCount.value) tips.push({
     id: 'movie-filters', manualOnly: !!activeCount.value || !!appliedQuery.value
@@ -1020,7 +1021,7 @@ useAssistantPage('movie', () => {
     actionLabel: '打开全部筛选', run: () => { filtersOpen.value = true },
   })
   return { tips }
-})
+}, { searchMedia: question => setAiOpen(true, { question }) })
 </script>
 <style scoped>
 
