@@ -23,7 +23,7 @@ from .providers import ProviderError
 
 MAX_PAGE_BYTES = 64 * 1024
 MAX_PAGE_SECONDS = 10.0
-_API_HOSTS = frozenset({"cj.lziapi.com", "cj.lzcaiji.com"})
+_API_HOSTS = frozenset({"lzzyapi.com", "cj.lziapi.com", "cj.lzcaiji.com"})
 _LANGUAGE = Language(tree_sitter_javascript.language())
 _HEX = re.compile(r"[0-9a-fA-F]+\Z")
 _UNSAFE = re.compile(r"[\s\x00-\x1f\x7f\\]")

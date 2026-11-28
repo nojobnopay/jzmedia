@@ -17,7 +17,7 @@ from app.online.providers import ProviderError
 
 
 SOURCE = {"id": "src_" + "1" * 32, "provider": "maccms",
-          "api_base_url": "https://cj.lziapi.com/api.php/provide/vod/",
+          "api_base_url": "https://lzzyapi.com/api.php/provide/vod/",
           "allowed_hosts": ["cdn.example", "other.example"]}
 PAGE = "https://cdn.example/share/episode?source=example"
 FINGERPRINT = "a" * 64
@@ -38,7 +38,7 @@ def category(function, expected):
     assert "example" not in str(caught.value)
 
 
-@pytest.mark.parametrize("host", ["cj.lziapi.com", "cj.lzcaiji.com"])
+@pytest.mark.parametrize("host", ["lzzyapi.com", "cj.lziapi.com", "cj.lzcaiji.com"])
 @pytest.mark.parametrize("slash", ["", "/"])
 def test_official_source_recognition_is_local_and_exact(monkeypatch, host, slash):
     monkeypatch.setattr(socket, "getaddrinfo", lambda *_: pytest.fail("recognition must not use DNS"))
@@ -56,6 +56,7 @@ def test_official_source_recognition_is_local_and_exact(monkeypatch, host, slash
     "https://cj.lziapi.com/api.php/provide/vod/?token=private", "https://cj.lziapi.com/api.php/provide/vod/#x",
     "https://user:private@cj.lziapi.com/api.php/provide/vod/", "https://cj.lziapi.com:/api.php/provide/vod/",
     "https://cj.lziapi.com/api.php/provide/vod//", "https://cj.lziapi.com\\/api.php/provide/vod/",
+    "https://lzzyapi.com.evil.example/api.php/provide/vod/", "https://sub.lzzyapi.com/api.php/provide/vod/",
 ])
 def test_unrecognized_or_ambiguous_sources_are_not_enabled(api):
     source = {**SOURCE, "api_base_url": api}

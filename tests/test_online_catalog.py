@@ -151,7 +151,7 @@ def test_episode_and_line_identity_survive_refresh_sort_and_signature_changes(en
 def test_liangzi_long_detail_never_reads_pages_and_resolve_keeps_the_selected_identity(environment, monkeypatch):
     from app.online import liangzi
     environment.source = online.update_online_source(environment.source["id"], {
-        "api_base_url": "https://cj.lziapi.com/api.php/provide/vod/"})
+        "api_base_url": "https://lzzyapi.com/api.php/provide/vod/"})
     count = 1278
     page = "https://cdn.example/share/opaque"
     environment.show.update(vod_play_from="liangzi$$$lzm3u8", type_name="动漫",

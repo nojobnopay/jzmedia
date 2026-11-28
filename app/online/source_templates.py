@@ -92,7 +92,7 @@ _TEMPLATES = (
         allowed_hosts=["lzzyapi.com", "lzv34.com", "v.cdnlz28.com", "p.lzp261118.com"],
         description="第三方影视目录，主接口和备用接口由运营方帮助中心公布。",
         homepage="https://lzizy.net/index.php/help.html",
-        network_note="2026-11-20 直连主接口读到首页 20 项，并读取了两条 lzm3u8 样本的清单和少量分片。使用新主接口时请选择 lzm3u8，实际播放仍需验证。",
+        network_note="2026-11-28 本地 Docker 直连主接口读取了剧集详情，抽查同一集的 liangzi 和 lzm3u8 线路均读到视频分片。其他网络环境仍需验证播放。",
         status="api_observed",
     ),
     SourceTemplate(
