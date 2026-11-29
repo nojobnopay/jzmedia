@@ -238,6 +238,9 @@ async function mockApi(route) {
   })
   if (key === '/api/jobs/stats') return response(route, { total: 1, grouped: 1, versions: 2, needs_review: 0,
     no_match: 0, missing_files: 0, by_library: [] })
+  if (key === '/api/jobs/import-imdb' && method === 'GET') {
+    return response(route, { job_id: '', state: 'idle', done: 0, total: 0 })
+  }
   if (key === '/api/tv/stats') return response(route, { shows: 1, seasons: 2, episodes: 3, pending: 0,
     episode_review: 0, by_library: [] })
   if (key === '/api/jobs/tv-ingest') return response(route, { job_id: 'demo-tv-ingest' })
