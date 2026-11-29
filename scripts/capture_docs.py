@@ -223,7 +223,6 @@ def onboarding(browser, base, work):
     r.hold(3)
     r.click(p.get_by_role("button", name="完成引导", exact=True))
     p.get_by_role("heading", name="基本配置已完成").wait_for()
-    r.screenshot("previews/onboarding/05-complete.webp")
     r.hold(3)
     r.click(p.get_by_role("link", name=re.compile("查看详情与播放")))
     p.locator(".play-main").wait_for()
@@ -360,16 +359,6 @@ def main():
                 results["onboarding-mobile"] = onboarding_mobile(browser, base, work)
             if args.only in (None, "onboarding"):
                 results["onboarding"] = onboarding(browser, base, work)
-                mobile = browser.new_context(viewport={"width": 407, "height": 904},
-                    device_scale_factor=2, is_mobile=True, has_touch=True, locale="zh-CN")
-                page = mobile.new_page()
-                page.goto(base + "/setup")
-                page.get_by_role("heading", name="基本配置已完成").wait_for()
-                page.screenshot(path=str(work / "mobile.png"))
-                subprocess.run([binary("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y", "-i",
-                    str(work / "mobile.png"), "-quality", "86", str(ASSETS / "previews/onboarding/06-mobile.webp")], check=True)
-                CAPTURED.add("previews/onboarding/06-mobile.webp")
-                mobile.close()
             if args.only in (None, "subtitles"):
                 results["subtitles"] = subtitles(browser, base, preview, work)
             if args.only in (None, "organizing"):

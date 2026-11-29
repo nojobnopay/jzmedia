@@ -149,8 +149,12 @@
         <h3>IMDb 离线数据</h3>
         <p class="hint">用于离线查找标题、年份与 IMDb 编号。先将 title.basics.tsv 或 .gz 文件放到服务器可读目录；容器部署时填写容器内的挂载路径。</p>
         <label class="field-label" for="imdb-path">服务器文件路径</label><input id="imdb-path" v-model="imdbPath" class="wide-input" placeholder="留空使用服务器预设路径" />
-        <div class="bar"><JzButton @click="doImportImdb" :disabled="!!busy" type="button">{{ busy === 'imdb' ? '导入中…' : '导入离线数据' }}</JzButton><JzButton v-if="busy === 'imdb'" @click="cancelImportImdb" type="button">取消导入</JzButton></div>
+        <div class="bar">
+          <JzButton @click="doImportImdb" :disabled="!!busy || imdbChecking" type="button">导入离线数据</JzButton>
+          <JzButton v-if="imdbJobId" @click="cancelImportImdb" :loading="imdbCancelSending" :disabled="imdbCancelAccepted" type="button">取消导入</JzButton>
+        </div>
         <p v-if="imdbMsg" class="feedback" role="status">{{ imdbMsg }}</p>
+        <p v-if="imdbCancelError" class="feedback" role="alert">{{ imdbCancelError }}</p>
         <p class="hint">导入后，在“匹配规则”中启用“本地索引”，即可用于该视频库的资料查找。</p>
       </section>
 
@@ -256,7 +260,8 @@ const tvStats = ref(null)
 const tvStatsError = ref('')
 const movieTodos = computed(() => (stats.value?.by_library || []).filter(row => row.pending || row.missing_files))
 const tvTodos = computed(() => (tvStats.value?.by_library || []).filter(row => row.pending))
-const busy = ref(null) // auth|fts|providers|imdb
+const otherBusy = ref(null) // auth|fts|providers
+const busy = computed(() => otherBusy.value || (imdbStarting.value || imdbJobId.value ? 'imdb' : null))
 
 const authForm = ref({ token: '' })
 const authMsg = ref('')
@@ -267,7 +272,7 @@ async function saveAuth(disable = false) {
     authMsg.value = '请使用至少 8 位英文字母、数字或半角符号'
     return
   }
-  busy.value = 'auth'
+  otherBusy.value = 'auth'
   authMsg.value = ''
   try {
     const v = disable ? '' : authForm.value.token.trim()
@@ -281,13 +286,13 @@ async function saveAuth(disable = false) {
   } catch (e) {
     authMsg.value = '保存失败：' + e.message
   } finally {
-    busy.value = null
+    otherBusy.value = null
   }
 }
 
 const ftsMsg = ref('')
 async function doRebuildFts() {
-  busy.value = 'fts'
+  otherBusy.value = 'fts'
   ftsMsg.value = ''
   try {
     const d = await api('/api/jobs/rebuild-fts', { method: 'POST' })
@@ -295,7 +300,7 @@ async function doRebuildFts() {
   } catch (e) {
     ftsMsg.value = '重建失败：' + e.message
   } finally {
-    busy.value = null
+    otherBusy.value = null
   }
 }
 
@@ -329,65 +334,112 @@ function providerStateText(p) {
   return '未使用'
 }
 async function resetProvider(name) {
-  busy.value = 'providers'
+  otherBusy.value = 'providers'
   providerMsg.value = ''
   try {
     providerInfo.value = await api('/api/metadata/providers/reset', {
       method: 'POST', body: JSON.stringify({ name }) })
   } catch (e) { providerMsg.value = '操作失败：' + e.message }
-  finally { busy.value = null }
+  finally { otherBusy.value = null }
 }
 
-// IMDb 离线数据集导入（P2.5）：后台任务 + 轮询进度
+const imdbJobsPath = '/api/jobs/import-imdb'
 const imdbPath = ref('')
 const imdbMsg = ref('')
+const imdbJobId = ref('')
+const imdbChecking = ref(false)
+const imdbStarting = ref(false)
+const imdbCancelSending = ref(false)
+const imdbCancelAccepted = ref(false)
+const imdbCancelError = ref('')
+const imdbRequests = new AbortController()
 let imdbTimer = null
+
+function applyImdbStatus(job) {
+  const count = job.done ?? job.total ?? 0
+  if (job.state === 'running' || job.state === 'cancelling') {
+    imdbJobId.value = job.job_id
+    if (job.state === 'cancelling') {
+      imdbCancelAccepted.value = true
+      imdbCancelError.value = ''
+    }
+    imdbMsg.value = imdbCancelAccepted.value ? '正在取消导入，等待任务停止…' : `导入中… 已处理 ${count} 条`
+    return
+  }
+  const wasTracked = !!imdbJobId.value
+  imdbJobId.value = ''
+  imdbCancelAccepted.value = false
+  imdbCancelSending.value = false
+  imdbCancelError.value = ''
+  if (job.state === 'done') imdbMsg.value = `导入完成：${count} 条`
+  else if (job.state === 'cancelled') imdbMsg.value = `导入已取消，已写入的 ${count} 条保留`
+  else if (job.state === 'failed') imdbMsg.value = '导入失败：' + (job.error || '未知错误')
+  else imdbMsg.value = wasTracked ? '导入任务已不可查询，请核对已导入的数据' : ''
+}
+
+function scheduleImdbPoll(jid) {
+  imdbTimer = setTimeout(() => pollImportImdb(jid), 1500)
+}
+
 async function pollImportImdb(jid) {
   try {
-    const d = await api('/api/jobs/import-imdb/' + jid)
-    const state = d?.state || 'running'
-    if (state === 'done') {
-      imdbMsg.value = `导入完成：${d.done || d.total || 0} 条`
-      stopImportImdbTimer()
-      busy.value = null
-    } else if (state === 'cancelled') {
-      imdbMsg.value = '导入已取消，已导入的数据保留'
-      stopImportImdbTimer()
-      busy.value = null
-    } else if (state === 'failed') {
-      imdbMsg.value = '导入失败：' + (d.error || '未知错误')
-      stopImportImdbTimer()
-      busy.value = null
-    } else {
-      imdbMsg.value = `导入中… 已处理 ${d.done || 0} 条`
-    }
-  } catch (e) { /* 轮询失败继续 */ }
+    const job = await api(`${imdbJobsPath}/${encodeURIComponent(jid)}`, { signal: imdbRequests.signal, cache: 'no-store' })
+    if (!disposed && imdbJobId.value === jid && job.job_id === jid) applyImdbStatus(job)
+  } catch (e) {
+    if (!disposed && imdbJobId.value === jid) imdbMsg.value = '暂时无法读取导入进度，正在重试：' + e.message
+  }
+  if (!disposed && imdbJobId.value === jid) scheduleImdbPoll(jid)
 }
-function stopImportImdbTimer() {
-  if (imdbTimer) { clearInterval(imdbTimer); imdbTimer = null }
+
+async function recoverImportImdb() {
+  if (imdbChecking.value || imdbStarting.value || imdbJobId.value) return
+  imdbChecking.value = true
+  try {
+    const job = await api(imdbJobsPath, { signal: imdbRequests.signal, cache: 'no-store' })
+    if (disposed) return
+    applyImdbStatus(job)
+    if (imdbJobId.value) scheduleImdbPoll(imdbJobId.value)
+  } catch (e) {
+    if (!disposed) imdbMsg.value = '无法读取导入任务：' + e.message
+  } finally { imdbChecking.value = false }
 }
+
 async function doImportImdb() {
-  busy.value = 'imdb'
+  if (busy.value || imdbChecking.value) return
+  imdbStarting.value = true
+  imdbCancelError.value = ''
   imdbMsg.value = '启动导入…'
   try {
-    const d = await api('/api/jobs/import-imdb', {
-      method: 'POST',
-      body: JSON.stringify({ path: imdbPath.value.trim() || null })
+    const { job_id: jid, resumed } = await api(imdbJobsPath, {
+      method: 'POST', mayContinue: true,
+      body: JSON.stringify({ path: imdbPath.value.trim() || null }),
     })
-    imdbMsg.value = d.resumed ? '已有导入任务，继续轮询…' : '导入中…'
-    stopImportImdbTimer()
-    imdbTimer = setInterval(() => pollImportImdb(d.job_id), 1500)
-    pollImportImdb(d.job_id)
+    if (disposed) return
+    if (!jid) throw new Error('服务器未返回导入任务编号')
+    imdbJobId.value = jid
+    imdbMsg.value = resumed ? '正在读取已有导入任务…' : '导入中…'
+    pollImportImdb(jid)
   } catch (e) {
-    imdbMsg.value = '启动失败：' + e.message
-    busy.value = null
-  }
+    if (!disposed) imdbMsg.value = '无法确认导入是否启动：' + e.message
+  } finally { imdbStarting.value = false }
 }
+
 async function cancelImportImdb() {
+  const jid = imdbJobId.value
+  if (!jid || imdbCancelSending.value || imdbCancelAccepted.value) return
+  imdbCancelSending.value = true
+  imdbCancelError.value = ''
   try {
-    await api('/api/jobs/import-imdb/cancel', { method: 'POST', body: '{}' })
-    imdbMsg.value = '已请求取消，正在等待任务停止…'
-  } catch (e) { imdbMsg.value = '取消失败：' + e.message }
+    const job = await api(`${imdbJobsPath}/${encodeURIComponent(jid)}/cancel`, { method: 'POST' })
+    if (disposed || imdbJobId.value !== jid) return
+    if (job.job_id !== jid) throw new Error('服务器返回的导入任务编号不一致')
+    imdbCancelAccepted.value = job.state === 'cancelling' || job.state === 'cancelled'
+    imdbMsg.value = imdbCancelAccepted.value ? '正在取消导入，等待任务停止…' : '正在核对导入结果…'
+  } catch (e) {
+    if (!disposed && imdbJobId.value === jid && !imdbCancelAccepted.value) imdbCancelError.value = '取消请求失败，可重试：' + e.message
+  } finally {
+    if (imdbJobId.value === jid) imdbCancelSending.value = false
+  }
 }
 
 const statsError = ref('')
@@ -549,6 +601,7 @@ async function go(id) {
   if (!failure && !isPhone.value) window.scrollTo({ top: 0 })
 }
 watch(() => route.query, activate)
+watch(active, page => { if (page === 'sec-offline') recoverImportImdb() })
 
 async function loadSettings() {
   loadError.value = ''
@@ -580,6 +633,7 @@ onMounted(async () => {
   window.addEventListener('jzmedia:data-usage-changed', loadDataUsage)
   window.addEventListener('jzmedia:libraries-changed', onLibrariesLoaded)
   window.addEventListener('beforeunload', draftGuard.beforeUnload)
+  if (active.value === 'sec-offline') recoverImportImdb()
   await Promise.all([
     loadSettings(),
     loadLibraries(),
@@ -595,7 +649,8 @@ onUnmounted(() => {
   draftGuard.dispose()
   window.removeEventListener('beforeunload', draftGuard.beforeUnload)
   navigationGeneration++
-  stopImportImdbTimer()
+  clearTimeout(imdbTimer)
+  imdbRequests.abort()
   window.removeEventListener('jzmedia:libraries-changed', onLibrariesLoaded)
 })
 </script>

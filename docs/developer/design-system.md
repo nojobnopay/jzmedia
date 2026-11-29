@@ -232,13 +232,13 @@ node scripts/smoke_design_system.mjs --capture
 
 ### 页面截图与同数据比较
 
-截取主要页面：
+用隔离界面审查采集指定页面，报告包含布局测量、溢出与浏览器错误：
 
 ```sh
-node scripts/capture_ui_pages.mjs
+node scripts/ui_visual_review.mjs --only movie-wall,settings-tmdb --label page-check
 ```
 
-`capture_ui_pages.mjs` 自动启动隔离演示，截取电影墙、电影详情、剧集详情、设置和合集的桌面与手机界面，检查页面溢出、浏览器错误和控件尺寸；结果位于 `output/playwright/ui-after/`，可用 `--label 名称` 指定另一组输出目录。
+核对手机设置的触摸区域和表单尺寸时，运行 `node scripts/smoke_mobile_settings_ui.mjs`。
 
 查看完整页面演示时运行以下命令，结束后按 Ctrl+C：
 
@@ -254,7 +254,7 @@ node scripts/ui_visual_review.mjs --label goal-after
 
 系统性改版使用 `ui_visual_review.mjs` 与 `scripts/fixtures/uiReviewData.mjs`：完整虚构资料、AI 生成的原创摄影风格海报和模拟 API 驱动真实页面。用 `--source` 指向冻结源码拍改前、当前工作区拍改后，两次必须使用相同 fixture。清单记录源码与 fixture 哈希、视口、浏览器错误和布局测量；对照页在 `output/playwright/ui-review/index.html`。正常/异常状态和拍摄方法见[文档维护流程](documentation.md#同数据的整页审查与教程截图)。截图证明布局与交互状态，不能替代真实后端、资料服务或媒体写入验证。
 
-使用 `--label 名称` 指定改后截图，`--before-label 名称` 指定同数据基线。已有两组截图时可加 `--gallery-only` 重建对照页。对局部教程改动，`--capture-docs --only movie-wall,movie-filters` 只刷新这些场景对应的正式截图和来源清单。必须检查 `comparisons.json` 的 `comparable` 和 fixture 哈希，避免误用历史截图。
+使用 `--label 名称` 指定改后截图，`--before-label 名称` 指定同数据基线。已有两组截图时可加 `--gallery-only` 重建对照页。更新正式教程图时使用当前工作区的 `--capture-docs`，可追加 `--only movie-wall,movie-filters` 仅更新对应截图和来源条目。检查 `comparisons.json` 的 `comparable` 和 fixture 哈希，避免误用历史截图。
 
 在线界面的同数据审查使用 `node scripts/smoke_online_ui.mjs`，覆盖 1440、430、390、375、320px 的浏览、三类记录、详情和等待状态，输出到 `output/playwright/online-ui/after/`。加 `--baseline` 会从当前 Git HEAD 提取前端源码，使用相同模拟 API 与原创演示海报写入 `before/`；开始改版前应固定该提交，不能把已包含改版的 HEAD 当作改前版本。`--width 390` 可单独复查一种宽度。各目录的报告记录源码与素材指纹，静止截图等待可见海报完成解码；记录改前可取旧页内区域，改后取独立视图，并在报告中注明取景差异。
 

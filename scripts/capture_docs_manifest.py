@@ -35,10 +35,6 @@ def inherited_entry(entry, previous):
             if key in previous:
                 entry.setdefault(key, previous[key])
         entry["provenance_note"] = "来源由旧清单顶层默认迁入；没有因此重新拍摄或核对。"
-        if entry["file"].startswith("diagrams/"):
-            entry.update(source="可编辑业务概念图，由仓库脚本生成 SVG",
-                         recording_script="scripts/capture_docs_diagrams.py", fixtures="无媒体数据")
-            entry.pop("source_state", None)
     return entry
 
 
@@ -62,9 +58,6 @@ def main(captured=(), reviewed=None, capture_details=None):
         ("videos/onboarding.*", "user-guide/onboarding.md", "四步向导 → 真实扫描入库 → 完成 → 首播，未经速度变更的真实 UI 录屏"),
         ("videos/subtitles.*", "user-guide/subtitles.md", "换字幕 → 延后 0.5 秒 → 文件选择器加载本地 SRT，真实 UI 录屏"),
         ("videos/organizing.*", "user-guide/organizing.md", "预览 → 点击整理选中确认执行 → 结果核对 → 文件管理，真实 UI 录屏"),
-        ("diagrams/libraries.svg", "user-guide/libraries.md", "媒体库与视频库关系；代码生成 SVG，可编辑源为 scripts/capture_docs_diagrams.py"),
-        ("diagrams/ingestion.svg", "user-guide/onboarding.md", "入库任务流；代码生成 SVG，可编辑源为 scripts/capture_docs_diagrams.py"),
-        ("diagrams/organizing.svg", "user-guide/organizing.md", "就地整理前后路径示例；代码生成 SVG，可编辑源为 scripts/capture_docs_diagrams.py"),
     ]
     probe = shutil.which("ffprobe")
     if not probe:
@@ -105,22 +98,12 @@ def main(captured=(), reviewed=None, capture_details=None):
                 "source_state": "拍摄完成后登记时的工作区；真实应用与临时数据库、1080p 合成片源",
                 "source_sha256": source_hash,
                 "source_digest_scope": source_scope,
-                "viewport": {"width": 407, "height": 904, "device_scale_factor": 2}
-                    if entry["file"] == "previews/onboarding/06-mobile.webp"
-                    else {"width": 1440, "height": 1000, "device_scale_factor": 1},
+                "viewport": {"width": 1440, "height": 1000, "device_scale_factor": 1},
             })
             details = capture_details.get(entry["file"], {})
             for key in ("viewport", "width", "height", "capture_mode", "capture_selector"):
                 if key in details:
                     entry[key] = details[key]
-            if path.suffix == ".svg":
-                entry.update(source="可编辑业务概念图，由仓库脚本生成 SVG",
-                             recording_script="scripts/capture_docs_diagrams.py", fixtures="无媒体数据")
-                entry.pop("viewport", None)
-                entry["generated_at"] = entry.pop("captured_at")
-                entry["source_state"] = "生成后登记时的 SVG 生成脚本"
-                entry["source_sha256"] = hashlib.sha256((ROOT / "scripts/capture_docs_diagrams.py").read_bytes()).hexdigest()
-                entry["source_digest_scope"] = ["scripts/capture_docs_diagrams.py"]
             entries.append(entry)
     if captured - supported:
         raise ValueError(f"未找到受本脚本管理的已拍摄文件：{sorted(captured - supported)}")

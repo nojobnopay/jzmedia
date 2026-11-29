@@ -1,13 +1,18 @@
 """E 阶段离线/降级：本地索引、NFO 导入、链路顺序、Wikidata 桥接、IMDb 导入。"""
 import gzip
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app import library_paths, scanner, store
+from app.jobkit import JobRegistry
 from app.main import app
 from app.metadata import chain, douban, local, nfo_import, wikidata
+from app.routers import jobs
+from app.store import match_index
 
 client = TestClient(app)
 
@@ -127,3 +132,78 @@ def test_imdb_tsv_import(tmp_path):
     hits = local.search("IMDb 片一", 1990)
     assert any(c.imdb_id == "tt7000001" for c in hits)
     store.delete_match_entries("imdb", "tt7000001")
+
+
+def test_imdb_cancel_targets_one_worker_and_preserves_committed_rows(tmp_path, monkeypatch):
+    dataset = tmp_path / "title.basics.tsv"
+    dataset.write_text(
+        "tconst\ttitleType\tprimaryTitle\toriginalTitle\tstartYear\n"
+        "tt7000003\tmovie\tIMDb 已写入\tIMDb Committed\t2024\n"
+        "tt7000004\tmovie\tIMDb 待写入\tIMDb Pending\t2025\n", encoding="utf-8")
+    monkeypatch.setattr(store._base, "DB_PATH", str(tmp_path / "imdb.sqlite"))
+    store.init_db()
+    monkeypatch.setattr(jobs, "_IMDB_JOBS", JobRegistry(prefix="imdb"))
+    row_written, release_row, worker_finished = (threading.Event() for _ in range(3))
+    upsert = match_index.upsert_match_entry
+    worker = jobs._imdb_worker
+    hold_id = "tt7000003"
+
+    def hold_row(source, source_id, *args):
+        result = upsert(source, source_id, *args)
+        if source_id == hold_id:
+            row_written.set()
+            assert release_row.wait(5)
+        return result
+
+    def record_worker_exit(*args):
+        try:
+            worker(*args)
+        finally:
+            worker_finished.set()
+
+    monkeypatch.setattr(match_index, "upsert_match_entry", hold_row)
+    monkeypatch.setattr(jobs, "_imdb_worker", record_worker_exit)
+    body = jobs.ImdbImportBody(path=str(dataset))
+    assert jobs.import_imdb_status()["state"] == "idle"
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first, second = list(pool.map(jobs.import_imdb, [body, body]))
+        jid = first["job_id"]
+        assert second["job_id"] == jid
+        assert {first["resumed"], second["resumed"]} == {True, False}
+        assert row_written.wait(5)
+        assert jobs.import_imdb_cancel("different-task")["state"] == "idle"
+        status = client.get("/api/jobs/import-imdb").json()
+        assert status["job_id"] == jid and status["state"] == "running" and "path" not in status
+        assert "path" not in client.get(f"/api/jobs/import-imdb/{jid}").json()
+        response = client.post(f"/api/jobs/import-imdb/{jid}/cancel")
+        assert response.status_code == 200
+        assert response.json() == {"job_id": jid, "state": "cancelling"}
+        assert jobs.import_imdb_cancel(jid)["state"] == "cancelling"
+        assert jobs.import_imdb_status()["state"] == "cancelling"
+        assert jobs.import_imdb(body) == {"job_id": jid, "resumed": True}
+    finally:
+        release_row.set()
+        assert worker_finished.wait(5)
+
+    result = client.get(f"/api/jobs/import-imdb/{jid}").json()
+    assert (result["state"], result["done"], result["total"]) == ("cancelled", 1, 1)
+    assert jobs.import_imdb_cancel(jid)["state"] == "cancelled"
+    assert {row["source_id"] for row in store.list_match_entries() if row["source"] == "imdb"} == {"tt7000003"}
+
+    hold_id = "tt7000004"
+    row_written.clear()
+    release_row.clear()
+    worker_finished.clear()
+    try:
+        next_job = jobs.import_imdb(body)
+        assert next_job["job_id"] != jid and not next_job["resumed"]
+        assert jobs.import_imdb_cancel(jid)["state"] == "cancelled"
+        assert row_written.wait(5)
+        # The last row has already committed, so the late cancellation cannot undo completion.
+        assert jobs.import_imdb_cancel(next_job["job_id"])["state"] == "cancelling"
+    finally:
+        release_row.set()
+        assert worker_finished.wait(5)
+    assert jobs.import_imdb_cancel(next_job["job_id"])["state"] == "done"
+    assert {row["source_id"] for row in store.list_match_entries() if row["source"] == "imdb"} == {"tt7000003", "tt7000004"}

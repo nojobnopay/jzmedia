@@ -499,6 +499,8 @@ GET /api/jobs/tmdb-refresh/{job_id}
 POST /api/jobs/tmdb-refresh/{job_id}/cancel   # 协作式取消，已完成项保留
 ```
 
+IMDb 离线数据导入通过 `POST /api/jobs/import-imdb` 启动，接受服务器文件路径 `path` 和可选条数上限 `limit`，返回 `job_id`。用 `GET /api/jobs/import-imdb` 在重新打开设置后读取最近任务，或用 `GET /api/jobs/import-imdb/{job_id}` 查询指定任务。`POST /api/jobs/import-imdb/{job_id}/cancel` 请求取消，`cancelling` 表示仍在等待导入停止，`cancelled` 表示已停止并保留 `done` 条已写入记录。停止前再次启动会返回原任务及 `resumed: true`。
+
 归属预览/执行（token 15 分钟有效；磁盘或规则变化后确认返回 409，需重新预览）：
 
 ```http

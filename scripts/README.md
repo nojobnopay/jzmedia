@@ -35,7 +35,7 @@
 | [smoke_assistant_player_diagnosis.mjs](smoke_assistant_player_diagnosis.mjs) | 小映在线播放故障诊断、临时直连比对与确认复测。 |
 | [smoke_assistant_source_migration.mjs](smoke_assistant_source_migration.mjs) | 小映在线视频源换址预览、镜像沿用与换片库流程。 |
 | [smoke_online_ui.mjs](smoke_online_ui.mjs) | 在线视频源配置、浏览、详情、长剧选集、记录与主机授权界面；`--capture-docs` 更新教程图。 |
-| [smoke_online_catalog.mjs](smoke_online_catalog.mjs) | 在线目录浏览、分类/年份筛选与详情读取。 |
+| [smoke_online_catalog.mjs](smoke_online_catalog.mjs) | 隔离 MacCMS 目录、详情、播放、海报、来源恢复与主机确认，按 `--case` 选择场景。[场景说明](../docs/developer/playback.md#在线播放描述) |
 | [smoke_online_search.mjs](smoke_online_search.mjs) | 在线渐进搜索会话、组合筛选与续查。 |
 | [smoke_online_player.mjs](smoke_online_player.mjs) | 在线播放会话、备用线路推荐与切换。 |
 | [smoke_online_state.mjs](smoke_online_state.mjs) | 在线收藏、续播进度与清除历史的设备/模式隔离。 |
@@ -51,8 +51,6 @@
 | [smoke_seek_preview.mjs](smoke_seek_preview.mjs) | 播放器进度条拖动缩略图预览与定位。 |
 | [smoke_design_system.mjs](smoke_design_system.mjs) | 组件和资产目录；`--capture` 保存截图，`--demo` 启动可交互图鉴。 |
 | [ui_visual_review.mjs](ui_visual_review.mjs) | 多视口页面审查与改前/改后比较。 |
-| [capture_ui_pages.mjs](capture_ui_pages.mjs) | 主要页面的桌面/手机截图、溢出、浏览器错误及控件尺寸。 |
-| [probe_online_sources.py](probe_online_sources.py) | 在线视频源目录与媒体样本连通性探测；配合 [probe_online_hls.mjs](probe_online_hls.mjs) 核验 HLS 播放链路。 |
 
 ### 选择验证范围与输出
 
@@ -60,10 +58,17 @@
 - `smoke_casting.mjs`：默认验证六个底栏快捷控件、画面右上角工具、竖向音量、倍速/轨道面板及全屏投屏，使用隔离应用与模拟 DLNA 接收端；`--capture-only` 只拍当前界面，配合 `--source 源码快照目录` 拍改前界面。对照图输出到 `output/playwright/casting/before/` 与 `after/`，比较前核对合成媒体 SHA-256；这两个选项不更新正式教程素材。
 - `smoke_ai_ui.mjs`：`--demo` 保留演示服务，`--capture-docs` 更新教程图。
 - `smoke_tv_airing.mjs`：使用虚构剧集和模拟 API；`--capture-docs` 更新对应教程图。
-- `ui_visual_review.mjs`：`--source` 指定源码快照，比较要求相同 fixture 哈希；`--capture-docs` 更新教程图。
-- `capture_ui_pages.mjs`：自动启动模拟演示；`--label` 命名输出批次。
+- `ui_visual_review.mjs`：`--only` 采集指定场景，`--source` 指定源码快照，比较要求相同 fixture 哈希。使用当前工作区更新教程图时，可用 `--capture-docs` 全量导出，或追加 `--only` 导出指定场景。
 
 共享 Vue 预览组件与虚构数据位于 [fixtures/](fixtures/)。临时截图、报告和图鉴保存在 `output/playwright/`，不提交；教程正式素材位于 `docs/assets/`，更新时同时维护素材来源清单。
+
+## 实际网络诊断
+
+| 工具 | 验证内容 |
+| --- | --- |
+| [probe_online_sources.py](probe_online_sources.py) | 请求实际来源的目录、详情及媒体样本，核对选定网络出口的连通性。 |
+| [probe_online_hls.mjs](probe_online_hls.mjs) | 用浏览器播放获准的公开 HLS 样例，检查连续播放、跳转及可选中继的表现。 |
+| [casting_lan_server.py](fixtures/casting_lan_server.py) | 局域网真机夹具。需要 FFmpeg／FFprobe、独立的空 `/tmp/jzmedia-cast-lan-*` 目录和电视可达的地址；以合成 MP4 对照服务器 DLNA 与小米浏览器，能搜索真实接收器。 |
 
 ## 文档演示与素材
 
@@ -71,7 +76,6 @@
 | --- | --- |
 | [preview_onboarding.py](preview_onboarding.py) | 临时数据库与合成媒体演示，不读取项目 `.env`。 |
 | [capture_docs.py](capture_docs.py) | 拍摄向导、字幕、整理和播放器教程。 |
-| [capture_docs_diagrams.py](capture_docs_diagrams.py) | 生成 `docs/assets/diagrams/` 中归档保留的早期业务概念 SVG。 |
 | [capture_docs_manifest.py](capture_docs_manifest.py) | 更新 `docs/assets/manifest.json` 中对应素材信息，保留其他拍摄批次及未变化素材的来源。 |
 
 ### 演示与拍摄的前后关系

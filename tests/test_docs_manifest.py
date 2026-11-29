@@ -78,17 +78,17 @@ def test_explicit_recapture_records_today_even_when_result_is_identical(asset_tr
     assert result["unverified_assets"] == []
 
 
-def test_concept_review_preserves_generation_date_and_requires_matching_content(asset_tree):
+def test_review_preserves_capture_date_and_requires_matching_content(asset_tree):
     assets, create, save = asset_tree
-    old = create("diagrams/libraries.svg")
+    old = {**create("screenshots/demo-subtitles.webp"), "captured_at": "2026-09-28"}
     save([old])
-    entry = manifest.main(reviewed={old["file"]: "Current media/video library schema"})["assets"][0]
-    assert entry["verified_at"] == "2026-09-28"
+    entry = manifest.main(reviewed={old["file"]: "Current subtitle settings"})["assets"][0]
+    assert entry["verified_at"] == old["verified_at"]
+    assert entry["captured_at"] == old["captured_at"]
     assert entry["reviewed_at"] == date.today().isoformat()
-    assert "captured_at" not in entry
     (assets / old["file"]).write_bytes(b"changed")
     with pytest.raises(ValueError, match="文件与清单一致"):
-        manifest.main(reviewed={old["file"]: "Current schema"})
+        manifest.main(reviewed={old["file"]: "Current subtitle settings"})
 
 
 def test_mobile_capture_records_actual_viewport_without_changing_other_evidence(asset_tree):

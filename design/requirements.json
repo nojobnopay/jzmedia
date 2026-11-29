@@ -13973,7 +13973,7 @@
         "overrides": [
           {
             "source": "frontend/src/components/AssistantChatDialog.vue",
-            "line": 339,
+            "line": 343,
             "selector": ".assistant-send.jz-button",
             "values": {
               "width": "32px",
@@ -13985,7 +13985,7 @@
           },
           {
             "source": "frontend/src/components/AssistantChatDialog.vue",
-            "line": 342,
+            "line": 346,
             "selector": ".assistant-send.jz-button",
             "values": {
               "width": "44px",
@@ -56875,7 +56875,7 @@
         "overrides": [
           {
             "source": "frontend/src/views/Library.vue",
-            "line": 1028,
+            "line": 1029,
             "selector": ".sel-circle",
             "values": {
               "width": "26px",
@@ -56885,7 +56885,7 @@
           },
           {
             "source": "frontend/src/views/Library.vue",
-            "line": 1089,
+            "line": 1090,
             "selector": "/* 热区保持 44px 触摸目标，视觉圆缩回 26px 居中（::before），避免占满小海报； 盒子左上各外扩 3px，使视觉圆上沿/左沿回到 6px，与右上评分徽章对齐 */ .sel-circle",
             "values": {
               "width": "var(--jz-touch-target)",
@@ -56894,7 +56894,7 @@
           },
           {
             "source": "frontend/src/views/Library.vue",
-            "line": 1098,
+            "line": 1099,
             "selector": ".sel-circle svg",
             "values": {
               "width": "14px",
@@ -64096,7 +64096,7 @@
     {
       "id": "frontend/src/views/Settings.vue:JzButton:201",
       "source": "frontend/src/views/Settings.vue",
-      "line": 152,
+      "line": 153,
       "platforms": [
         "web",
         "mobile-web"
@@ -64104,7 +64104,7 @@
       "category": "control",
       "feature": "设置与引导",
       "element": "JzButton",
-      "purpose": "{{ busy === 'imdb' ? '导入中…' : '导入离线数据' }}",
+      "purpose": "导入离线数据",
       "assets": [],
       "dynamic_expression": null,
       "display_size": {
@@ -64131,12 +64131,12 @@
       ],
       "accessible_name_owner": "visible text, title or enclosing media caption",
       "classification": "shared design component",
-      "source_excerpt": "<JzButton @click=\"doImportImdb\" :disabled=\"!!busy\" type=\"button\">"
+      "source_excerpt": "<JzButton @click=\"doImportImdb\" :disabled=\"!!busy || imdbChecking\" type=\"button\">"
     },
     {
       "id": "frontend/src/views/Settings.vue:JzButton:202",
       "source": "frontend/src/views/Settings.vue",
-      "line": 152,
+      "line": 154,
       "platforms": [
         "web",
         "mobile-web"
@@ -64166,16 +64166,17 @@
       "states": [
         "normal",
         "focus",
-        "disabled"
+        "disabled",
+        "busy"
       ],
       "accessible_name_owner": "visible text, title or enclosing media caption",
       "classification": "shared design component",
-      "source_excerpt": "<JzButton v-if=\"busy === 'imdb'\" @click=\"cancelImportImdb\" type=\"button\">"
+      "source_excerpt": "<JzButton v-if=\"imdbJobId\" @click=\"cancelImportImdb\" :loading=\"imdbCancelSending\" :disabled=\"imdbCancelAccepted\" type=\"button\">"
     },
     {
-      "id": "frontend/src/views/Settings.vue:RouterLink:207",
+      "id": "frontend/src/views/Settings.vue:RouterLink:208",
       "source": "frontend/src/views/Settings.vue",
-      "line": 159,
+      "line": 163,
       "platforms": [
         "web",
         "mobile-web"
@@ -64236,9 +64237,9 @@
       "source_excerpt": "<router-link class=\"settings-task-link\" :to=\"pageTarget('sec-token')\">"
     },
     {
-      "id": "frontend/src/views/Settings.vue:AppIcon:211",
+      "id": "frontend/src/views/Settings.vue:AppIcon:212",
       "source": "frontend/src/views/Settings.vue",
-      "line": 159,
+      "line": 163,
       "platforms": [
         "web",
         "mobile-web"
@@ -64273,9 +64274,9 @@
       "source_excerpt": "<AppIcon name=\"forward\" :size=\"18\" />"
     },
     {
-      "id": "frontend/src/views/Settings.vue:RouterLink:212",
+      "id": "frontend/src/views/Settings.vue:RouterLink:213",
       "source": "frontend/src/views/Settings.vue",
-      "line": 160,
+      "line": 164,
       "platforms": [
         "web",
         "mobile-web"
@@ -64336,9 +64337,9 @@
       "source_excerpt": "<router-link class=\"settings-task-link\" :to=\"pageTarget('sec-maintenance')\">"
     },
     {
-      "id": "frontend/src/views/Settings.vue:AppIcon:214",
+      "id": "frontend/src/views/Settings.vue:AppIcon:215",
       "source": "frontend/src/views/Settings.vue",
-      "line": 160,
+      "line": 164,
       "platforms": [
         "web",
         "mobile-web"
@@ -64373,9 +64374,9 @@
       "source_excerpt": "<AppIcon name=\"forward\" :size=\"18\" />"
     },
     {
-      "id": "frontend/src/views/Settings.vue:input:223",
+      "id": "frontend/src/views/Settings.vue:input:224",
       "source": "frontend/src/views/Settings.vue",
-      "line": 168,
+      "line": 172,
       "platforms": [
         "web",
         "mobile-web"
@@ -64413,9 +64414,9 @@
       "source_excerpt": "<input id=\"access-token\" :disabled=\"busy === 'auth'\" v-model=\"authForm.token\" type=\"password\" minlength=\"8\" pattern=\"[ -~]{8,}\" required placeholder=\"至少 8 位英文、数字或半角符号\" title=\"请使用至少"
     },
     {
-      "id": "frontend/src/views/Settings.vue:JzButton:225",
+      "id": "frontend/src/views/Settings.vue:JzButton:226",
       "source": "frontend/src/views/Settings.vue",
-      "line": 169,
+      "line": 173,
       "platforms": [
         "web",
         "mobile-web"
@@ -64470,9 +64471,9 @@
       "source_excerpt": "<JzButton class=\"primary\" type=\"submit\" :disabled=\"!!busy || !s\" variant=\"primary\">"
     },
     {
-      "id": "frontend/src/views/Settings.vue:JzButton:226",
+      "id": "frontend/src/views/Settings.vue:JzButton:227",
       "source": "frontend/src/views/Settings.vue",
-      "line": 169,
+      "line": 173,
       "platforms": [
         "web",
         "mobile-web"
@@ -64512,9 +64513,9 @@
       "source_excerpt": "<JzButton v-if=\"s?.jzmedia_token_source === 'db'\" type=\"button\" @click=\"armDisableAuth = true\" :disabled=\"!!busy\" icon=\"delete\">"
     },
     {
-      "id": "frontend/src/views/Settings.vue:JzButton:227",
+      "id": "frontend/src/views/Settings.vue:JzButton:228",
       "source": "frontend/src/views/Settings.vue",
-      "line": 169,
+      "line": 173,
       "platforms": [
         "web",
         "mobile-web"
@@ -64552,9 +64553,9 @@
       "source_excerpt": "<JzButton v-if=\"authForm.token\" :disabled=\"!!busy\" @click=\"authForm.token = ''; authMsg = ''\">"
     },
     {
-      "id": "frontend/src/views/Settings.vue:JzButton:231",
+      "id": "frontend/src/views/Settings.vue:JzButton:232",
       "source": "frontend/src/views/Settings.vue",
-      "line": 171,
+      "line": 175,
       "platforms": [
         "web",
         "mobile-web"
@@ -64592,9 +64593,9 @@
       "source_excerpt": "<JzButton @click=\"armDisableAuth = false\" :disabled=\"!!busy\">"
     },
     {
-      "id": "frontend/src/views/Settings.vue:JzButton:232",
+      "id": "frontend/src/views/Settings.vue:JzButton:233",
       "source": "frontend/src/views/Settings.vue",
-      "line": 171,
+      "line": 175,
       "platforms": [
         "web",
         "mobile-web"
@@ -64632,9 +64633,9 @@
       "source_excerpt": "<JzButton @click=\"saveAuth(true)\" :loading=\"busy === 'auth'\" variant=\"danger\">"
     },
     {
-      "id": "frontend/src/views/Settings.vue:summary:235",
+      "id": "frontend/src/views/Settings.vue:summary:236",
       "source": "frontend/src/views/Settings.vue",
-      "line": 173,
+      "line": 177,
       "platforms": [
         "web",
         "mobile-web"
@@ -64671,9 +64672,9 @@
       "source_excerpt": "<summary>"
     },
     {
-      "id": "frontend/src/views/Settings.vue:input:242",
+      "id": "frontend/src/views/Settings.vue:input:243",
       "source": "frontend/src/views/Settings.vue",
-      "line": 178,
+      "line": 182,
       "platforms": [
         "web",
         "mobile-web"
@@ -64710,9 +64711,9 @@
       "source_excerpt": "<input id=\"font-size\" type=\"range\" :min=\"DISPLAY_FIELDS.fontSize.min\" :max=\"DISPLAY_FIELDS.fontSize.max\" :step=\"DISPLAY_FIELDS.fontSize.step\" v-model.number=\"prefs.fontSize\" @input"
     },
     {
-      "id": "frontend/src/views/Settings.vue:input:246",
+      "id": "frontend/src/views/Settings.vue:input:247",
       "source": "frontend/src/views/Settings.vue",
-      "line": 179,
+      "line": 183,
       "platforms": [
         "web",
         "mobile-web"
@@ -64749,9 +64750,9 @@
       "source_excerpt": "<input id=\"poster-size\" type=\"range\" :min=\"DISPLAY_FIELDS.posterMin.min\" :max=\"DISPLAY_FIELDS.posterMin.max\" :step=\"DISPLAY_FIELDS.posterMin.step\" v-model.number=\"prefs.posterMin\" "
     },
     {
-      "id": "frontend/src/views/Settings.vue:select:250",
+      "id": "frontend/src/views/Settings.vue:select:251",
       "source": "frontend/src/views/Settings.vue",
-      "line": 180,
+      "line": 184,
       "platforms": [
         "web",
         "mobile-web"
@@ -64788,9 +64789,9 @@
       "source_excerpt": "<select id=\"tv-updates-preference\" v-model=\"prefs.tvUpdates\" @change=\"saveDisplay\">"
     },
     {
-      "id": "frontend/src/views/Settings.vue:JzButton:255",
+      "id": "frontend/src/views/Settings.vue:JzButton:256",
       "source": "frontend/src/views/Settings.vue",
-      "line": 181,
+      "line": 185,
       "platforms": [
         "web",
         "mobile-web"
@@ -64829,9 +64830,9 @@
       "source_excerpt": "<JzButton @click=\"resetDisplay\" type=\"button\" icon=\"undo\">"
     },
     {
-      "id": "frontend/src/views/Settings.vue:RouterLink:259",
+      "id": "frontend/src/views/Settings.vue:RouterLink:260",
       "source": "frontend/src/views/Settings.vue",
-      "line": 186,
+      "line": 190,
       "platforms": [
         "web",
         "mobile-web"
@@ -64892,9 +64893,9 @@
       "source_excerpt": "<router-link class=\"settings-task-link\" :to=\"pageTarget('sec-maintenance')\">"
     },
     {
-      "id": "frontend/src/views/Settings.vue:AppIcon:261",
+      "id": "frontend/src/views/Settings.vue:AppIcon:262",
       "source": "frontend/src/views/Settings.vue",
-      "line": 186,
+      "line": 190,
       "platforms": [
         "web",
         "mobile-web"
@@ -64929,9 +64930,9 @@
       "source_excerpt": "<AppIcon name=\"forward\" :size=\"18\" />"
     },
     {
-      "id": "frontend/src/views/Settings.vue:summary:264",
+      "id": "frontend/src/views/Settings.vue:summary:265",
       "source": "frontend/src/views/Settings.vue",
-      "line": 189,
+      "line": 193,
       "platforms": [
         "web",
         "mobile-web"
@@ -64968,9 +64969,9 @@
       "source_excerpt": "<summary>"
     },
     {
-      "id": "frontend/src/views/Settings.vue:summary:267",
+      "id": "frontend/src/views/Settings.vue:summary:268",
       "source": "frontend/src/views/Settings.vue",
-      "line": 190,
+      "line": 194,
       "platforms": [
         "web",
         "mobile-web"
@@ -65007,9 +65008,9 @@
       "source_excerpt": "<summary>"
     },
     {
-      "id": "frontend/src/views/Settings.vue:JzButton:274",
+      "id": "frontend/src/views/Settings.vue:JzButton:275",
       "source": "frontend/src/views/Settings.vue",
-      "line": 191,
+      "line": 195,
       "platforms": [
         "web",
         "mobile-web"

@@ -34,7 +34,19 @@ ConnectionManager 提供的格式列表可提前排除不支持的 MIME，不能
 
 此入口不自动烧录字幕：文本沿用 App 的 WebVTT／ASS；图片字幕对服务端决定显式关闭，仅在 direct 原片且原生字幕轨能准确映射时在 Media3 选轨，否则关闭并提示。手机临时字幕不上传。电视手动点播现有的图片字幕策略保持独立。接口和测试约定见仓库 `android-tv/docs/protocol.md` 的“手机请求电视 App 播放”。
 
-回归：`tests/test_casting.py` 使用本机隔离 SOAP 接收端，覆盖 SSDP 响应、手动注册、地址与 XML 校验、命令、电影/分集、Range/HEAD、进度归属、鉴权和清理；`frontend/tests/casting.test.js` 覆盖请求代际、手动添加、离开与失败状态。`node scripts/smoke_casting.mjs` 使用合成视频、真实 FastAPI/FFprobe/PlayerModal 和模拟接收端，检查桌面及 390/375/320px 手机流程，输出位于 `output/playwright/casting/`。真实电视仍需分别验收屏幕声画、其他接收端、长时间播放及目标部署网络；自动化和电视状态回报不能代替这些观察。
+### 真机验收与复验
+
+2026-10-25，两台受测电视（小米、Redmi）用 180 秒 H.264/AAC 合成 MP4 验证了服务器 DLNA 桌面起播、声画、暂停、恢复、跳转和停止。手机锁屏或关闭测试页后，电视继续播放。
+
+小米浏览器全能播放器同期也能向两台电视投屏原生 MP4 和 TS-HLS。播放 MP4 时，手机锁屏、切应用或退出纯视频页后，电视仍能继续播放。两条 MP4 路径的 HTTP 206 日志均记录了电视直接取流。全能播放器投屏后缺少暂停等控制，受测双音轨片源无法选择第二音轨，本次外挂 WebVTT 也未显示。
+
+2026-10-26，服务端升级至 0.31.2 后，用户确认内置 DLNA 和 jzmedia-tv App 的快进、暂停及进度接续通过。具体 APK 与片源未另记录。
+
+继续采用服务器 DLNA 与已有的 jzmedia-tv App。独立发现助手、手机原生 App 和投屏专用字幕烧录暂缓，电视 App 后台唤醒仍是候选。实际长片、HDR、选轨和字幕按目标片源及设备分别复验，记录设备、软件版本、片源和声画结果。
+
+局域网复验使用 `scripts/fixtures/casting_lan_server.py` 和独立临时数据。分别在控制页 `/` 测服务器 DLNA，在纯视频页 `/browser` 测小米浏览器自带投屏。逐台记录发现、实际声画和可用的播放控制，再用手机锁屏或离开页面验证连续播放。用 HEAD／Range 和响应日志判断电视是否直接取流，保存证据时隐去完整授权地址。收尾前核对电视报告的 `TrackURI`，仅停止仍在播放本次夹具的电视，再撤销取流授权并清理临时实例。网络差异见[投屏部署](../getting-started/deployment.md#dlna-投屏网络)。
+
+`tests/test_casting.py` 使用本机隔离 SOAP 接收端，覆盖 SSDP 响应、手动注册、地址与 XML 校验、控制、电影／分集、Range／HEAD、进度归属、鉴权和清理。`frontend/tests/casting.test.js` 覆盖请求代际、手动添加、离开与失败状态。`node scripts/smoke_casting.mjs` 使用合成视频、真实后端和模拟接收端检查桌面及手机交互，输出位于 `output/playwright/casting/`。
 
 ## 从能力到播放计划
 

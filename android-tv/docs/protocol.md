@@ -2,7 +2,7 @@
 
 本页供修改电视客户端或服务端接口时查阅，记录必须保持的兼容约定。构建和连接步骤见 [README](../README.md)，验证步骤见[测试指南](testing.md)。
 
-APK 与服务器通过[统一发布](../../docs/developer/releasing.md)从同一提交构建，版本以根 [version.properties](../../version.properties) 为准。设备仍可分别安装升级，因此通过协议握手确认兼容性；首次正式签名发布的最低服务端发行版本尚待确定，见[待验收事项](../../docs/roadmap/android-tv.md)。媒体探测字段基线为 schema 30 / probe v4，旧媒体探测缓存可自动重探。
+APK 与服务器通过[统一发布](../../docs/developer/releasing.md)从同一提交构建，版本以根 [version.properties](../../version.properties) 为准。设备仍可分别安装升级，因此通过协议握手确认兼容性；首次正式签名发布的最低服务端发行版本尚待确定，见[待验收事项](../../docs/roadmap/android-tv.md)。媒体探测与旧缓存重探由服务端维护，见[播放核心设计](../../docs/developer/playback.md#从能力到播放计划)。
 
 本地媒体使用 `/api/stream`，在线点播使用独立的 `/api/online` 身份、会话和进度；新增在线能力不改变原有本地播放协议。
 
@@ -57,6 +57,8 @@ APK 当前使用 `X-Api-Token`，仅发往保存的服务器 origin 和路径范
 
 普通和儿童的本机搜索历史分开存储；隐私查询和最近演员只保留在 API 会话内存。修改内容保护或检测到同模式的内容代际变化时清本机搜索历史，避免刚转为隐私的片名仍留在旧查询中；正常模式切换保留各自历史。重连也核对上次保存的代际。隐私页面不参与 Compose 保存状态，导航恢复仅保存安全首页；私密窗口不生成系统截图。海报缓存按连接会话隔离，模式变化或锁定使旧加载结果失效，不能只清列表而留下旧海报或返回栈。
 
+<span id="局域网发现-1"></span>
+
 ### 局域网发现
 
 电视端不依赖名字解析（纯 IPv4 电视可能解析出不可用的 IPv6，且 DHCP 会换地址），改为**客户端主动扫描 + 按 `server_id` 认亲**：
@@ -68,6 +70,8 @@ APK 当前使用 `X-Api-Token`，仅发往保存的服务器 origin 和路径范
 - 结果进确认弹窗（名称 · 版本 · 地址，`auth_required` 标需令牌，协议不一致置灰并提示升级服务端）：扫描完成自动弹出，已保存同 ID 的项预选中；选中直接切到“连接到 xxx？”确认态，确认即按原连接流程验证令牌后保存（需令牌但令牌栏空时按钮变为“去填写令牌”，关窗后地址已填好）。保存的连接同时记录 `server_id`，下次扫描到同 ID 不同地址时提示“已保存的服务器现位于 xxx”。
 
 发现使用客户端 HTTP 探测，不依赖服务端 UDP 广播；Docker 必须映射对应 TCP 端口，并保证电视能访问宿主机地址。自定义端口不改变 /24 扫描范围，也不能解决跨网段或模拟器 NAT 下的路径不可达；已知可达地址时可直接手填连接，无需先被扫描发现。`client-info` 本就未鉴权，新增字段只暴露存在性；连接仍需用户确认与令牌。
+
+客户端实现位于 `data/ServerDiscovery.kt`、`data/DiscoveryScan.kt`、`ui/TvApp.kt` 的 `ConnectionScreen` 和 `data/ConnectionStore.kt`。服务端见 `app/routers/stream/media.py` 和 `app/store/settings.py`。回归覆盖 `ServerDiscoveryTest`、`DiscoveryScanTest`、`test_discovery_server.py` 和 `test_android_tv_playback.py`。
 
 ### 播放能力声明
 
@@ -287,16 +291,11 @@ APK 将用户的播放 / 暂停意图与播放器缓冲状态分开，跳转、�
 
 ## 修改时核对的位置
 
-Android 文件位于 `app/src/main/java/org/jzmedia/tv/` 下；Python 路径相对仓库根目录。
-
-### 局域网发现
-
-- 源码：`data/ServerDiscovery.kt`、`data/DiscoveryScan.kt`、`ui/TvApp.kt`（`ConnectionScreen`）、`data/ConnectionStore.kt`、`app/routers/stream/media.py`、`app/store/settings.py`。
-- 回归：`ServerDiscoveryTest`、`DiscoveryScanTest`、`test_discovery_server.py`、`test_android_tv_playback.py`。
+Android 文件位于 `app/src/main/java/org/jzmedia/tv/` 下；Python 路径相对仓库根目录。[局域网发现](#局域网发现)的实现与回归见对应小节。
 
 ### 握手、地址和认证
 
-- 源码：`JzApi.kt`、`app/routers/stream/media.py`。
+- 源码：`data/JzApi.kt`、`app/routers/stream/media.py`。
 - 回归：`JzApiTest`、`test_android_tv_playback.py`。
 
 ### 原生能力与播放方案

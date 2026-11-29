@@ -1050,6 +1050,7 @@ def stats(library: str | None = None):
 
 # ===== IMDb 离线数据集导入（E 阶段）：手动触发，离线匹配用 =====
 _IMDB_JOBS = JobRegistry(prefix="imdb")
+_IMDB_JOB_LOCK = threading.Lock()
 
 
 class ImdbImportBody(BaseModel):
@@ -1058,22 +1059,28 @@ class ImdbImportBody(BaseModel):
 
 
 def _imdb_worker(jid: str, path: str, limit) -> None:
+    cancelled = False
+
     def _stop() -> bool:
+        nonlocal cancelled
         job = _IMDB_JOBS.get(jid)
-        return job is None or job.get("state") != "running"
+        cancelled = job is None or job.get("state") != "running"
+        return cancelled
 
     def _cb(n: int) -> None:
         _IMDB_JOBS.update(jid, done=int(n))
 
     try:
-        r = store.import_imdb_tsv(path, limit, _cb, _stop)
-        if _stop():
-            _IMDB_JOBS.update(jid, done=int(r.get("imported") or 0))
-            return
-        _IMDB_JOBS.update(jid, state="done", done=r["imported"],
-                          total=r["imported"])
-    except Exception as e:
-        _IMDB_JOBS.update(jid, state="failed", error=str(e)[:300])
+        imported = 0 if _stop() else store.import_imdb_tsv(path, limit, _cb, _stop)["imported"]
+    except Exception:
+        logger.exception("IMDb 导入任务失败 job_id=%s", jid)
+        error = "请检查数据文件的路径、权限和完整性，以及数据库剩余空间。详情见服务日志。"
+        with _IMDB_JOB_LOCK:
+            _IMDB_JOBS.update(jid, state="failed", error=error, worker_finished=True)
+    else:
+        with _IMDB_JOB_LOCK:
+            state = "cancelled" if cancelled else "done"
+            _IMDB_JOBS.update(jid, state=state, done=imported, total=imported, worker_finished=True)
 
 
 @router.post("/import-imdb")
@@ -1086,17 +1093,23 @@ def import_imdb(body: ImdbImportBody | None = None):
         raise HTTPException(422, "path required (or set IMDB_DATASET_PATH)")
     if not os.path.isfile(path):
         raise HTTPException(404, f"file not found: {path}")
-    running = _IMDB_JOBS.running()
-    if running:
-        return {"job_id": running["job_id"], "resumed": True}
-    job = _IMDB_JOBS.create(path=path, total=0)
-    jid = job["job_id"]
-    threading.Thread(target=_imdb_worker,
-                     args=(jid, path, (body.limit if body else None)),
-                     daemon=True).start()
+    with _IMDB_JOB_LOCK:
+        latest = _IMDB_JOBS.latest()
+        if latest and latest["state"] in ("running", "cancelling"):
+            return {"job_id": latest["job_id"], "resumed": True}
+        job = _IMDB_JOBS.create(worker_finished=False)
+        jid = job["job_id"]
+        try:
+            threading.Thread(target=_imdb_worker, args=(jid, path, body.limit if body else None),
+                             daemon=True).start()
+        except RuntimeError as e:
+            error = "无法启动 IMDb 导入任务，请稍后重试"
+            _IMDB_JOBS.update(jid, state="failed", error=error, worker_finished=True)
+            raise HTTPException(503, error) from e
     return {"job_id": jid, "resumed": False}
 
 
+@router.get("/import-imdb")
 @router.get("/import-imdb/{job_id}")
 def import_imdb_status(job_id: str = ""):
     job = _IMDB_JOBS.get(job_id) if job_id else _IMDB_JOBS.latest()
@@ -1104,11 +1117,14 @@ def import_imdb_status(job_id: str = ""):
 
 
 @router.post("/import-imdb/{job_id}/cancel")
-def import_imdb_cancel(job_id: str = ""):
-    if not job_id:
-        running = _IMDB_JOBS.running()
-        job_id = running["job_id"] if running else ""
-    return {"job_id": job_id, "state": _IMDB_JOBS.cancel(job_id)}
+def import_imdb_cancel(job_id: str):
+    with _IMDB_JOB_LOCK:
+        job = _IMDB_JOBS.get(job_id)
+        state = job["state"] if job else "idle"
+        if state == "running":
+            state = "cancelling"
+            _IMDB_JOBS.update(job_id, state=state)
+    return {"job_id": job_id, "state": state}
 
 
 # ===== 元数据落盘重建 / 存量清理（2026-09 用户反馈修复） =====

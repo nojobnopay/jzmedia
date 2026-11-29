@@ -77,11 +77,15 @@ Agent 编写、同步或审核项目文档时使用仓库 `.agents/skills/jzmedi
 - 版本兼容边界与验收记录写明相关版本、环境和验证范围，普通页面不维护页首 `version`/`reviewed`。
 - 按变更范围运行格式 lint、链接检查、脚本验证及帮助站构建检查；通过自动检查不等于已验证教程或真机行为。
 
+修改操作流程时，按涉及的任务试读和实操。新手从部署走到首次入库，运维在隔离环境验证备份与恢复，开发者验证能否查到接口与播放约束。另在 GitLab 或常用编辑器中查看受影响的 Markdown，核对标题、表格、代码和组件间的正文。实际设备操作按电视工程的测试指南记录。
+
 ### 文档版本与核对记录
 
 普通 README、教程、操作指南和技术参考不维护页首 `version`、`reviewed`，也不要求每次编辑附加整页核对日期。文档随对应代码维护，历史变化通过 Git 追溯；帮助站统一显示构建版本。
 
 版本或时间影响使用判断时，在相关正文中明确范围：功能注明引入版本，兼容限制注明受影响版本或最低支持版本；实测结果记录软件版本、设备或环境、日期及验证范围；外部服务配置等时效性资料按需要记录核对日期。已有兼容说明、验收记录及素材来源中的版本和日期继续保留，构建通过不能代替实际核对或验收。
+
+2026-10-17，用户确认当时的文档实际阅读与操作验收通过。该记录来自用户反馈，未另行登记逐项设备、环境或测试日志。
 
 ## 构建与检查
 
@@ -216,9 +220,9 @@ JZMEDIA_DOCS_TARGET=pages JZMEDIA_DOCS_BASE=/jzmedia/ npm --prefix docs run test
 
 插图负责表现情境，文字负责说明操作；只有关系本身需要解释时才添加连线或状态标记，不为填满版面叠加边框。移动端按 CSS 视口和读者任务重排图文；横向流程难以辨认时改为纵向步骤或独立构图，通过 `picture` 等方式选择适合的素材。文字优先由网页排版，不随整张图缩小；不按每款设备的物理分辨率复制整套内容。
 
-分镜的文字、关系和状态维护在仓库 `design/doc-storyboards.json`，投屏设备的桌面与移动 AI 静态场景母版及来源记录位于 `design/doc-illustrations/`。运行 `python3 scripts/build_design.py` 生成两张 WebP、主题的 `storyboards.mjs` 与逐文件素材清单，再运行同一命令的 `--check` 检查；不要手改生成物。目录关系、前后路径与投屏步骤由响应式网页表达，AI 场景不包含准确控件与操作证据；本流程不代表特定模型或 GIF 输出已实测。`docs/assets/diagrams/` 中的三张早期业务概念 SVG 由 `scripts/capture_docs_diagrams.py` 保留在清单中，现行用户手册已改用 `DocLibraryMap`、`DocIngestionFlow` 与正文路径块。
+分镜的文字、关系和状态维护在仓库 `design/doc-storyboards.json`，投屏设备的桌面与移动 AI 静态场景母版及来源记录位于 `design/doc-illustrations/`。运行 `python3 scripts/build_design.py` 生成两张 WebP、主题的 `storyboards.mjs` 与逐文件素材清单，再运行同一命令的 `--check` 检查。目录关系、前后路径与投屏步骤由响应式网页表达；投屏插图用于说明设备关系，实际控件与操作以截图和正文为准。
 
-资源目录为仓库 `docs/assets/screenshots/`、`docs/assets/videos/`、`docs/assets/diagrams/` 与 `docs/assets/illustrations/`；新手图位于 `docs/assets/previews/onboarding/`。新素材逐文件信息记录在仓库 `docs/assets/manifest.json`，批次来源和旧素材基线保留在 `docs/assets/README.md`。历史真实库截图与新隔离演示截图分别标明，不将移动模拟当作真机测试。
+正式素材保存在仓库 `docs/assets/`。文件来源登记在 `manifest.json`，历史批次和登记规则见该目录的 `README.md`。
 
 ## 隔离演示
 
@@ -236,6 +240,8 @@ JZMEDIA_DOCS_TARGET=pages JZMEDIA_DOCS_BASE=/jzmedia/ npm --prefix docs run test
 
 ## 重新拍摄素材
 
+使用隔离实例、合成媒体和虚构资料，所有扫描、整理、删除和换绑都在临时媒体库进行。截图避开凭据、私人路径及服务器地址，AI 演示保留模拟来源提示。提交前核对截图的操作与名称、正文和图注，录屏还须检查封面及字幕时序。只提交选用的素材与来源记录，原始截图和验证日志留在 `output/playwright/` 或临时目录。
+
 文档录屏使用专门的演示数据。先启动全新实例并保持运行：
 
 ```bash
@@ -250,7 +256,6 @@ python3 -m venv /tmp/jzmedia-docs-python
 /tmp/jzmedia-docs-python/bin/python -m playwright install chromium
 /tmp/jzmedia-docs-python/bin/python scripts/capture_docs.py /tmp/jzmedia-preview-实际目录
 /tmp/jzmedia-docs-python/bin/python scripts/capture_docs.py /tmp/jzmedia-preview-全新目录 --only onboarding-mobile
-.venv/bin/python scripts/capture_docs_diagrams.py
 ```
 
 拍摄脚本真实操作隔离实例，生成新手、字幕、整理三段视频及对应截图，并补拍播放信息和实际降档界面；从系统 PATH 或项目静态 FFmpeg 依赖中寻找 FFmpeg/ffprobe。`--docs-demo` 生成 180 秒的 1920×1080 H.264/AAC 合成视频，供真实软件转码到 720p；普通演示仍为 640×360、6 秒。需先安装前端依赖。完整重拍必须使用全新 `--docs-demo` 实例；`--only subtitles` 或 `--only organizing` 用于已经完成入库、尚未整理的演示重拍，`--only player` 只重拍已入库演示的播放信息与降档截图。
@@ -259,7 +264,7 @@ python3 -m venv /tmp/jzmedia-docs-python
 
 脚本限制目标为 `/tmp/jzmedia-preview-*`，拒绝主服务端口，录屏流程校验视频编码、30–90 秒时长及 10 MB 大小上限。演示启动器复制已构建的帮助站供本地预览；尚未构建时，旧 `/preview/index.html` 展示构建命令和继续配置链接。原始截图、WebM 与运行校验文件留在拍摄器打印的 `/tmp/jzmedia-docs-capture-*`，不随仓库发布。
 
-仓库 `docs/assets/manifest.json` 保存素材关联信息、时长、体积与校验值，`docs/assets/README.md` 记录基线。拍摄成功后自动更新本次实际拍摄项，内容哈希相同的重新拍摄也会记录此次核对；仅单独运行 `scripts/capture_docs_manifest.py` 整理清单时，未变化素材保留原来源和日期。三段视频保留真实操作时长、无旁白，中文说明由 WebVTT 字幕提供。早期三张概念 SVG 由 `scripts/capture_docs_diagrams.py` 生成并归档保留在清单中。
+拍摄成功后，脚本更新 `docs/assets/manifest.json` 中本次实际拍摄的条目。三段视频保留实际操作时长，中文说明由 WebVTT 字幕提供。
 
 ### 同数据的整页审查与教程截图
 
@@ -277,7 +282,7 @@ node scripts/ui_visual_review.mjs --capture-docs
 
 脚本保存 1440×1000 和 390×844 CSS 视口截图，另在 375×812 检查窄屏。`output/playwright/goal-before/manifest.json` 和 `goal-after/manifest.json` 记录源码与 fixture 哈希、场景、页面错误和布局测量；fixture 摘要包含生成素材目录，图片母版还会逐项核对哈希。`output/playwright/ui-review/index.html` 展示成对图片，`comparisons.json` 的 `comparable` 标记两组 fixture 是否一致。拍摄过程中不要修改前端源码；脚本会核对拍摄前后的源码哈希。局部重拍仅在源码与 fixture 均一致时合并旧结果，避免一组截图混入多个实现版本。
 
-`--capture-docs` 必须使用当前工作区的完整审查，不与 `--source`、`--only`、`--core` 或 `--demo` 混用。脚本从通过检查的场景生成 WebP q86，只更新对应教程图和素材清单条目，保留其他来源记录；需要现有 FFmpeg。新增或调整教程图映射时同步检查实际图片、正文、替代文字和图注。设置/文件与 AI 的专门拍摄脚本仍负责其操作场景，见下文；截图通过不代表真实 NAS、TMDB 或模型服务已验证。
+`--capture-docs` 使用当前工作区的源码，可加 `--only movie-wall,movie-filters` 选择复拍场景。脚本用 FFmpeg 将检查通过的截图导出为 WebP q86，仅更新对应教程图与清单条目。设置、文件管理和 AI 另有专门的拍摄入口。
 
 ### 智能辅助的无 Key 演示与截图
 
@@ -303,7 +308,26 @@ node scripts/smoke_ai_ui.mjs --capture-docs
 
 小映截图保留悬浮放映机、问题、回答和设置链接。四张教程图在浏览器冒烟通过后拍摄。FFmpeg 将 PNG 转为 WebP q86 并写入 `docs/assets/screenshots/`，原图保留在命令打印的临时目录。只更新找片和服务设置图可用 `--capture-search`。不传参数时只运行冒烟。
 
-截图成功后只更新素材清单内对应 AI 条目，每项分别记录版本、日期、代码基线、视口、哈希及“真实界面 + 模拟 API”的来源；旧批次全局来源和其他素材记录保留。`scripts/capture_docs_manifest.py` 同样保留已有 AI 条目及未变化历史素材的来源。更新后查看实际图片，确保 Go 用途提示、确认按钮和目录锁原因可读，再执行文档构建与检查。
+更新后确认 Go 用途提示、确认按钮和目录锁原因可读，再执行文档构建与检查。
+
+### 剧集、在线与投屏截图
+
+在仓库根执行以下命令。剧集播出、收藏和官方分集目录由第一个脚本拍摄；在线来源、浏览、详情、选集、记录及主机授权由第二个脚本拍摄。两个脚本都使用虚构资料和模拟 API。
+
+```bash
+node scripts/smoke_tv_airing.mjs --capture-docs
+node scripts/smoke_online_ui.mjs --capture-docs
+```
+
+在线脚本使用 `--capture-preview` 可预览新图，正式素材和清单保持原样。
+
+电视在线图使用原生应用与 `scripts.online_fixture.tv_docs`。依电视工程 `android-tv/docs/testing.md` 的“验证在线点播”预生成媒体、启动隔离服务并配置 ADB 反向转发，把命令中的模块换为 `scripts.online_fixture.tv_docs`。在隔离设备或用户中连接，使用 ADB 采集画面并转换为 WebP，再登记设备型号、系统、应用版本和像素尺寸。结束时退出服务并撤销本次转发。
+
+```bash
+node scripts/smoke_casting.mjs --capture-only
+```
+
+投屏脚本使用合成视频、真实播放器、隔离 FastAPI 与回环模拟 DLNA 接收端。原始 PNG 位于 `output/playwright/casting/after/`。将选定的手机暂停布局、投屏选择或进度缩略图用 Pillow 以 quality 85 转为 WebP，再登记实际来源。
 
 ## 设置与文件管理的隔离验收
 
@@ -314,6 +338,7 @@ node scripts/smoke_settings_ui.mjs
 node scripts/smoke_settings_ui.mjs --drafts-only
 node scripts/smoke_settings_ui.mjs --previews-only
 node scripts/smoke_settings_ui.mjs --capture-docs
+node scripts/smoke_settings_ui.mjs --player-only --capture-docs
 node scripts/smoke_settings_ui.mjs --previews-only --capture-docs
 node scripts/smoke_settings_ui.mjs --cache-only --capture-docs
 node scripts/smoke_settings_ui.mjs --scan-cleanup-only --capture-docs

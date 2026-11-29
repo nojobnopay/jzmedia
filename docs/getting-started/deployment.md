@@ -289,7 +289,9 @@ DATA_DIR=./data MEDIA_ROOT=./media APP_PORT=8080 ./start.sh
 
 ### Linux／NAS：推荐 host 部署
 
-原生 Linux 或支持宿主网络的 NAS 上，需要 DLNA 电视自动发现时建议整个 jzmedia 服务使用 host 模式，不需要另设发现助手。host 让服务直接使用宿主网络；它不保证跨 VLAN、访客 Wi-Fi 或已被防火墙阻断的设备可达，也不会改变电视的解码、音轨或字幕能力。Docker Desktop／WSL 的 host 实现与原生 Linux 不同，仍需在实际环境验证，不能以 NAS 的验证结果代替。
+原生 Linux 或支持宿主网络的 NAS 上，需要 DLNA 电视自动发现时建议整个 jzmedia 服务使用 host 模式。host 让服务直接使用宿主网络。跨 VLAN、访客 Wi-Fi 和防火墙仍需分别检查，解码、音轨与字幕能力取决于接收端和片源。
+
+2026-10-25，NAS 宿主与 host 测试容器均发现两台电视，bridge 未发现。主服务切至 host 后也发现两台。2026-10-13，Windows 宿主 WLAN 收到 SSDP 回复，受测 WSL NAT、Docker Desktop bridge 和 host 容器均未收到，固定 UDP 端口映射也未解决。受测容器仍可通过 HTTP 手动注册和控制已知电视。使用 Docker Desktop 或 WSL 时，按实际网络分别检查发现、控制及取流。
 
 使用 `docker run` 时，将[启动命令](#docker-run)中的 `-p 8080:8080` 替换为 `--network host`，不要同时保留 `-p`。使用 Compose 时，将仓库或同一发行包中的 `compose.host.yml` 与 `docker-compose.yml` 放在部署目录；准备好镜像、用户和卷配置后执行：
 

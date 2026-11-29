@@ -2,22 +2,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as Vue from 'vue'
 import { loadSfc } from './helpers/loadSfc.js'
+import { renderHarness, deferred, flush, nodeText } from './helpers/renderHarness.js'
 import { settingsAssistantHost } from '../src/settingsAssistantHost.js'
 
-const flush = async () => {
-  for (let i = 0; i < 10; i++) { await Promise.resolve(); await Vue.nextTick() }
-}
-function deferred() {
-  let resolve, reject
-  const promise = new Promise((yes, no) => { resolve = yes; reject = no })
-  return { promise, resolve, reject }
-}
 const sampleLibraries = [
   { id: 7, name: '电影', kind: 'movie', media_library_id: 2 },
   { id: 9, name: '剧集', kind: 'tv', media_library_id: 3 },
 ]
 
-async function mountSettings(t) {
+async function mountSettings(t, { query = { sec: 'sec-files', library: '7', media: '2' }, requestImport } = {}) {
   const previousWindow = globalThis.window
   const listeners = new Map()
   globalThis.window = {
@@ -34,7 +27,7 @@ async function mountSettings(t) {
     .map(path => [path, deferred()]))
   const requested = [], libraryLoads = [], focusCalls = []
   let libraries = [], currentMedia = null, toolProps, emitLibraryChange
-  const route = Vue.reactive({ path: '/settings', query: { sec: 'sec-files', library: '7', media: '2' } })
+  const route = Vue.reactive({ path: '/settings', query })
   const router = { afterEach: () => () => {}, push: async target => { route.query = target.query } }
   const blank = { setup: () => () => Vue.h('div') }
   const tools = {
@@ -56,8 +49,9 @@ async function mountSettings(t) {
   const component = await loadSfc(new URL('../src/views/Settings.vue', import.meta.url), {
     vue: { ...Vue, vShow: {}, vModelCheckbox: {}, vModelSelect: {}, vModelText: {} },
     'vue-router': { useRoute: () => route, useRouter: () => router, onBeforeRouteLeave() {}, onBeforeRouteUpdate() {} },
-    '../api.js': { api: path => {
+    '../api.js': { api: (path, options) => {
       requested.push(path)
+      if (requestImport && path.startsWith('/api/jobs/import-imdb')) return requestImport(path, options)
       assert.ok(otherRequests.has(path), 'Unexpected settings request: ' + path)
       return otherRequests.get(path).promise
     }, setToken() {} },
@@ -76,37 +70,14 @@ async function mountSettings(t) {
     '../components/LibraryToolsPanel.vue': { default: tools },
     '../components/StorageUsagePanel.vue': { default: blank },
   })
-  const element = () => ({ children: [], parent: null })
-  const remove = node => {
-    if (!node.parent) return
-    const siblings = node.parent.children
-    const index = siblings.indexOf(node)
-    if (index >= 0) siblings.splice(index, 1)
-    node.parent = null
-  }
-  const renderer = Vue.createRenderer({
-    createElement: element, createText: element, createComment: element,
-    setText() {}, setElementText() {}, patchProp() {},
-    insert(node, parent, anchor) {
-      remove(node)
-      node.parent = parent
-      const index = parent.children.indexOf(anchor)
-      if (index < 0) parent.children.push(node)
-      else parent.children.splice(index, 0, node)
-    },
-    remove, parentNode: node => node.parent,
-    nextSibling: node => node.parent?.children[node.parent.children.indexOf(node) + 1] || null,
-  })
-  const app = renderer.createApp(component)
-  app.component('RouterLink', { setup: (_props, { slots }) => () => Vue.h('a', slots.default?.()) })
-  app.mount(element())
+  const ui = renderHarness(component)
   const finishOtherRequests = () => { for (const pending of otherRequests.values()) pending.resolve({}) }
   t.after(async () => {
     try {
       libraryRequest.resolve([])
       finishOtherRequests()
       await flush()
-      app.unmount()
+      ui.app.unmount()
       assert.equal(settingsAssistantHost.value, null, 'Leaving settings releases management actions')
       assert.equal(listeners.get('jzmedia:libraries-changed')?.size || 0, 0, 'Unmount removes the recovery listener')
       assert.equal(listeners.get('beforeunload')?.size || 0, 0, 'Unmount removes the draft refresh guard')
@@ -114,7 +85,7 @@ async function mountSettings(t) {
   })
   await flush()
   return {
-    route, libraryRequest, requested, libraryLoads, focusCalls, finishOtherRequests,
+    ...ui, route, libraryRequest, requested, libraryLoads, focusCalls, finishOtherRequests,
     get toolProps() { return toolProps },
     notifyPanelChanged: () => emitLibraryChange(),
     publishLibraries(items, media) {
@@ -201,4 +172,76 @@ test('the global assistant follows the active settings section and currently loa
   await flush()
   assert.equal(host.dialogProps.section, 'sec-ai')
   assert.notEqual(host.dialogProps.contextKey, previousContext)
+})
+
+const importPath = '/api/jobs/import-imdb'
+const importButton = (ui, label) => ui.find(node => node.type === 'button' && nodeText(node) === label)
+
+test('IMDb cancellation waits for an exact job ID and cannot be overwritten by an older running poll', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const started = deferred(), firstPoll = deferred(), cancelled = deferred()
+  let starts = 0, polls = 0, cancellations = 0
+  const ui = await mountSettings(t, { query: { sec: 'sec-offline' }, requestImport: (path, options) => {
+    if (path === importPath && options?.method === 'POST') { starts++; return started.promise }
+    if (path === importPath) return { job_id: '', state: 'idle' }
+    if (path === `${importPath}/abc123`) return ++polls === 1 ? firstPoll.promise : { job_id: 'abc123', state: 'cancelled', done: 12 }
+    assert.equal(path, `${importPath}/abc123/cancel`)
+    assert.equal(options.method, 'POST')
+    cancellations++
+    return cancelled.promise
+  } })
+  const start = importButton(ui, '导入离线数据')
+  start.props.onClick()
+  start.props.onClick()
+  await flush()
+  assert.equal(starts, 1)
+  assert.equal(importButton(ui, '取消导入'), undefined)
+  started.resolve({ job_id: 'abc123', resumed: false })
+  await flush()
+  const cancel = importButton(ui, '取消导入')
+  cancel.props.onClick()
+  cancel.props.onClick()
+  await flush()
+  assert.equal(cancellations, 1)
+  assert.equal(cancel.props.disabled, true)
+  t.mock.timers.tick(3000)
+  assert.equal(polls, 1, 'No second status request while the first remains in flight')
+  cancelled.resolve({ job_id: 'abc123', state: 'cancelling' })
+  firstPoll.resolve({ job_id: 'abc123', state: 'running', done: 11 })
+  await flush()
+  assert.match(ui.text(), /正在取消导入，等待任务停止/)
+  assert.equal(start.props.disabled, true)
+  t.mock.timers.tick(1500)
+  await flush()
+  assert.match(ui.text(), /导入已取消，已写入的 12 条保留/)
+  assert.equal(importButton(ui, '取消导入'), undefined)
+  assert.equal(start.props.disabled, false)
+})
+
+test('reopening offline settings restores the active IMDb job and its completion beats a late cancellation error', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const lateCancel = deferred()
+  let cancellations = 0
+  const ui = await mountSettings(t, { query: { sec: 'sec-offline' }, requestImport: (path, options) => {
+    if (path === importPath) return { job_id: 'active', state: 'running', done: 18 }
+    if (path === `${importPath}/active`) return { job_id: 'active', state: 'done', done: 20 }
+    assert.equal(path, `${importPath}/active/cancel`)
+    assert.equal(options.method, 'POST')
+    if (++cancellations === 1) throw new Error('暂时断线')
+    return lateCancel.promise
+  } })
+  const cancel = importButton(ui, '取消导入')
+  assert.match(ui.text(), /已处理 18 条/)
+  cancel.props.onClick()
+  await flush()
+  assert.match(ui.text(), /取消请求失败，可重试/)
+  assert.equal(cancel.props.disabled, false)
+  cancel.props.onClick()
+  t.mock.timers.tick(1500)
+  await flush()
+  lateCancel.reject(new Error('请求超时'))
+  await flush()
+  assert.match(ui.text(), /导入完成：20 条/)
+  assert.doesNotMatch(ui.text(), /取消请求失败|请求超时/)
+  assert.equal(importButton(ui, '取消导入'), undefined)
 })
