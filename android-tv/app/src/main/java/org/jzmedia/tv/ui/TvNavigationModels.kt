@@ -10,8 +10,8 @@ internal fun discoveryRoute(searchKind: String = "all") = TvRoute("discovery", t
     else -> "all"
 })
 
-private val navigationPages = setOf("home", "movies", "shows", "collections", "online", "search", "settings", "libraries")
-private val navigationSources = setOf("home", "movies", "shows", "collections", "online", "search")
+private val navigationPages = setOf("home", "movies", "shows", "collections", "watchlist", "online", "search", "settings", "libraries")
+private val navigationSources = setOf("home", "movies", "shows", "collections", "watchlist", "online", "search")
 private val detailSections = mapOf(
     "movie" to "movies",
     "show" to "shows",

@@ -98,6 +98,58 @@ class JzApiTest {
         }
     }
 
+    @Test fun watchlistRequestsBindViewingScopeAndKeepMovieAndShowIdsDistinct() = runBlocking {
+        MockWebServer().use { server ->
+            val api = JzApi(server.url("/prefix").toString(), "token")
+            assertFalse(api.supportsLocalWatchlist)
+            server.enqueue(MockResponse().setBody("""{"protocol_version":1,"features":{"local_watchlist":true}}"""))
+            server.enqueue(MockResponse().setBody("""{"protocol_version":1}"""))
+            api.checkConnection()
+            server.takeRequest(1, TimeUnit.SECONDS)
+            server.takeRequest(1, TimeUnit.SECONDS)
+            val viewing = api.withViewingSession(ViewingSession("children", enabled = true, generation = 17, token = "watcher"))
+            assertTrue(viewing.supportsLocalWatchlist)
+
+            server.enqueue(MockResponse().setBody("""{"items":[{"id":7,"kind":"movie"},{"id":7,"kind":"show"}],"has_more":true}"""))
+            val page = viewing.watchlist(library = 3, page = 1)
+            assertTrue(page.hasMore)
+            assertEquals(listOf("watchlist:movie:7", "watchlist:show:7"), page.items.map { it.target.focusKey })
+            val list = server.takeRequest(1, TimeUnit.SECONDS)!!
+            assertEquals("/prefix/api/tv-client/watchlist?media_library=3&limit=36&offset=36", list.path)
+            assertEquals("GET", list.method)
+            assertEquals("children", list.getHeader("X-Watchlist-Mode"))
+            assertEquals("17", list.getHeader("X-Watchlist-Generation"))
+
+            val target = page.items[1].target
+            for ((method, saved) in listOf("GET" to false, "PUT" to true, "DELETE" to false)) {
+                server.enqueue(MockResponse().setBody("""{"saved":$saved}"""))
+                val result = if (method == "GET") viewing.watchlistMembership(target) else viewing.setWatchlist(target, saved)
+                assertEquals(saved, result)
+                val request = server.takeRequest(1, TimeUnit.SECONDS)!!
+                assertEquals(method, request.method)
+                assertEquals("/prefix/api/tv-client/watchlist/show/7?media_library=3", request.path)
+                assertEquals("token", request.getHeader("X-Api-Token"))
+                assertEquals("watcher", request.getHeader("X-Viewing-Session"))
+                assertEquals("children", request.getHeader("X-Watchlist-Mode"))
+                assertEquals("17", request.getHeader("X-Watchlist-Generation"))
+            }
+        }
+    }
+
+    @Test fun watchlistDistinguishesAnEmptyListFromAnInvalidResponse() = runBlocking {
+        MockWebServer().use { server ->
+            val api = JzApi(server.url("/").toString())
+            for (invalid in listOf("{}", """{"items":[],"has_more":"false"}""",
+                """{"items":[{"kind":"movie"}],"has_more":false}""")) {
+                server.enqueue(MockResponse().setBody(invalid))
+                try { api.watchlist(1, 0); fail("Expected the invalid list to require a retry") }
+                catch (e: ApiException) { assertTrue(e.message!!.contains("想看清单无效")) }
+            }
+            server.enqueue(MockResponse().setBody("""{"items":[],"has_more":false}"""))
+            assertEquals(WatchlistPage(emptyList(), false), api.watchlist(1, 0))
+        }
+    }
+
     @Test fun redirectAndErrorsNeverExposeTokenOrFollowAnotherOrigin() = runBlocking {
         MockWebServer().use { server -> MockWebServer().use { destination ->
             server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", destination.url("/api/movies")))

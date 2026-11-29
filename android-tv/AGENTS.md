@@ -1,6 +1,6 @@
 # Android TV 工程约定
 
-本目录继承根目录 `AGENTS.md`。它是同一仓库内可独立开发与测试的 Android 工程，发行时与 Docker 镜像统一版本、统一源码提交并一起构建；当前实现范围见 [README](README.md)，后续工作见 [电视客户端计划](../docs/roadmap/android-tv.md)。
+本目录继承根目录 `AGENTS.md`。它是同一仓库内可独立开发与测试的 Android 工程，发行时与 Docker 镜像统一版本、统一源码提交并一起构建；当前实现范围见 [README](README.md)，后续工作见[开发计划](../docs/roadmap/README.md)。
 
 ## 工程与接口边界
 
@@ -36,10 +36,10 @@
 
 - 日常构建、检查、安装与演示统一使用 `tools/tv.py`，命令以 README 为准；普通 Android 界面改动无需重跑完整 Python/网页测试，跨端协议修改必须覆盖关联回归。
 - 自动化使用模拟 API 与合成媒体，不为演示扫描、整理或修改真实媒体库。
-- 模拟器或构建成功不能代替红米电视验收。记录型号、Android API、遥控器行为及片源编码；型号暂不清楚时明确标记待验收。
+- 日常应用流程可直接在雷电模拟器验证。硬件解码和遥控器语音已有真机验收，相关链路变动时在目标设备复验。记录已知型号、Android API、操作和片源，范围见[测试指南](docs/testing.md#已验证的设备与场景)。
 - 文档严格区分工程骨架、已实现功能和计划能力。计划保留在 `docs/roadmap/`，不加入公开帮助站清单。
 
 ## 文档维护
 
 - 编写、维护或审核文档时使用根目录 `.agents/skills/jzmedia-docs/SKILL.md`，遵循[全仓文档规范](../docs/developer/documentation.md#修改后的评审)。README 维护新手快速开始，`docs/testing.md` 与 `docs/releasing.md` 维护操作流程，其他 `docs/` 页面只解释当前有效的接口与设计约束。
-- 变更时替换相关步骤和说明，运行 `python3 ../scripts/check_docs_links.py --root android-tv`；`tv.py test/check` 也包含此检查。历史测试数量、临时包路径和逐轮开发经过写在提交／PR 或发布记录，不新增验证历史页；当前未验收事项只维护在根 `docs/roadmap/android-tv.md`。
+- 变更时替换相关步骤和说明，运行 `python3 ../scripts/check_docs_links.py --root android-tv`；`tv.py test/check` 也包含此检查。历史测试数量、临时包路径和逐轮开发经过写在提交／PR 或发布记录，不新增验证历史页；待开发或待验收事项集中在根 `docs/roadmap/`。

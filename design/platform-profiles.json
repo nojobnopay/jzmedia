@@ -92,7 +92,7 @@
       ]
     },
     "tv-navigation": {
-      "specification": "导航容器height52dp、按钮height40dp；文字16/20sp，width按实际字宽及availableWidth计算，媒体库名最多176dp并单行省略；图标24dp；字标76×23dp",
+      "specification": "导航容器height52dp、按钮height40dp，文字16/20sp，图标24dp，字标76×23dp。按钮按实际字宽计算，媒体库名最多176dp并单行省略。空间不足时按钮横向内边距12→6dp、导航间距8→4dp，仍放不下时沿单行滚动。",
       "source": [
         "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvNavigation.kt"
       ]

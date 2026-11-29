@@ -37,6 +37,7 @@
 | [smoke_online_ui.mjs](smoke_online_ui.mjs) | 在线视频源配置、浏览、详情、长剧选集、记录与主机授权界面；`--capture-docs` 更新教程图。 |
 | [smoke_online_catalog.mjs](smoke_online_catalog.mjs) | 隔离 MacCMS 目录、详情、播放、海报、来源恢复与主机确认，按 `--case` 选择场景。[场景说明](../docs/developer/playback.md#在线播放描述) |
 | [smoke_online_search.mjs](smoke_online_search.mjs) | 在线渐进搜索会话、组合筛选与续查。 |
+| [smoke_unified_search.mjs](smoke_unified_search.mjs) | 网页统一搜索的独立分页与重试、切库后丢弃旧结果、儿童模式的小映与本地搜索。 |
 | [smoke_online_player.mjs](smoke_online_player.mjs) | 在线播放会话、备用线路推荐与切换。 |
 | [smoke_online_state.mjs](smoke_online_state.mjs) | 在线收藏、续播进度与清除历史的设备/模式隔离。 |
 | [smoke_online_cache.mjs](smoke_online_cache.mjs) | 在线剧集持久缓存任务管理与本地缓存播放。 |
@@ -67,6 +68,7 @@
 | 工具 | 验证内容 |
 | --- | --- |
 | [probe_online_sources.py](probe_online_sources.py) | 请求实际来源的目录、详情及媒体样本，核对选定网络出口的连通性。 |
+| [soak_online_mp4.mjs](soak_online_mp4.mjs) | 对比开发机 Chromium 直连与经指定中继播放 Blender 官方 360p MP4 的起播、卡顿和跳转。中继使用 [public_relay.py](online_diagnostics/public_relay.py)。 |
 | [probe_online_hls.mjs](probe_online_hls.mjs) | 用浏览器播放获准的公开 HLS 样例，检查连续播放、跳转及可选中继的表现。 |
 | [casting_lan_server.py](fixtures/casting_lan_server.py) | 局域网真机夹具。需要 FFmpeg／FFprobe、独立的空 `/tmp/jzmedia-cast-lan-*` 目录和电视可达的地址；以合成 MP4 对照服务器 DLNA 与小米浏览器，能搜索真实接收器。 |
 

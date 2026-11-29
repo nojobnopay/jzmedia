@@ -6,7 +6,7 @@ import { inlineScripts } from './html.mjs'
 
 export const compatibilityFiles = ['assets/previews/onboarding/index.html']
 // Explicit allowlist: the help export stays self-contained, without exposing docs/.
-export const designFiles = ['assets/design/favicon.svg']
+const staticFiles = ['assets/design/favicon.svg', 'assets/licenses/inter.txt']
 
 // VitePress 1.6 serializes custom search functions into its HTML metadata and
 // restores them with new Function. Publish data only; the theme imports the same
@@ -43,7 +43,7 @@ export function assertPublicOutput(root, pages) {
 }
 
 export function finishBuild(config) {
-  for (const file of [...compatibilityFiles, ...designFiles]) {
+  for (const file of [...compatibilityFiles, ...staticFiles]) {
     const dest = path.join(config.outDir, file)
     mkdirSync(path.dirname(dest), { recursive: true })
     copyFileSync(path.join(config.srcDir, file), dest)

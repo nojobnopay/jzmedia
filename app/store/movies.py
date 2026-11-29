@@ -8,6 +8,7 @@ from ..regions import country_name
 from ._base import (DEFAULT_LIBRARY_ID, LOCAL_FIELDS, _attach_versions,
                     _collections_for_film, _conn, _lock, _row_to_dict, logger)
 from .search import resync_fts
+from .tv_watchlist import resolve_matched_movies
 __all__ = ['upsert_movie_by_path', 'update_movie_local', 'update_movie_meta', 'get_by_path', 'list_movies_in_dir', 'get_movie', 'expand_ids_to_versions', 'get_movie_by_tmdb', 'get_movie_tags', 'list_movie_ids_by_library', 'list_movie_paths_by_tmdb', 'repath_movies_prefix', 'delete_movie', 'delete_movies_not_in', '_dir_size', 'library_stats']
 
 def upsert_movie_by_path(file_path: str,
@@ -56,6 +57,8 @@ def update_movie_meta(movie_id: int, **fields) -> None:
     cols = ", ".join(f"{k}=?" for k in data)
     with _lock, _conn() as c:
         c.execute(f"UPDATE movies SET {cols} WHERE id=?", (*data.values(), movie_id))
+        if "tmdb_id" in data:
+            resolve_matched_movies(c, movie_id)
         inherited = inherit_movie_policy(c, movie_id)
         if inherited or (old and data.get("children_auto_status", old["children_auto_status"]) != old["children_auto_status"]):
             from ..viewing import invalidate_content_access
@@ -227,6 +230,8 @@ def get_movie_tags(movie_id: int) -> list[str] | None:
 def _clear_deleted_members(c, library_id, movie_ids, tmdb_ids):
     ids = ",".join("?" for _ in movie_ids)
     c.execute(f"DELETE FROM collection_members WHERE movie_id IN ({ids})", movie_ids)
+    c.execute(f"DELETE FROM tv_local_watchlist WHERE library_id=? AND kind='movie' AND target_id IN ({ids})",
+              (library_id, *(-int(movie_id) for movie_id in movie_ids)))
     if tmdb_ids:
         tids = ",".join("?" for _ in tmdb_ids)
         c.execute(f"""

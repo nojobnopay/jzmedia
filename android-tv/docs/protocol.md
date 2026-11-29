@@ -41,6 +41,14 @@ APK 当前使用 `X-Api-Token`，仅发往保存的服务器 origin 和路径范
 
 `online_alternatives_v2` 声明分步查找和验证换线能力。电视通过 `POST /api/online/playback/alternative-tasks` 创建任务，再调用 `/{task_id}/advance`，根据排队时长继续、显示合格候选，或用 DELETE 取消。选择时，电视用 `X-Online-Recommendation` 提交目标会话并读取一次目标线路的状态，准备好后接管。支持缓存标识的服务端可通过 `X-Online-Playback-Context: cache` 返回缓存命中状态。新版电视连接缺少 v2 能力的服务端时提供原有播放和手工选线；服务端为旧电视保留 `online_alternatives` 及单次探测接口。
 
+### 本地想看
+
+`features` 包含 `local_watchlist` 时显示想看页和本地电影、剧集的详情操作。播放协议仍为 1。旧服务端缺少此能力时，电视沿用原浏览和播放流程。
+
+`GET /api/tv-client/watchlist` 必须指定具体 `media_library`，支持 `limit` 和 `offset`。返回 `items`、`has_more`、`limit` 和 `offset`。条目提供本地 `id`、`kind:movie|show`、标题、海报和年份，从条目进入现有详情。
+
+`GET`、`PUT` 和 `DELETE /api/tv-client/watchlist/{kind}/{id}` 使用同一媒体库参数，返回 `{saved: boolean}`。电视读写都发送 `X-Watchlist-Mode` 和 `X-Watchlist-Generation`。读取可同时省略两者，写入要求这两个头且沿用配置过的 `X-Api-Token`。服务端从观看会话确定模式，按当前可见性核对标题。上下文过期返回 `409 watchlist_scope_changed`，失效会话沿用观看保护的锁定响应。重复加入或移除可安全重试。清单在相同服务器、媒体库、观看模式之间跨电视共享。
+
 ### 观看模式与保护会话
 
 `features` 中的 `viewing_modes` 是可选能力，播放协议仍为 1。旧服务端不显示模式入口；新服务端对没有观看会话的旧客户端按普通模式过滤，隐藏手工标记的隐私内容。模式为 `normal`、`children`、`private`，内容筛选和资源鉴权由服务端统一执行。

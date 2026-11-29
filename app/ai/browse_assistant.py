@@ -12,7 +12,7 @@ from .online_source_intent import diagnosis_intent, online_source_request
 
 
 class BrowseQuestion(StrictModel):
-    channel: Literal["movie", "tv", "collections", "online", "settings"]
+    channel: Literal["movie", "tv", "collections", "online", "search", "settings"]
     question: Question
     history: list[Turn] = Field(default_factory=list, max_length=4)
 
@@ -46,6 +46,8 @@ _TIPS = (
     Tip("online", "在线 搜索 片名 视频源 换源 线路 切换线路 选集", "进入“在线”，选一个视频源，输入片名并搜索。搜索范围是当前来源。打开结果详情后可以选线路和分集。", False),
     Tip("online", "继续观看 收藏 观看历史 记录 续播", "在线页的“我的记录”里有“继续观看”“我的收藏”和“观看历史”。续播会恢复当前设备、当前观看模式保存的在线进度。", False),
     Tip("online", "字幕 音轨 倍速 暂停 快进", "在线播放器可以暂停、跳转和调速。可用的字幕和音轨取决于片源和设备；遇到设备不支持的编码，可以回到详情换条线路。", False),
+    Tip("search", "统一搜索 片名 本地 片库", "在统一搜索输入片名并提交，可以看到当前媒体库中匹配的电影、剧集和合集。"),
+    Tip("search", "视频源 同时搜索 在线结果", "先在统一搜索选择一个视频源，再输入片名并提交。本地和在线结果可以分别翻页、打开详情。", False),
     Tip("settings", "设置 配置 入库 扫描 上传 向导", "初次入库可以在新手配置中依次选择资料来源、检查视频库，再扫描或上传内容。要问具体设置，可以在设置分区打开小映，查看对应的手册与配置建议。", False),
     Tip("player", "字幕 音轨 语言", "播放本地影片时，打开底栏的“字幕与音轨”。可以选择语言和字幕轨，也可以点“加载字幕文件”临时载入设备上的字幕。"),
     Tip("player", "播放 倍速 快进 暂停 快捷键", "本地播放器底栏可以暂停、快进或快退 10 秒，也可以选择倍速。控件隐藏时，轻点画面或移动鼠标就会重新显示。"),
@@ -59,8 +61,8 @@ _INSTRUCTION = """你是 jzmedia 的小放映机“小映”。结合用户的�
 正文不写网址或可执行命令。"""
 
 
-_CHANNEL_NAMES = {"movie": "电影", "tv": "剧集", "collections": "合集", "online": "在线", "settings": "设置"}
-_CHANNEL_FOLLOWUP = re.compile(r"(?:那么?|换成|换作|如果是)?(电影|剧集|电视剧|合集|在线|设置)(?:页|页面)?(?:呢|怎么样)?[？?。！!]*")
+_CHANNEL_NAMES = {"movie": "电影", "tv": "剧集", "collections": "合集", "online": "在线", "search": "统一搜索", "settings": "设置"}
+_CHANNEL_FOLLOWUP = re.compile(r"(?:那么?|换成|换作|如果是)?(电影|剧集|电视剧|合集|在线|统一搜索|设置)(?:页|页面)?(?:呢|怎么样)?[？?。！!]*")
 
 _WORK = (r"电影|影片|片名|片子|剧集|剧名|电视剧|网剧|短剧|纪录片|动画|动漫|"
          r"(?:喜剧|故事|科幻|动作|悬疑|恐怖|文艺|爱情|战争)片")
@@ -165,7 +167,7 @@ def reply(body: BrowseQuestion, mode: str):
     if cue or intent in ENCORES:
         answer, reaction = cue or (ENCORE_QUESTION, None)
         return {"mode": "social", "answer": answer, "reaction": reaction}
-    if mode == "normal" and body.channel in {"movie", "online"} and _media_search_requested(body.question):
+    if mode == "normal" and body.channel in {"movie", "online", "search"} and _media_search_requested(body.question):
         return {"mode": "local", "answer": "我来用智能搜索找片。", "reaction": None, "search_media": True}
     tips = _tips_for(body.channel)
     if mode in {"private", "children"}:

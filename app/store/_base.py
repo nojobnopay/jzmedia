@@ -521,6 +521,20 @@ CREATE TABLE IF NOT EXISTS library_scan_roots (
 );
 """
 
+_TV_WATCHLIST_STATEMENTS = (
+    """CREATE TABLE IF NOT EXISTS tv_local_watchlist (
+      media_library_id INTEGER NOT NULL,
+      viewing_mode TEXT NOT NULL CHECK(viewing_mode IN ('normal','children','private')),
+      library_id INTEGER NOT NULL,
+      kind TEXT NOT NULL CHECK(kind IN ('movie','show')),
+      target_id INTEGER NOT NULL CHECK(target_id!=0),
+      added_at REAL NOT NULL,
+      PRIMARY KEY(media_library_id,viewing_mode,library_id,kind,target_id)
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_tv_watchlist_library ON tv_local_watchlist(library_id)",
+    "CREATE INDEX IF NOT EXISTS idx_tv_watchlist_target ON tv_local_watchlist(kind,target_id)",
+)
+
 SCHEMA = "".join([_MEDIA_LIBRARIES_DDL, _LIBRARIES_DDL, _SCAN_ROOTS_DDL, _MOVIES_DDL, _EXTRAS_DDL,
                   _SCAN_STATE_DDL, _ORGANIZE_MOVES_DDL, _MEDIA_INFO_DDL, _PROGRESS_DDL,
                   _TV_SHOWS_DDL,
@@ -531,7 +545,8 @@ SCHEMA = "".join([_MEDIA_LIBRARIES_DDL, _LIBRARIES_DDL, _SCAN_ROOTS_DDL, _MOVIES
                   ";\n".join(NETWORK_SCHEMA_STATEMENTS) + ";\n",
                   ";\n".join(ONLINE_STATE_SCHEMA_STATEMENTS) + ";\n",
                   ";\n".join(ONLINE_ARTWORK_SCHEMA_STATEMENTS) + ";\n",
-                  ";\n".join(ONLINE_CACHE_SCHEMA_STATEMENTS) + ";\n"])
+                  ";\n".join(ONLINE_CACHE_SCHEMA_STATEMENTS) + ";\n",
+                  ";\n".join(_TV_WATCHLIST_STATEMENTS) + ";\n"])
 
 _MOVIE_INDEX_DDL = [
     "CREATE INDEX IF NOT EXISTS idx_movies_year ON movies(year)",
@@ -587,7 +602,7 @@ APP_SETTING_KEYS = {"tmdb_read_token", "tmdb_api_key", "tmdb_proxy",
                     "online_network_default"}
 
 
-SCHEMA_VERSION = 40
+SCHEMA_VERSION = 41
 
 
 def _columns(c, table: str) -> set:
@@ -661,7 +676,7 @@ def _migrate(c) -> bool:
         if version < v:
             fn(c)
             version = v
-            if v != 40:  # v40 only adds an organization audit field.
+            if v not in (40, 41):  # Audit fields and watchlist rows do not change searchable movie data.
                 refresh_movie_fts = True
     try:
         c.execute(f"PRAGMA user_version = {int(version)}")
@@ -1473,6 +1488,12 @@ def _m40(c) -> None:
     ])
 
 
+def _m41(c) -> None:
+    """Add a local title watchlist without migrating progress or online favourites."""
+    for statement in _TV_WATCHLIST_STATEMENTS:
+        c.execute(statement)
+
+
 _MIGRATION_STEPS = [(1, _m1), (2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6),
                     (7, _m7), (8, _m8), (9, _m9), (10, _m10), (11, _m11),
                     (12, _m12), (13, _m13), (14, _m14), (15, _m15), (16, _m16),
@@ -1480,7 +1501,7 @@ _MIGRATION_STEPS = [(1, _m1), (2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6),
                     (22, _m22), (23, _m23),                      (24, _m24), (25, _m25),
                     (26, _m26), (27, _m27), (28, _m28), (29, _m29), (30, _m30),
                     (31, _m31), (32, _m32), (33, _m33), (34, _m34), (35, _m35), (36, _m36),
-                    (37, _m37), (38, _m38), (39, _m39), (40, _m40)]
+                    (37, _m37), (38, _m38), (39, _m39), (40, _m40), (41, _m41)]
 
 
 def init_db() -> None:
@@ -1506,6 +1527,7 @@ def init_db() -> None:
             register_local(c, DEFAULT_LIBRARY_ID, settings.media_root)
         from ..viewing import init_schema
         init_schema(c)
+        c.execute("CREATE INDEX IF NOT EXISTS idx_movies_library_tmdb ON movies(library_id,tmdb_id)")
         # v17/v18 索引：旧库在迁移里建表列后补，新库此处兜底（故不能写进 SCHEMA）
         c.execute("CREATE INDEX IF NOT EXISTS idx_libraries_media"
                   " ON libraries(media_library_id)")
@@ -1520,8 +1542,14 @@ def init_db() -> None:
     from .tmdb_cache import seed_tmdb_cache_from_movies
     from .match_index import seed_match_index_from_cache
     from .external import seed_match_index_from_external
+    from .tv_watchlist import prune_orphan_shows, resolve_matched_movies
     with _lock, _conn() as c:
         c.execute("PRAGMA journal_mode=WAL")   # R02-D2：写不阻塞读、崩溃恢复更好
+        c.execute("BEGIN IMMEDIATE")
+        c.execute("""DELETE FROM tv_local_watchlist WHERE kind='movie' AND target_id<0 AND NOT EXISTS (
+            SELECT 1 FROM movies m WHERE m.id=-tv_local_watchlist.target_id AND m.library_id=tv_local_watchlist.library_id)""")
+        prune_orphan_shows(c)
+        resolve_matched_movies(c)
     seed_tmdb_cache_from_movies()
     seed_match_index_from_cache()
     seed_match_index_from_external()

@@ -38,6 +38,8 @@ def protect(client):
     ("collections", "如何新建合集？", "加入合集"),
     ("online", "怎么续播？", "我的记录"),
     ("online", "怎么切字幕？", "片源和设备"),
+    ("search", "这个页面怎么用？", "当前媒体库"),
+    ("search", "怎么同时搜索本地和在线结果？", "分别翻页"),
     ("settings", "第一次入库怎么做？", "新手配置"),
 ])
 def test_channel_help_before_model_setup(client, channel, question, expected):
@@ -61,6 +63,7 @@ def test_offline_conversation_can_follow_a_channel_switch(client):
 @pytest.mark.parametrize("channel, question", [
     ("movie", "我想要找一下周星驰踢足球的电影"),
     ("online", "我想要找一下周星驰踢足球的电影"),
+    ("search", "我想要找一下周星驰踢足球的电影"),
     ("movie", "周星驰踢足球的是哪部电影？"),
     ("online", "小映，请帮我搜一下《少林足球》"),
     ("movie", "给我推荐几部我没看过的文艺片"),

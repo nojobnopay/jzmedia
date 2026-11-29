@@ -436,6 +436,7 @@ def _delete_video_rows(c, lid: int, name: str = "") -> dict:
              "tv_shows": 0, "tv_episodes": 0, "collections": 0}
     from .movies import _clear_deleted_members
     c.execute("DELETE FROM library_scan_roots WHERE library_id=?", (lid,))
+    c.execute("DELETE FROM tv_local_watchlist WHERE library_id=?", (lid,))
     movies = c.execute("SELECT id, tmdb_id FROM movies WHERE library_id=?", (lid,)).fetchall()
     ids = [row["id"] for row in movies]
     _delete_ids(c, "movies_fts", "rowid", ids)

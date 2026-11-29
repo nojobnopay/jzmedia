@@ -64,6 +64,7 @@ import org.jzmedia.tv.data.posterPath
 import org.jzmedia.tv.data.queryPath
 import org.jzmedia.tv.data.rows
 import org.jzmedia.tv.data.text
+import org.jzmedia.tv.data.watchlistTarget
 import org.jzmedia.tv.playback.PlaybackRequest
 import org.jzmedia.tv.playback.playbackTime
 import org.jzmedia.tv.playback.resumePosition
@@ -104,7 +105,8 @@ internal fun DetailHero(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, navigate: (TvRoute) -> Unit,
-                 play: (PlaybackRequest) -> Unit, onBack: () -> Unit, onProtection: (String, Long) -> Unit = { _, _ -> }) {
+                 play: (PlaybackRequest) -> Unit, onBack: () -> Unit, onProtection: (String, Long) -> Unit = { _, _ -> },
+                 mediaLibrary: Long = 0) {
     var data by remember { mutableStateOf<JSONObject?>(null) }
     var similar by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var error by remember { mutableStateOf("") }
@@ -196,6 +198,10 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
         }
         return
     }
+    val rowLibrary = row.optLong("media_library_id")
+    val watchlist = if (api.supportsLocalWatchlist && (mediaLibrary == 0L || mediaLibrary == rowLibrary)) {
+        watchlistTarget(route.kind, route.id, rowLibrary)?.let { rememberWatchlistAction(api, it, refresh) }
+    } else null
     val title = when (route.kind) {
         "season" -> "${row.text("show_title")} · ${row.text("name").ifBlank { "第 ${route.season} 季" }}"
         "episode" -> "${row.text("show_title")} · ${episodeTitle(row)}"
@@ -233,7 +239,8 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
         // 记忆键（老版本存的）一律落到 primary，不再是有效目标。
         val saved = focusAfterLoad ?: memory.restoreKey.takeUnless { memory.restored } ?: return@LaunchedEffect
         if (!detailFocusReady(saved, similarSettled)) return@LaunchedEffect
-        val available = detailFocusKeys(route.kind, row, page, movieVersion) + similar.map { "similar:${it.optLong("id")}" }
+        val available = detailFocusKeys(route.kind, row, page, movieVersion) + similar.map { "similar:${it.optLong("id")}" } +
+            listOfNotNull("watchlist".takeIf { watchlist != null })
         val target = resolveDetailFocusKey(saved, primaryKey, available, episodes.firstOrNull()?.let { "episode:${it.id}" })
         if (target.startsWith("nav:")) {
             focusAfterLoad = null
@@ -261,7 +268,7 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
                 if (extras.isNotEmpty()) castIndex += 1 + extras.size
                 castIndex
             }
-            target in setOf("play", "restart", "version", "overview", "more") -> 0
+            target in setOf("play", "restart", "version", "overview", "watchlist", "more") -> 0
             else -> null
         }
         withFrameNanos { }
@@ -351,9 +358,12 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
                         if (canPlay) TvAction("从头开始", {
                             if (!offline) play(PlaybackRequest(route.kind, playableId, title, false))
                         }, targetModifier("restart"), enabled = !offline, icon = "replay")
+                        if (watchlist != null) TvAction(watchlist.label, watchlist.activate, targetModifier("watchlist"),
+                            selected = watchlist.saved, icon = "heart")
                         if (overview.isNotBlank()) TvAction("完整简介", { textDialog = "剧情简介" to listOf(overview) }, targetModifier("overview"), icon = "info")
                         TvAction(if (actionBusy) "保存中…" else "更多操作", { moreOpen = true }, targetModifier("more"), enabled = !actionBusy, icon = if (actionBusy) "loading" else "more")
                     }
+                    watchlist?.error?.takeIf(String::isNotBlank)?.let { Text(it, color = DesignTokens.Error) }
                     if (offline || (route.kind in listOf("show", "season") && next != null && nextOffline))
                         Text("此文件目前离线，请选择其它分集或版本", color = DesignTokens.Error)
                 }

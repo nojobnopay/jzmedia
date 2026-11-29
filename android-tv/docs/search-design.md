@@ -122,4 +122,4 @@ Python 路径相对仓库根目录，Android 源码位于 `app/src/main/java/org
 
 ### 验证边界
 
-模拟 API 可覆盖布局和导航，不能证明真实拼音召回、NAS 性能或实际遥控器体验。执行步骤见[测试指南](testing.md)，设备缺口只记录在[待验收事项](../../docs/roadmap/android-tv.md)。
+模拟 API 可覆盖布局和导航，不能证明真实拼音召回、NAS 性能或实际遥控器体验。验证入口见[测试指南](testing.md#真机检查清单)。

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Android TV 的环境检查、构建、测试、安装和隔离演示入口（仅 Python 标准库）。"""
+"""Android TV 的环境检查、构建、测试、升级预检、安装和隔离演示入口。"""
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -197,6 +198,62 @@ def tool_tests():
     run([sys.executable, PROJECT.parent / "scripts/check_docs_links.py", "--root", "android-tv"], cwd=PROJECT.parent)
 
 
+def upgrade_apk_identity(apk, aapt2, apksigner):
+    from package_apk import VERSION, verify_signature
+
+    output = run([aapt2, "dump", "badging", apk], capture=True).stdout
+    package = re.search(r"^package: name='([^']+)' versionCode='([1-9][0-9]{0,9})' versionName='([^']*)'",
+                        output, re.MULTILINE)
+    if not package or not VERSION.fullmatch(package[3].removesuffix("-debug")) or int(package[2]) > 2_100_000_000:
+        raise ToolError(f"无法读取 APK 的应用标识或 jzmedia 版本：{apk}")
+    try:
+        signing = verify_signature(apk, apksigner)
+    except ValueError as error:
+        raise ToolError(f"无法验证 APK 签名：{apk}\n{error}") from error
+    return package[1], package[3], int(package[2]), signing["certificateSha256"]
+
+
+def check_upgrade(previous, candidate):
+    previous, candidate = (path.expanduser().resolve() for path in (previous, candidate))
+    for apk in (previous, candidate):
+        if not apk.is_file():
+            raise ToolError(f"找不到 APK：{apk}")
+
+    sdk = sdk_location()
+    if sdk is None:
+        raise ToolError("未找到 Android SDK。请用 SDK Manager 安装 Build-Tools 并设置 ANDROID_HOME。")
+    _, build_tools = sdk_requirements()
+    directory = sdk.resolve() / "build-tools" / build_tools
+    aapt2 = directory / executable_name("aapt2")
+    signer = directory / "lib/apksigner.jar"
+    if not executable(aapt2) or not signer.is_file():
+        raise ToolError(f"SDK 缺少 APK 检查工具。请用 SDK Manager 安装 Build-Tools {build_tools}。")
+    java, _ = require_java()
+    # Use the SDK's signer directly so APK paths never pass through a batch shell on Windows.
+    apksigner = [java / "bin" / executable_name("java"), "-jar", signer]
+    old_id, old_name, old_code, old_signer = upgrade_apk_identity(previous, aapt2, apksigner)
+    new_id, new_name, new_code, new_signer = upgrade_apk_identity(candidate, aapt2, apksigner)
+    if old_id != new_id:
+        raise ToolError(f"应用标识不同：旧包 {old_id}，新包 {new_id}。")
+    if old_signer != new_signer:
+        raise ToolError(f"签名证书不同：旧包 {old_signer}，新包 {new_signer}。")
+    old_version, new_version = (tuple(map(int, name.removesuffix("-debug").split(".")))
+                                for name in (old_name, new_name))
+    if new_code <= old_code or new_version <= old_version:
+        raise ToolError(f"版本名与版本码均须递增：旧包 {old_name}（{old_code}），新包 {new_name}（{new_code}）。")
+    digests = []
+    for apk in (previous, candidate):
+        digest = hashlib.sha256()
+        with apk.open("rb") as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(block)
+        digests.append(digest.hexdigest())
+    print(f"升级预检通过。{new_id} 从 {old_name}（{old_code}）升至 {new_name}（{new_code}）。")
+    print(f"签名证书 SHA-256：{new_signer}")
+    print(f"旧包 SHA-256：{digests[0]}")
+    print(f"新包 SHA-256：{digests[1]}")
+
+
 def device_command(args):
     adb = find_adb()
     if args.command == "devices":
@@ -315,6 +372,9 @@ def parse_args(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor", help="检查 JDK、Android SDK 和 adb，给出修复提示")
     commands.add_parser("devices", help="列出已连接的电视和模拟器")
+    command = commands.add_parser("check-upgrade", help="读取旧包与新包，核对应用标识、签名及递增版本")
+    command.add_argument("previous", type=Path, metavar="OLD_APK", help="当前安装版对应的 APK")
+    command.add_argument("candidate", type=Path, metavar="NEW_APK", help="准备覆盖安装的 APK")
     for name, help_text in (("connect", "连接已开启网络 ADB 的电视"), ("pair", "按电视显示的配对地址交互输入配对码")):
         command = commands.add_parser(name, help=help_text)
         command.add_argument("address", help="电视显示的 IP:端口；配对与连接端口可能不同")
@@ -354,6 +414,8 @@ def main(argv=None):
         device_command(args)
     elif args.command == "install":
         install(args)
+    elif args.command == "check-upgrade":
+        check_upgrade(args.previous, args.candidate)
     elif args.command == "demo":
         demo(args)
     else:

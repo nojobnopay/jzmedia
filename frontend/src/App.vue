@@ -17,6 +17,9 @@
     </div>
     <div class="nav-tools">
       <component :is="compactNav ? ActionMenu : 'div'" class="nav-secondary" :label="compactNav ? '更多' : undefined">
+        <router-link :to="navTarget('/search')" class="nav-link" :class="{ 'is-current': route.path === '/search' }">
+          <AppIcon name="search" /><span>统一搜索</span>
+        </router-link>
         <router-link v-if="!isChildren" :to="navTarget('/settings')" custom v-slot="{ href, navigate }">
           <a :href="href" class="nav-link" :class="{ 'is-current': activeSection === 'settings' }"
             :aria-current="activeSection === 'settings' ? 'page' : undefined" @click="navigate">
@@ -148,6 +151,7 @@ const activeSection = computed(() => {
   if (path === '/tv' || path.startsWith('/tv/')) return 'tv'
   if (path === '/collections' || path.startsWith('/c/')) return 'collections'
   if (path === '/online') return 'online'
+  if (path === '/search') return 'search'
   if (path === '/settings' || path === '/setup') return 'settings'
   if (path === '/' || path.startsWith('/m/') || path.startsWith('/p/')) return 'movie'
   return ''
@@ -179,9 +183,11 @@ function onSwitch(e) {
   const id = Number(e.target.value)
   const path = route.path.startsWith('/tv') ? '/tv'
     : route.path.startsWith('/c/') || route.path === '/collections' ? '/collections'
-      : route.path === '/setup' ? '/setup' : route.path === '/settings' ? '/settings' : '/'
+      : ['/search', '/setup', '/settings'].includes(route.path) ? route.path : '/'
+  const query = path === '/settings' ? { sec: 'sec-libtools', media: id }
+    : path === '/search' ? { ...route.query, media: id, local_page: undefined } : { media: id }
   // URL 先更新，避免旧 query 的 media 参数把选择切回旧库。
-  router.push({ path, query: path === '/settings' ? { sec: 'sec-libtools', media: id } : { media: id } })
+  router.push({ path, query })
     .then(failure => {
       // A file-review guard may redirect back to scan the original library.
       if (!failure && Number(router.currentRoute.value.query.media) === id) switchMedia(id)

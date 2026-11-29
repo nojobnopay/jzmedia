@@ -14,20 +14,19 @@ Docker 镜像与 Android TV APK 通过仓库根[统一发布流程](../../docs/d
 
 ### Step 2：核对签名和覆盖升级
 
-云端发行从 Actions Secret 恢复原 Debug 密钥，并使用独立证书 SHA-256 Variable 核验，配置见[云端签名与权限](../../docs/developer/releasing.md#cloud-signing)。本地电脑的 Debug 密钥仍可能不同；缺少云端配置时发布会失败，不生成替代密钥。用 SDK Build-Tools 中的 `apksigner` 检查新旧包：
+云端发行从 Actions Secret 恢复原 Debug 密钥，并使用独立证书 SHA-256 Variable 核验，配置见[云端签名与权限](../../docs/developer/releasing.md#cloud-signing)。本地电脑的 Debug 密钥仍可能不同。先按[环境准备](../README.md#step-1准备环境首次一次)安装 Python、JDK 和 SDK Build-Tools，再从 `android-tv/` 运行预检，将路径替换为当前安装版与准备安装的 APK。
 
 ```sh
-apksigner verify --verbose --print-certs /实际路径/新包.apk
-apksigner verify --verbose --print-certs /实际路径/旧包.apk
+python3 tools/tv.py check-upgrade "/实际路径/旧包.apk" "/实际路径/新包.apk"
 ```
 
-若未将 Build-Tools 加入 PATH，使用 SDK 目录下 `build-tools/36.0.0/apksigner` 的完整路径（Windows 为 `apksigner.bat`）。[apksigner 官方说明](https://developer.android.com/tools/apksigner)
+预检从 APK 读取应用标识、版本名和版本码，并验证实际签名。通过后，核对输出的签名指纹与 APK SHA-256 是否和随包的 `.apk.json`、`.apk.sha256` 及 `manifest.json` 一致。签名或应用标识有差异时，先取得兼容的安装包。版本检查失败时，核对是否按旧包、新包的顺序传入，并确认发行版本和版本码均已递增。[apksigner 官方说明](https://developer.android.com/tools/apksigner)
 
-核对新旧证书 SHA-256 相同后，在测试设备执行覆盖安装，安装入口见 [README](../README.md#已有-apk安装并连接)。
+预检通过且随包记录一致后，在测试设备执行覆盖安装，安装入口见 [README](../README.md#已有-apk安装并连接)。
 
 **预期结果：** 可以启动且原连接配置保留。
 
-覆盖升级要求应用标识、签名相同，并遵守递增版本规则。提高版本号不能解决签名不一致；找不到旧密钥时保留旧安装，先解决密钥或迁移方案。Debug 应用标识为 `org.jzmedia.tv.debug`，正式版为 `org.jzmedia.tv`，二者可并存但不共享连接配置。
+历史试装包使用过不同的调试密钥。找不到旧密钥时，先保留现有安装与本机配置。Debug 应用标识为 `org.jzmedia.tv.debug`，正式版为 `org.jzmedia.tv`。首次另装正式版时的数据归属见[在电视安装](../README.md#step-2在电视安装)。
 
 ### Step 3：随包记录验收结果
 
@@ -37,9 +36,11 @@ apksigner verify --verbose --print-certs /实际路径/旧包.apk
 - 实际测试设备、Android/API 与已测场景。
 - 已知限制。
 
-旁附 JSON 记录源码和签名检查结果，但不能证明真机验收通过。操作清单见[测试与验收](testing.md)，历史调试签名和当前限制见[开发计划](../../docs/roadmap/android-tv.md)。APK、密钥、密码和本地报告不提交 Git；历史发布结论留在对应交付记录中。
+旁附 JSON 记录源码和签名检查结果。设备验收按[测试指南](testing.md)执行，结果随对应版本交付。
 
 ## 正式 Release 的额外步骤
+
+ASS/SSA 渲染依赖的声明和固定源码版本随 APK 保存于 `assets/third_party/ass-subtitles.txt`。更新 `ass-kt` 时，核对 AAR、原生库、静态链接依赖及随包声明。首个正式版的原生库、对应源码与重链接材料见[分发许可待办](../../docs/roadmap/android-tv.md#核对分发材料)。[字幕库上游](https://github.com/peerless2012/libass-android/tree/504f64a325059ab5188c4c9d0eddc99c9356a23a)
 
 ### Step 1：准备正式密钥
 
@@ -56,7 +57,13 @@ apksigner verify --verbose --print-certs /实际路径/旧包.apk
 
 ### Step 2：构建并验证升级
 
-从仓库根运行统一发布的正式变体，再按上面的签名核对流程执行真机覆盖升级。产物名为 `jzmedia-tv-X.Y.Z.apk`；哈希与证书记录对应签名后的 APK 字节。
+配置签名并确认工作树干净后，在仓库根目录构建正式包。
+
+```sh
+python3 scripts/release.py build --apk-variant release
+```
+
+产物名为 `jzmedia-tv-X.Y.Z.apk`。首次在目标电视上单独安装，确认能连接并播放。下一正式版本交付前，用留存的首包和新包执行[覆盖升级预检](#step-2核对签名和覆盖升级)，再验证覆盖安装后配置保留。
 
 **预期结果：** 正式签名验证通过，测试设备安装成功、同签名升级保留配置，发布说明记录验证范围。脚本完成不代表这些真机步骤已经执行。
 

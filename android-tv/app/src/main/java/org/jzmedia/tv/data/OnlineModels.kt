@@ -61,13 +61,7 @@ private fun JSONObject.artwork(sourceId: String?, itemId: String? = null): Strin
 }
 
 /** Absence is the old-server path; no application-version guess enables it. */
-fun supportsOnlineVod(info: JSONObject): Boolean = supportsOnlineFeature(info, "online_vod")
-
-internal fun supportsOnlineFeature(info: JSONObject, feature: String): Boolean = when (val features = info.opt("features")) {
-    is JSONArray -> (0 until features.length()).any { features.opt(it) == feature }
-    is JSONObject -> features.opt(feature) == true
-    else -> false
-}
+fun supportsOnlineVod(info: JSONObject): Boolean = supportsServerFeature(info, "online_vod")
 
 /** A server identity, never a local media ID or a caller-supplied stream URL. */
 data class OnlineIdentity(val sourceId: String, val itemId: String, val kind: String,

@@ -282,7 +282,7 @@ node scripts/smoke_online_player.mjs --demo
 
 收藏与持久续播使用 `node scripts/smoke_online_state.mjs --case state`，真实媒体结束后的连续播放使用 `--case autoplay`，`--case all` 串行检查两组。它们与目录测试共用 `scripts/online_fixture/catalog.py` 和 `scripts/fixtures/OnlineAppPreview.vue`，结果写入 `output/playwright/online-state/`。长 MP4 连续 Range 读取单独运行 `node scripts/smoke_online_range.mjs`；原生电视预览见电视工程的 `android-tv/docs/testing.md`。
 
-共享媒体生成、模拟来源和临时应用位于 `scripts/online_fixture/`；浏览器轮询、进程清理和资源空闲检查由其中的 `browser.mjs` 统一维护。播放器检查会话、资源登记与活动读取；目录及状态检查还要求查询槽、API／图片连接池和图片任务归零。早期原型独立保留在 `scripts/online_prototype/`，固定公网样例诊断位于 `scripts/online_diagnostics/`。P0～P4 只在路线图与历史验收中表示开发阶段，不用于当前功能入口命名。
+共享媒体生成、模拟来源和临时应用位于 `scripts/online_fixture/`；浏览器轮询、进程清理和资源空闲检查由其中的 `browser.mjs` 统一维护。播放器检查会话、资源登记与活动读取；目录及状态检查还要求查询槽、API／图片连接池和图片任务归零。早期原型独立保留在 `scripts/online_prototype/`，固定公网样例诊断位于 `scripts/online_diagnostics/`。
 
 以上隔离测试退出时清理临时实例，不连接生产 NAS 或公网来源。样片生成只发生在开发机准备阶段，服务期间不调用媒体处理程序。
 
@@ -383,6 +383,8 @@ Android TV 对 P5 按实际片源规格检测原生 Dolby Vision 硬件解码器
 ### 倍速、缩略图与预缓存
 
 六档倍速由浏览器 `playbackRate` 实现，保持音调；换元素/会话需恢复。`usePlaybackPreviews.js` 与 `stream/previews.py` 管理逐页拼图，GET 不启动生成，POST 可手动生成。字幕、预览、seek 的所有 UI 时间都以原片时间表示。
+
+复验 P5 抽帧性能时，用独立空缓存对照整片，逐格核对实际 PTS 和图像哈希。2026-10-23 核对的本机样本在 2 CPU、2 GiB、无 swap 的相同限制下，两轮生成均得到 540 格、22 页，PTS、PNG 和最终 JPEG 哈希一致，耗时从 64 分 0.5 秒降至 55 分 13.8 秒。该片触发了缩短直接探测，未触发扩大批次或调整预读顺序。NAS 用时需在目标环境另测。
 
 `stream/preview_timeline.py` 为新生成的预览单独确定有效视频时长，不改写播放使用的媒体探测结果或数据库片长。优先使用首个非封面视频流的时长或可信 `DURATION` 标签；缺少可信信息时，只探测容器末尾 300 秒的视频压缩包，不解码或扫描整片。流时长先结合视频流起点，Matroska 的结束时刻标签与尾包时间则扣除容器起点，统一到播放器的相对时间。探测超时或无法确认尾部时保留容器时长，由抽帧继续判断；不会根据远处关键帧直接截短视频。
 

@@ -26,7 +26,7 @@
             </li>
           </ul>
           <SettingsAssistantReply v-else><p class="assistant-answer">我是小映。可以问我这里怎么用，也可以跟我聊几句。</p></SettingsAssistantReply>
-          <ul class="assistant-topics assistant-page-guide"><li><HelpLink :page="guide" label="查看本页帮助" icon="help" /></li></ul>
+          <ul class="assistant-topics assistant-page-guide"><li><HelpLink :page="guide" :anchor="channelInfo.anchor" label="查看本页帮助" icon="help" /></li></ul>
         </template>
         <template #preferences>
           <label class="assistant-footer-control assistant-manual"><input v-model="manual" type="checkbox" />只在点开时提示</label>
@@ -67,6 +67,7 @@ const tips = computed(() => origin.value ? [] : page.value?.tips || [])
 const channels = {
   movie: { label: '电影', guide: 'movies' }, tv: { label: '剧集', guide: 'watch-tv' },
   collections: { label: '合集', guide: 'collections' }, online: { label: '在线', guide: 'watch-online' },
+  search: { label: '统一搜索', guide: 'find-movies', anchor: '统一搜索' },
   settings: { label: '新手配置', guide: 'onboarding' },
 }
 const channelInfo = computed(() => inSettings.value ? { label: '设置', guide: 'settings' } : channels[props.channel] || channels.movie)
@@ -188,7 +189,7 @@ async function perform(tip) {
 }
 async function searchMedia(question) {
   if (!open.value || props.blocked || props.viewingMode !== 'normal' || origin.value ||
-      !['movie', 'online'].includes(props.channel)) return
+      !['movie', 'online', 'search'].includes(props.channel)) return
   const scope = props.scope
   const mediaRevision = mediaSelectionRevision()
   const from = router.currentRoute.value

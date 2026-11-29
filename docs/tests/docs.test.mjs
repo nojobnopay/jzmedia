@@ -19,7 +19,7 @@ import { defaultDist } from '../scripts/server.mjs'
 test('publication is an explicit allowlist including compatibility pages', () => {
   assert.ok(isPublicPage('user-guide/movies.md'))
   assert.ok(isPublicPage('developer/architecture.md'))
-  for (const file of ['private/secret.md', 'assets/README.md', 'roadmap/backlog.md',
+  for (const file of ['private/secret.md', 'assets/README.md', 'roadmap/android-tv.md',
     'developer/new-private-report.md', 'user-guide/new-draft.md']) {
     assert.equal(isPublicPage(file), false, file)
   }

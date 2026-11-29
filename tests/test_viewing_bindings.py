@@ -4,6 +4,7 @@ import json
 import pytest
 
 from app import store, viewing
+from app.store import tv_watchlist
 from app.content_rules import normalize_content_evidence, normalize_nfo_evidence
 from test_tv_bindings import lib as binding_library_fixture, plan, touch
 
@@ -35,6 +36,22 @@ def source(lib, name='Source', tmdb_id=90001):
 def assert_choice(show_id, private, override):
     row = store.get_show_meta(show_id)
     assert row['is_private'] == int(private) and row['children_override'] == override
+
+
+def test_reversible_binding_keeps_unavailable_show_in_watchlist(lib):
+    library, _root = lib
+    media = library['media_library_id']
+    original, _episode = source(lib)
+    tv_watchlist.item_state(media, 'show', original, True, 'normal', 0, '')
+    preview = plan(library, [('Source', 2)])
+    store.apply_tv_binding_plan(preview['token'])
+    assert not store.get_show_meta(original)
+    store.prune_empty_shows(library['id'])
+    store.init_db()
+    assert tv_watchlist.list_items(media, 10, 0, None, None, '')['items'] == []
+    store.undo_tv_binding_plan(preview['token'], False)
+    items = tv_watchlist.list_items(media, 10, 0, None, None, '')['items']
+    assert [item['id'] for item in items] == [original]
 
 
 @pytest.mark.parametrize('existing_target', [False, True])

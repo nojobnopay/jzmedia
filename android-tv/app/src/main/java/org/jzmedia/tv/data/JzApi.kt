@@ -37,6 +37,8 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
         private set
     var supportsAiDiscovery: Boolean by mutableStateOf(initialAiDiscovery)
         private set
+    var supportsLocalWatchlist: Boolean by mutableStateOf(false)
+        private set
     var supportsOnlineAlternatives: Boolean by mutableStateOf(false)
         private set
     var supportsAlternativeTasks: Boolean by mutableStateOf(false)
@@ -129,7 +131,11 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
     fun withViewing(value: JSONObject): JzApi = withViewingSession(readViewingSession(value))
     private fun copyConnection(session: ViewingSession?, viewingCredential: String = "") =
         JzApi(baseUrl, token, session, viewingCredential, supportsOnlineVod, supportsAiDiscovery)
-            .also { it.supportsOnlineAlternatives = supportsOnlineAlternatives; it.supportsAlternativeTasks = supportsAlternativeTasks }
+            .also {
+                it.supportsOnlineAlternatives = supportsOnlineAlternatives
+                it.supportsAlternativeTasks = supportsAlternativeTasks
+                it.supportsLocalWatchlist = supportsLocalWatchlist
+            }
     fun withViewingSession(session: ViewingSession): JzApi = copyConnection(session)
     fun withViewingToken(credential: String): JzApi = copyConnection(null, credential)
     fun cancelRequests() { client.dispatcher.cancelAll(); playbackClient.dispatcher.cancelAll(); onlineClient.dispatcher.cancelAll() }
@@ -148,6 +154,8 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
         val path = if (refresh) "$DISCOVERY_PATH/refresh" else DISCOVERY_PATH
         return json("POST", path, body, requestClient = discoveryClient, retryConnectionFailure = false)
     }
+    internal suspend fun requestWatchlist(method: String, path: String): JSONObject =
+        json(method, path, if (method == "PUT") JSONObject() else null, watchlistScoped = true)
     suspend fun getText(path: String): String = execute("GET", path, null, 16 * 1024 * 1024, longRequest = true).toString(Charsets.UTF_8)
     suspend fun getBytes(path: String): ByteArray = execute("GET", path, null, 4 * 1024 * 1024)
     // CJK font collections can exceed the artwork limit; first access extracts MKV attachments.
@@ -156,9 +164,10 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
     private suspend fun json(method: String, path: String, body: JSONObject? = null, longRequest: Boolean = false,
                              receiverToken: String? = null, requestClient: OkHttpClient? = null,
                              scopeToken: String? = null, retryConnectionFailure: Boolean = true,
-                             cacheOnly: Boolean = false, recommendation: String? = null): JSONObject {
+                             cacheOnly: Boolean = false, recommendation: String? = null,
+                             watchlistScoped: Boolean = false): JSONObject {
         val text = execute(method, path, body, 8 * 1024 * 1024, longRequest, receiverToken,
-            requestClient, scopeToken, retryConnectionFailure, cacheOnly, recommendation).toString(Charsets.UTF_8)
+            requestClient, scopeToken, retryConnectionFailure, cacheOnly, recommendation, watchlistScoped).toString(Charsets.UTF_8)
         return try { if (text.isBlank()) JSONObject() else JSONObject(text) }
         catch (_: Exception) { throw ApiException(0, "服务器返回了无法识别的数据") }
     }
@@ -166,7 +175,8 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
     private suspend fun execute(method: String, path: String, body: JSONObject?, maxBytes: Int, longRequest: Boolean = false,
                                 receiverToken: String? = null, requestClient: OkHttpClient? = null,
                                 scopeToken: String? = null, retryConnectionFailure: Boolean = true,
-                                cacheOnly: Boolean = false, recommendation: String? = null): ByteArray =
+                                cacheOnly: Boolean = false, recommendation: String? = null,
+                                watchlistScoped: Boolean = false): ByteArray =
         suspendCancellableCoroutine { continuation ->
             val url = absoluteUrl(path)
             val request = Request.Builder().url(url).header("Accept", "application/json, text/plain, */*")
@@ -174,6 +184,11 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
             authHeadersFor(url).forEach { (key, value) -> request.header(key, value) }
             if (receiverToken != null) request.header("X-Receiver-Token", receiverToken)
             if (scopeToken != null) request.header("X-Online-State-Scope", scopeToken)
+            if (watchlistScoped) {
+                val session = viewing
+                request.header("X-Watchlist-Mode", session?.mode ?: "normal")
+                request.header("X-Watchlist-Generation", (session?.generation ?: 0L).toString())
+            }
             if (recommendation != null) {
                 require(method == "POST" && path == "/api/online/sessions" && supportsAlternativeTasks)
                 request.header("X-Online-Recommendation", checkedRecommendation(recommendation))
@@ -258,9 +273,10 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
         val check = post("/api/stream/client-check", JSONObject().put("client", "android_tv").put("protocol_version", 1))
         if (check.optInt("protocol_version") != 1) throw ApiException(0, "服务器版本不兼容，请更新 jzmedia 服务端")
         supportsOnlineVod = org.jzmedia.tv.data.supportsOnlineVod(info)
-        supportsOnlineAlternatives = supportsOnlineFeature(info, "online_alternatives")
-        supportsAlternativeTasks = supportsOnlineFeature(info, "online_alternatives_v2")
+        supportsOnlineAlternatives = supportsServerFeature(info, "online_alternatives")
+        supportsAlternativeTasks = supportsServerFeature(info, "online_alternatives_v2")
         supportsAiDiscovery = supportsAiDiscovery(info)
+        supportsLocalWatchlist = supportsServerFeature(info, "local_watchlist")
         return info
     }
 

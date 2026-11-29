@@ -378,7 +378,8 @@
         "collections",
         "libraries",
         "settings",
-        "online"
+        "online",
+        "watchlist"
       ],
       "reason": "导航类型别名映射"
     },
@@ -394,7 +395,8 @@
         "libraries",
         "settings",
         "eye",
-        "online"
+        "online",
+        "watchlist"
       ],
       "reason": "固定导航类型，观看模式入口复用eye图标"
     },

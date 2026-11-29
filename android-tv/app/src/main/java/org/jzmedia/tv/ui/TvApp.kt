@@ -487,7 +487,7 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
         val memory = rememberFocusMemory(when (route.kind) {
             "search" -> "key:A"
             "discovery" -> "discovery:input"
-            "home", "movies", "shows", "collections", "online" -> "nav:${route.kind}"
+            "home", "movies", "shows", "collections", "watchlist", "online" -> "nav:${route.kind}"
             "movie", "show", "season", "episode", "collection" -> "detail:primary"
             "libraries" -> "library:0"
             "settings" -> if (server.viewing != null) "settings:viewing" else "settings:connection"
@@ -509,7 +509,8 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
         Column(pageKeys.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 40.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             TvNavigation(navigationSection(routes), libraryName, memory, server.viewing?.label,
-                showOnline = server.supportsOnlineVod && server.viewing?.mode != "children", homeDown = homeDiscoveryFocus,
+                showOnline = server.supportsOnlineVod && server.viewing?.mode != "children",
+                showWatchlist = server.supportsLocalWatchlist, homeDown = homeDiscoveryFocus,
                 modifier = if (route.kind == "home") Modifier.onFocusChanged { navigationFocused = it.hasFocus } else Modifier) { kind ->
                 when (kind) {
                     "viewing" -> viewingDialog = ViewingDialogRequest()
@@ -529,6 +530,11 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
             when (route.kind) {
                 "home" -> HomeScreen(server, library, refresh, memory, ::open, ::play, navigationFocused) { homeDiscoveryFocus = it }
                 "movies", "shows", "collections" -> BrowseScreen(server, route.kind, library, refresh, memory, ::open)
+                "watchlist" -> if (server.supportsLocalWatchlist) {
+                    WatchlistScreen(server, library, libraryName, memory, { id, name ->
+                        library = id; libraryName = name
+                    }, ::open)
+                } else Status("此服务器尚未支持想看清单，请升级服务端")
                 "search" -> SearchScreen(server, library, route.title, memory, ::open, ::back)
                 "discovery" -> if (server.canFindWithAi) {
                     val state = discoveryPages.getOrPut(route.key) { AiDiscoveryScreenState(launchInput = false) }
@@ -572,9 +578,10 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
                 }
                 "actor-works" -> ActorWorksScreen(server, library, route, memory, ::open, ::back)
                 "movie", "show", "season", "episode", "collection" -> DetailScreen(server, route, refresh, memory, ::open, ::play, ::back,
-                    onProtection = { kind, id -> viewingDialog = ViewingDialogRequest("policy", kind, id) })
+                    onProtection = { kind, id -> viewingDialog = ViewingDialogRequest("policy", kind, id) }, mediaLibrary = library)
                 "libraries" -> LibrariesScreen(server, library, memory) { id, name ->
-                    library = id; libraryName = name; routes = listOf(TvRoute("home", key = "root:home"))
+                    val target = if (navigationSection(routes.dropLast(1)) == "watchlist") "watchlist" else "home"
+                    library = id; libraryName = name; routes = listOf(TvRoute(target, key = "root:$target"))
                 }
                 "settings" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     item { Text("电视设置", style = MaterialTheme.typography.headlineMedium) }
@@ -628,7 +635,17 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
         }
     }
     if (server.viewing?.mode == "private") {
-        CompositionLocalProvider(LocalSaveableStateRegistry provides null) { key(pageKey) { pageContent() } }
+        CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+            val watchlistRoot = routes.first().takeIf { it.kind == "watchlist" }
+            if (watchlistRoot == null) {
+                key(pageKey) { pageContent() }
+            } else key(pagePrefix, watchlistRoot.key) {
+                // This holder has no parent registry. Private list position stays only in this session's memory.
+                val privateWatchlistState = rememberSaveableStateHolder()
+                if (route.kind == "watchlist") privateWatchlistState.SaveableStateProvider(pageKey, pageContent)
+                else key(pageKey) { pageContent() }
+            }
+        }
     } else holder.SaveableStateProvider(pageKey, pageContent)
     viewingDialog?.let { request ->
         ViewingDialog(server, request, onClose = { viewingDialog = null; completeManagement(false) }, onSession = ::applySession,

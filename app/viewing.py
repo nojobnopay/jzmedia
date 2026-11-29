@@ -412,6 +412,8 @@ def management_path(path, method):
     """Explicit browsing/playback allowlist; new management APIs default protected."""
     if path.startswith("/api/viewing/"):
         return False
+    if method in {"PUT", "DELETE"} and re.fullmatch(r"/api/tv-client/watchlist/(movie|show)/[0-9]+", path):
+        return False
     if path.startswith("/api/online/cache/"):
         return not (method == "GET" and (path in {"/api/online/cache/items", "/api/online/cache/lookup"}
                     or re.fullmatch(r"/api/online/cache/(?:items|artwork)/itm_[0-9a-f]{32}", path)))

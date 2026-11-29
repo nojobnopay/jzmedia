@@ -19,7 +19,7 @@ if (args.length === 1 && args[0] === '--help') {
 
 The public source must be an official Blender 360p MP4. Relay/metrics default to
 loopback; a temporary Tailscale IPv4 requires the explicit option above. Configure
-the separate scripts/online_diagnostics/mp4_relay.py process before running this command.
+the separate scripts/online_diagnostics/public_relay.py process before running this command.
 The browser decodes at normal speed, muted; startup is limited to 90 seconds.
 Each main stream must play for the target media AND real seconds without seeking.
 This diagnostic does not modify the formal application, or establish TV/audio support.
@@ -95,10 +95,11 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => {
 })
 const report = {
   startedAt: new Date().toISOString(), status: 'running',
-  scope: 'Development Chromium decodes public MP4 in real time. Muted, no manual listening, no TV/mobile/hardware-decoder claim. NAS relays bytes only. No explicit media download or recording.',
+  scope: 'Development Chromium decodes public MP4 in real time. Muted, no manual listening, no TV/mobile/hardware-decoder claim. The diagnostic relay forwards bytes only. No explicit media download or recording.',
   configuration: { durationSeconds: duration, sampleSeconds, baselineSeconds, secondStart, secondDuration,
     applicationProxy: 'browser proxy environment cleared and Chromium --no-proxy-server; transparent network routing uninspected',
     directSource: { host: directURL.hostname, urlSha256: digest(directURL.href) }, relayURLSha256: digest(relayURL.href),
+    relayLocation: loopback(relayURL) ? 'loopback' : 'explicit-tailscale-address',
     metricsConfigured: Boolean(metricsURL), rate: 1, automaticRetries: 0,
     acceptance: 'Each main stream advances at least target media seconds over at least target real seconds, no fatal error/seek/rate change, maximum observed no-progress interval <= 30 seconds, waiting <= 1% of target or 2 seconds. Up to 30 extra wall seconds are allowed for measured buffering/polling.' },
   scriptSha256: digest(await readFile(fileURLToPath(import.meta.url))), samples: 0, tracks: [], notes,

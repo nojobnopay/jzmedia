@@ -76,16 +76,16 @@ def embedded_source(apk, name, code):
     return revision
 
 
-def verify_signature(apk, apksigner=None):
+def verify_signature(apk, command=None):
     """Verify a signed APK and return its certificate digest, without reading a key."""
-    if apksigner is None:
+    if command is None:
         import tv
         sdk = tv.sdk_location()
         if sdk is None:
             raise ValueError("Android SDK is required to verify the APK signature")
         build_tools = tv.sdk_requirements()[1]
-        apksigner = sdk / "build-tools" / build_tools / ("apksigner.bat" if os.name == "nt" else "apksigner")
-    result = subprocess.run([str(apksigner), "verify", "--print-certs", str(apk)],
+        command = [sdk / "build-tools" / build_tools / ("apksigner.bat" if os.name == "nt" else "apksigner")]
+    result = subprocess.run([*map(str, command), "verify", "--print-certs", str(apk)],
                             capture_output=True, text=True, check=False)
     if result.returncode:
         raise ValueError("APK signature verification failed: " + (result.stderr or result.stdout).strip())

@@ -317,7 +317,7 @@ class SignatureTests(unittest.TestCase):
         output = "Signer #1 certificate DN: CN=Android Debug, O=Android, C=US\n" \
                  + "Signer #1 certificate SHA-256 digest: " + "C" * 64 + "\n"
         with patch("package_apk.subprocess.run", return_value=SimpleNamespace(returncode=0, stdout=output)) as run:
-            record = verify_signature(Path("example.apk"), Path("/sdk/apksigner"))
+            record = verify_signature(Path("example.apk"), [Path("/sdk/apksigner")])
         self.assertEqual(record, {"verified": True, "certificateSha256": "c" * 64, "debugCertificate": True})
         self.assertEqual(run.call_args.args[0], ["/sdk/apksigner", "verify", "--print-certs", "example.apk"])
 
@@ -325,14 +325,14 @@ class SignatureTests(unittest.TestCase):
         output = "Signer #1 certificate DN: C=US, O=Android, CN=Android Debug\n" \
                  + "Signer #1 certificate SHA-256 digest: " + "c" * 64 + "\n"
         with patch("package_apk.subprocess.run", return_value=SimpleNamespace(returncode=0, stdout=output)):
-            self.assertTrue(verify_signature(Path("example.apk"), Path("/sdk/apksigner"))["debugCertificate"])
+            self.assertTrue(verify_signature(Path("example.apk"), [Path("/sdk/apksigner")])["debugCertificate"])
 
     def test_invalid_signature_or_missing_certificate_fails(self):
         for code, output in ((1, "invalid signature"), (0, "no certificate digest")):
             with self.subTest(code=code), patch("package_apk.subprocess.run", return_value=SimpleNamespace(
                     returncode=code, stdout=output, stderr="")):
                 with self.assertRaises(ValueError):
-                    verify_signature(Path("example.apk"), Path("/sdk/apksigner"))
+                    verify_signature(Path("example.apk"), [Path("/sdk/apksigner")])
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ import time
 
 from ._base import DEFAULT_LIBRARY_ID, _attach_media_libraries, _conn, _like_esc, _lock, logger
 from .search import (_query_terms, _split_ints, _split_multi, normalize_sort)
+from .tv_watchlist import prune_orphan_shows
 from ..playback_completion import is_playback_complete
 
 __all__ = ['upsert_show', 'upsert_episode', 'upsert_season', 'list_shows', 'get_show',
@@ -1899,6 +1900,7 @@ def prune_empty_shows(library_id=None) -> int:
             ph = ",".join("?" for _ in chunk)
             c.execute(f"DELETE FROM tv_seasons WHERE show_id IN ({ph})", chunk)
             c.execute(f"DELETE FROM tv_shows WHERE id IN ({ph})", chunk)
+        prune_orphan_shows(c, lib_id)
         return len(ids)
 
 

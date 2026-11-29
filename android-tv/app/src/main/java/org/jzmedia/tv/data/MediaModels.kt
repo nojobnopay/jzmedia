@@ -9,6 +9,12 @@ import java.util.Locale
 fun JSONObject.text(key: String, fallback: String = ""): String = if (isNull(key)) fallback else optString(key, fallback)
 fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 fun JSONObject.rows(key: String = "items"): List<JSONObject> = optJSONArray(key).objects()
+internal fun supportsServerFeature(info: JSONObject, feature: String): Boolean = when (val features = info.opt("features")) {
+    is JSONArray -> (0 until features.length()).any { features.opt(it) == feature }
+    is JSONObject -> features.opt(feature) == true
+    else -> false
+}
+
 fun queryPath(path: String, values: Map<String, Any?>): String {
     val query = values.filterValues { it != null && it.toString().isNotEmpty() }.entries.joinToString("&") {
         URLEncoder.encode(it.key, "UTF-8") + "=" + URLEncoder.encode(it.value.toString(), "UTF-8")

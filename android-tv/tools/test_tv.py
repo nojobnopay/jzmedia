@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """CLI routing and failure cleanup with fake tools; never connects to a real device."""
 import contextlib
+import hashlib
 import io
 import os
 from pathlib import Path
@@ -205,6 +206,68 @@ class CommandTests(ContextTestCase):
                 patch.object(tv, "run", return_value=result("failed to connect: Connection refused")):
             with self.assertRaisesRegex(tv.ToolError, "调试地址和端口"):
                 tv.main(["connect", "192.168.1.2:5555"])
+
+
+class UpgradeTests(ContextTestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="jzmedia-tv-upgrade-")
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name).resolve()
+        self.old, self.new = root / "old package.apk", root / "new package.apk"
+        self.old.write_bytes(b"old apk fixture")
+        self.new.write_bytes(b"new apk fixture")
+        self.java = root / "jdk"
+        tools = root / "build-tools/36.0.0"
+        self.aapt2, self.signer = tools / tv.executable_name("aapt2"), tools / "lib/apksigner.jar"
+        self.signer.parent.mkdir(parents=True)
+        self.signer.touch()
+        self.aapt2.touch()
+        self.aapt2.chmod(0o755)
+        self.enter_context(patch.object(tv, "sdk_location", return_value=root))
+        self.enter_context(patch.object(tv, "sdk_requirements", return_value=("36", "36.0.0")))
+        self.enter_context(patch.object(tv, "require_java", return_value=(self.java, 21)))
+        self.adb = self.enter_context(patch.object(tv, "find_adb"))
+        self.gradle = self.enter_context(patch.object(tv, "gradle"))
+
+    @staticmethod
+    def badging(name, code, application="org.jzmedia.tv"):
+        return result(f"package: name='{application}' versionCode='{code}' versionName='{name}'\n")
+
+    def check(self):
+        tv.main(["check-upgrade", str(self.old), str(self.new)])
+
+    def test_upgrade_uses_both_apk_identities_and_reports_byte_digests_without_device_tools(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), patch.object(tv, "run", side_effect=[
+            self.badging("0.43.0", 87), self.badging("0.44.0", 88),
+        ]) as aapt, patch.object(package_apk, "verify_signature", return_value={"certificateSha256": "a" * 64}) as signer:
+            self.check()
+        self.assertEqual([call.args[0] for call in aapt.call_args_list],
+                         [[self.aapt2, "dump", "badging", apk] for apk in (self.old, self.new)])
+        command = [self.java / "bin" / tv.executable_name("java"), "-jar", self.signer]
+        self.assertEqual([call.args for call in signer.call_args_list],
+                         [(self.old, command), (self.new, command)])
+        self.adb.assert_not_called()
+        self.gradle.assert_not_called()
+        for apk in (self.old, self.new):
+            self.assertIn(hashlib.sha256(apk.read_bytes()).hexdigest(), output.getvalue())
+        self.assertIn("0.44.0（88）", output.getvalue())
+
+    def test_upgrade_rejects_incompatible_candidate_and_unsigned_archive(self):
+        cert = {"certificateSha256": "a" * 64}
+        cases = [
+            (self.badging("0.44.0-debug", 88, "org.jzmedia.tv.debug"), cert, "应用标识不同"),
+            (self.badging("0.44.0", 88), {"certificateSha256": "b" * 64}, "签名证书不同"),
+            (self.badging("0.44.0", 87), cert, "版本名与版本码均须递增"),
+            (self.badging("0.43.0", 88), cert, "版本名与版本码均须递增"),
+            (self.badging("0.44.0", 88), ValueError("unsigned APK"), "无法验证 APK 签名"),
+        ]
+        for candidate, signing, expected in cases:
+            with self.subTest(candidate=candidate, signing=signing), \
+                    patch.object(tv, "run", side_effect=[self.badging("0.43.0", 87), candidate]), \
+                    patch.object(package_apk, "verify_signature", side_effect=[cert, signing]), \
+                    self.assertRaisesRegex(tv.ToolError, expected):
+                self.check()
 
 
 class DeviceTests(ContextTestCase):

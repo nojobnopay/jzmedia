@@ -84,6 +84,8 @@ Release 包含九个附件；GitHub 自动提供的源码归档不计入其中�
 | `manifest.json` | 两端统一版本、完整提交、镜像 ID、APK 哈希和签名类别 |
 | `SHA256SUMS`、`LICENSE` | 除校验清单自身以外八个文件的 SHA-256 校验值与项目许可证 |
 
+安装后可在应用根路径 `/THIRD-PARTY-NOTICES.txt` 查看网页依赖的许可。清单收录九个 JavaScript 包附带的许可证原文。对于 npm 包中只提供许可证标识的 `abslink`、`lfa-ponyfill` 和 `throughput`，清单列出版本与声明。网页还附有 `/licenses/liberation-sans.txt`，应用内帮助附有 `/help/assets/licenses/inter.txt`。
+
 核对发行清单中的源码提交、版本和镜像身份；安装使用[部署教程](../getting-started/deployment.md)。自动化成功不代表电视真机验收通过，设备、兼容场景和限制仍须在发行说明单独记录。
 
 在线帮助部署成功后，打开[在线帮助首页](https://nojobnopay.github.io/jzmedia/)，核对显示的构建版本与本次最新正式版本一致，再进入教程、刷新深层页面并检查搜索及图片。首次部署成功后，将这个地址填入仓库 **About → Website**。

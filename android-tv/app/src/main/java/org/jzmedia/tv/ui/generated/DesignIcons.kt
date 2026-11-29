@@ -111,6 +111,7 @@ object DesignIcons {
         "shows" to "tv",
         "libraries" to "library",
         "online" to "play",
+        "watchlist" to "heart",
         "rewind" to "skip-back-10",
         "forward10" to "skip-forward-10",
         "next" to "skip-next",
