@@ -54,23 +54,14 @@ ConnectionManager 提供的格式列表可提前排除不支持的 MIME，不能
 
 | 方式 | 视频 | 音频 | 典型原因 |
 |---|---|---|---|
-| `direct` | 原文件直发 | 原文件默认轨 | 容器、编码及轨道均可浏览器直放 |
-| `remux` | copy | copy | 内容可解，但容器/选轨需改为 HLS |
-| `audio_transcode` | copy | 转 AAC | 视频可解，音频不在安全 copy 集合 |
-| `video_transcode` | 重编 | 按需 copy/重编 | 视频编码、尺寸或 HDR 路径不适合直通 |
+| `direct` | 原文件直发 | 原文件音轨 | 客户端能播放原文件，画质和字幕设置允许直放 |
+| `remux` | copy | 所选音轨可 copy | 容器或选轨限制需要通过会话换封装 |
+| `audio_transcode` | copy | 所选音轨转 AAC | 所选音轨不适合直接 copy |
+| `video_transcode` | 重编 | 按需 copy 或转 AAC | 视频兼容性、降分辨率或字幕烧录要求重编 |
+
+服务端分别检查原文件直放和会话输出的能力，并结合 HDR、画质、音轨选择和字幕烧录要求决定方案。多音轨 fMP4 HLS 按轨决定 copy 或转 AAC，所以 `remux` 会话中，所选音轨可直接 copy，其他不兼容的音轨仍可能转 AAC。当前客户端无法使用可选的兼容输出时，服务端返回 `blocked` 和原因。各方案的请求与取流路径见[播放总览](architecture.md#播放总览)。
 
 画质 `auto/source/1080p/720p` 会影响输出尺寸和会话复用；普通转码的 `auto` 在源高度超过 1080 时封顶为硬件 1080p、软件 720p，copy 路径保留原尺寸。`source`（原画）取消自动封顶，格式不兼容仍需转换，不能保证免重编；旧 `original` 按 `auto` 兼容。切换画质可能重开会话。网页对 HDR10/HLG、带 HDR10 基底的 DV P8.1，在客户端可解 PQ 时允许直通。无兼容基底的 P5 使用下方专用转换，不能沿用普通 HDR10 tone mapping。
-
-```mermaid
-flowchart TD
-    C[caps 与片源探测] --> D{浏览器能直接放容器/编码?}
-    D -->|是| DR[direct: 原文件直发]
-    D -->|否| R{HLS 封装可解?}
-    R -->|视频可解| A{音频在安全 copy 集?}
-    A -->|是| RM[remux: 视频 copy]
-    A -->|否| AT[audio_transcode: 转 AAC]
-    R -->|否| VT[video_transcode: 重编]
-```
 
 数值例子：某片从 125.5 秒续播，目标前最近关键帧在 124.0 秒。copy 会话返回 `media_start=124.0`、`initial_time=1.5`：播放器片内 0 对应原片 124.0 秒，起播落在片内 1.5 秒处。字幕 cue 存的是原片时间，逐帧用 `media_start + 片内时间` 判定是否显示，再叠加用户设置的延迟。
 

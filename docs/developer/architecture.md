@@ -2,24 +2,49 @@
 
 [开发者文档](README.md)
 
-jzmedia 使用单进程 FastAPI 服务，提供 Vue 网页和独立 Android TV 客户端共享的 API。服务同源托管 Vue 构建结果、海报、`/help/` 帮助站和 `/api`；SQLite 保存库、元数据、任务相关持久记录及播放进度；媒体文件位于本地或远程存储。耗时扫描、整理和预览生成通过后台任务推进；媒体播放按客户端能力直发或调用 FFmpeg。下图展示网页请求路径。
+jzmedia 的核心是**单进程 FastAPI 服务**：Vue 网页和独立 Android TV 客户端共用 API，SQLite（WAL / FTS5）保存库、元数据、任务相关持久记录及播放进度，`StorageBackend` 统一读取本地或远程媒体。服务同源托管 Vue 构建结果、海报、`/help/` 帮助站和 `/api`；耗时扫描、整理和预览生成由进程内 `jobkit` 后台任务推进。
+
+接手网页播放时，先看清两个阶段：**浏览器发起请求，服务端 `playback.plan` 决定怎么播；播放器再按返回的 URL 取媒体。** `direct` 通过支持 HTTP Range 的 blob 接口原样直放；需要处理的片源由播放会话组织 FFmpeg，通常以 HLS 返回播放器。调用 FFmpeg 可能只换封装或只转音频，具体区别见下方[播放计划表](#网页播放)。
+
+## 播放总览
+
+### 控制流：谁决定怎么播
+
+虚线表示控制流，只传能力、选择、播放计划和 URL。浏览器的 `caps.js` 提供实测能力；FastAPI stream 路由从 `store` 查询片源，经 `StorageBackend` 取得可读源，并按需用 `media.py` / ffprobe 探测，结果缓存到 `media_info`。最终由服务端 `app/playback/plan.py` 的 `plan` 综合片源、能力、画质、音轨和字幕选择作出决策。
 
 ```mermaid
-flowchart LR
-  B[浏览器 Vue 3 / hls.js / 字幕渲染] -->|HTTP /api| A[FastAPI 路由]
-  B -->|静态资源与海报| A
-  A --> S[store: SQLite WAL / FTS5]
-  A --> W[StorageBackend: 本地 / SMB 直读 / NFS 挂载]
-  A --> J[jobkit: 进程内任务]
-  J --> SC[scanner / metadata / organize]
-  SC --> S
-  SC --> W
-  A --> PL[media 探测 / caps / playback 决策]
-  PL -->|需要 HLS| F[FFmpeg + 转码会话]
-  F --> W
-  F --> C[数据目录: HLS / 缩略图缓存]
-  A --> C
+flowchart TD
+  B[浏览器 Vue / caps.js]
+  A[FastAPI stream 路由]
+  P[playback.plan 服务端决策]
+  B -.->|POST decide：能力与播放选择| A
+  A -.->|片源探测结果与客户端能力| P
+  P -.->|返回方案与 URL，经路由回浏览器| B
 ```
+
+### 媒体流：片源怎样到播放器
+
+实线按媒体交付方向画出字节流。播放器收到 `direct` 后请求 blob URL；其他可播放方案先由浏览器 `POST /api/stream/{id}/sessions` 创建会话，服务端重新核对计划并创建或复用 FFmpeg 任务，再返回会话 URL。**会话负责组织处理和取流，FFmpeg 不直接向浏览器推流。**
+
+```mermaid
+flowchart TD
+  S[StorageBackend 读取片源]
+  D[blob / media_response]
+  F[FFmpeg 按计划处理媒体]
+  C[数据目录：HLS 列表与分片]
+  H[FastAPI 会话媒体路由]
+  V[浏览器 video 播放器]
+  S -->|direct| D
+  D -->|HTTP Range 原文件字节| V
+  S -->|会话提供可读输入| F
+  F --> C
+  C --> H
+  H -->|HLS 经 hls.js 或原生 HLS| V
+```
+
+本地与挂载片源可直接提供文件路径；SMB 直读经服务端内部 Range 代理供 ffprobe / FFmpeg 读取，浏览器通过同源媒体接口取流。图中展示常规 HLS 路径；部分浏览器的 MP4 兼容计划由同一会话输出完整短片，再经会话媒体接口以 Range 提供，详见[浏览器检测与兼容回退](playback.md#浏览器检测与兼容回退)。
+
+这两张图聚焦媒体库片源播放；独立在线来源的透传路径见下文。扫描、整理及预览任务另走[扫描与维护任务](#扫描与维护任务)，不会作为每次播放的必经阶段。
 
 ## 请求路径
 
@@ -35,16 +60,25 @@ flowchart LR
 
 ### 网页播放
 
-1. 浏览器通过 `caps.js` 检测格式/显示能力，经 `POST /api/stream/{id}/decide` 上报候选能力。
-2. FastAPI 从 `store` 找对应电影、集或花絮，使用 `StorageBackend` 生成可读媒体源；`media.py` 对必要源做 ffprobe 探测，结果存 `media_info`。
-3. `playback.plan` 给出 direct/remux/audio_transcode/video_transcode 决策；直发走支持 Range 的 blob，其他路径建 HLS 会话。浏览器 hls.js 或原生 HLS 消费结果。
-4. 页面状态与进度仍通过 API 写库；播放缓存、缩略图属于服务数据目录，可重新生成。
+1. `PlayerModal.vue` 调用 `caps.js` 检测格式/显示能力，经 `POST /api/stream/{id}/decide` 上报能力和播放选择；必要时按返回的片源编码实测后再次决策。
+2. `app/routers/stream/media.py` 解析电影、集或花絮片源并取得探测结果，调用 `playback.plan` 返回下表中的方案；无法安全播放时返回 `blocked` 并提示原因。
+3. `direct` 使用返回的 `direct_url`，复用电影、剧集或花絮 blob 接口及 `app/routers/blob.py` 的 `media_response`。其他可播放方案通过 `app/routers/stream/session.py` 建会话，取得 `playlist_url`（HLS）或兼容路径的 `media_url`（MP4）。
+4. 页面状态与进度仍通过 API 写库；播放缓存、缩略图属于服务数据目录，可重新生成。播放会话与扫描等 `jobkit` 维护任务分别管理。
+
+| 服务端计划 | 媒体处理 |
+|---|---|
+| `direct` | 原文件通过 HTTP Range 直放，不调用 FFmpeg |
+| `remux` | FFmpeg 换封装，视频 copy，所选音轨可 copy |
+| `audio_transcode` | 视频 copy，仅音频转码 |
+| `video_transcode` | 视频重编码，音频按需 copy 或转码；字幕烧录也需重编视频 |
+
+后面三种方案通常交付 HLS。`copy` 表示保留该轨的编码数据。多音轨 fMP4 HLS 会逐轨决定音频处理方式，`remux` 会话的其他音轨也可能转成 AAC。计划、字幕和会话时间轴的细节见[播放核心设计](playback.md#从能力到播放计划)。
 
 在线播放使用独立来源、内容身份和设备会话；服务端解析地址并透传受限媒体字节，播放设备负责解码。该路径不读取 NAS 片源，也不调用本地转码、字幕烧录或缩略图生成，见[在线播放描述](playback.md#在线播放描述)。
 
 ### 电视播放
 
-Android TV 先通过 `/api/stream/client-info` 握手，再显式上传 `client=android_tv` 及设备能力，使用同一播放计划、进度和媒体存储。每个播放请求获得独立 sid，相同源和输出计划可共享一个 FFmpeg 任务；释放某设备 sid 只释放其持有关系。APK 日常可独立构建，发行与 Docker 镜像共用版本及源码提交，见[统一发布](releasing.md)；客户端协议见仓库 `android-tv/docs/protocol.md`。
+Android TV 先通过 `/api/stream/client-info` 握手，再显式上传 `client=android_tv` 及设备能力，使用同一播放计划、进度和媒体存储。直放时客户端使用 `direct_url`。需要 HLS 时，客户端创建播放会话并取得独立的 `sid`。相同片源和输出计划可共享一个 FFmpeg 任务，释放某个 `sid` 只解除对应会话的持有关系。APK 日常可独立构建，发行与 Docker 镜像共用版本及源码提交，见[统一发布](releasing.md)；客户端协议见仓库 `android-tv/docs/protocol.md`。
 
 ## 启动与退出
 
