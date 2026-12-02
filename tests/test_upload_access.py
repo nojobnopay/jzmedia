@@ -100,12 +100,18 @@ def test_check_keeps_existing_write_token_gate(device, protection_enabled):
         assert denied.json()["code"] == "management_required"
 
 
-def test_check_rejects_unknown_viewing_session(device):
+@pytest.mark.parametrize(("headers", "code"), [
+    ({}, "viewing_session_invalid"),
+    ({"X-Viewing-Client": "tv", "X-Viewing-Session": "expired-tv-session"}, "viewing_locked"),
+])
+def test_check_rejects_unknown_viewing_session(device, headers, code):
     protect(device)
-    device.cookies.set(viewing.COOKIE, "expired-device-secret")
-    response = device.post(CHECK)
+    if not headers:
+        device.cookies.set(viewing.COOKIE, "expired-device-secret")
+    response = device.post(CHECK, headers=headers)
     assert response.status_code == 401
-    assert response.json()["code"] == "viewing_locked"
+    assert response.json()["code"] == code
+    assert "set-cookie" not in response.headers
 
 
 @pytest.mark.parametrize("path", [CHECK, "/api/uploads", "/api/movies/1/upload"])
