@@ -6,27 +6,30 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 
 from .. import viewing
+from ..viewing_http import browser_viewing_cookie, reject_unknown_session
 
 router = APIRouter(prefix="/api/viewing", tags=["viewing"])
+
+
+def _set_session_cookie(request, response, secret):
+    response.set_cookie(viewing.COOKIE, secret, httponly=True, samesite="strict",
+                        secure=request.url.scheme == "https", max_age=365 * 86400)
 
 
 def _session(request, response, *, recover_unknown_cookie=False):
     supplied = request.headers.get(viewing.HEADER) or request.cookies.get(viewing.COOKIE, "")
     session, secret, _ = viewing.resolve(supplied, create=not supplied)
     # Local instances and ports share a hostname's browser cookies. A restored
-    # or temporary database may no longer know that cookie. Only the browser's
-    # unprotected bootstrap may replace it; protected devices and explicit TV
-    # credentials continue to fail closed instead of changing viewing scope.
+    # or temporary database may no longer know that cookie. Only unprotected
+    # browser bootstrap may replace it automatically.
     if (session is None and recover_unknown_cookie
-            and not request.headers.get(viewing.HEADER)
-            and request.headers.get("x-viewing-client") != "tv"
+            and browser_viewing_cookie(request)
             and not viewing.enabled()):
         session, secret, _ = viewing.resolve(create=True)
     if session is None:
-        viewing.error("viewing_locked", "设备会话已失效，请重新连接服务", 401)
+        reject_unknown_session(request)
     if secret and request.headers.get("x-viewing-client") != "tv":
-        response.set_cookie(viewing.COOKIE, secret, httponly=True, samesite="strict",
-                            secure=request.url.scheme == "https", max_age=365 * 86400)
+        _set_session_cookie(request, response, secret)
     response.headers["Cache-Control"] = "no-store"
     return session, secret or supplied
 
@@ -47,6 +50,21 @@ def _subject(request):
 def get_session(request: Request, response: Response):
     session, secret = _session(request, response, recover_unknown_cookie=True)
     return _result(request, session, secret)
+
+
+@router.post("/reconnect")
+def reconnect(request: Request, response: Response):
+    # Cross-origin browser requests cannot send this header without CORS permission.
+    if (request.headers.get("x-viewing-reconnect") != "browser"
+            or request.headers.get("sec-fetch-site", "same-origin") != "same-origin"):
+        viewing.error("viewing_reconnect_forbidden", "请在当前服务页面重新连接", 403)
+    supplied = browser_viewing_cookie(request)
+    if not supplied or viewing.session_by_hash(viewing.token_hash(supplied)) is not None:
+        viewing.error("viewing_reconnect_unavailable", "当前设备会话无需重新连接，请重新读取会话状态", 409)
+    session, secret, _ = viewing.resolve(create=True)
+    _set_session_cookie(request, response, secret)
+    response.headers["Cache-Control"] = "no-store"
+    return viewing.public_session(session)
 
 
 class ModeBody(BaseModel):

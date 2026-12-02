@@ -105,8 +105,8 @@ def enqueue(source_id, item_id, line_id, episode_ids=None, *, access):
     result = []
     snapshot_at = time.time_ns()
     with _mutation:
-        for existing in ledger.rows():
-            files.verify_identity(existing.get("storage_identity"))
+        for existing_identity in {row.get("storage_identity") for row in ledger.summary_rows()}:
+            files.verify_identity(existing_identity)
         storage_identity = _verify_root(initialize=True)
         detail_id = ledger.save_snapshot(detail)
         for entry in chosen:
@@ -145,12 +145,10 @@ def storage_info():
         with _usage_lock:
             if _usage["key"] != key or time.monotonic() >= _usage["until"]:
                 used = 0
-                for row in ledger.rows():
+                for row in ledger.summary_rows():
                     try:
                         files.verify_identity(row.get("storage_identity"))
-                        directory = files.directory(row["id"])
-                        for entry in directory.iterdir():
-                            used += files.path(row["id"], entry.name).stat().st_size
+                        used += files.occupied_bytes(row["id"])
                     except (CacheError, OSError) as error:
                         if getattr(error, "category", "") == "online_cache_storage_unavailable":
                             raise
@@ -165,22 +163,30 @@ def storage_info():
             "min_free_bytes": minimum_free(), "error_code": ""}
 
 
-def list_items():
+def list_items(*, include_storage=True, include_entries=True):
     groups = {}
-    for row in ledger.rows():
+    for row in ledger.list_rows():
         item_id = row["identity"]["item_id"]
         if item_id not in groups:
             groups[item_id] = {"item_id": item_id, "source_id": row["identity"]["source_id"],
-                               "external_id": row["external_id"], "title": row["detail"]["item"]["title"],
+                               "external_id": row["external_id"], "title": row["title"],
                                "source_name": row["source_name"], "poster_path": "", "ready_count": 0,
-                               "total_count": 0, "entries": []}
+                               "total_count": 0}
+            groups[item_id].update({"entries": []} if include_entries else {"state_counts": {}})
         group = groups[item_id]
-        group["entries"].append(public_entry(row))
+        if include_entries:
+            group["entries"].append(public_entry(row))
+        else:
+            counts = group["state_counts"]
+            counts[row["state"]] = counts.get(row["state"], 0) + 1
         group["total_count"] += 1
         group["ready_count"] += int(row["state"] == "ready")
         if row.get("poster_name"):
             group["poster_path"] = f"/api/online/cache/artwork/{item_id}"
-    return {"items": list(groups.values()), "storage": storage_info()}
+    result = {"items": list(groups.values())}
+    if include_storage:
+        result["storage"] = storage_info()
+    return result
 
 
 def _snapshot_identity(value):
@@ -237,7 +243,7 @@ def _retained_snapshot(rows):
 
 
 def item_detail(item_id):
-    rows = [row for row in ledger.rows() if row["identity"]["item_id"] == item_id]
+    rows = ledger.item_rows(item_id)
     if not rows:
         raise CacheError("online_cache_item_not_found", 404)
     rows.sort(key=lambda row: row.get("snapshot_at", 0))
@@ -299,7 +305,7 @@ def _validate(row, name):
 
 def lookup(identity):
     identity = OnlinePlaybackIdentity.model_validate(identity).model_dump(mode="json", exclude_none=True)
-    row = next((candidate for candidate in ledger.rows() if _key(candidate["identity"]) == _key(identity)), None)
+    row = ledger.by_identity(_key(identity))
     if row is None:
         return None
     if row["state"] != "ready":
@@ -340,8 +346,8 @@ def asset_path(cache_id, name):
 
 
 def artwork_path(item_id):
-    for row in ledger.rows():
-        if row["identity"]["item_id"] == item_id and row.get("poster_name"):
+    for row in ledger.summary_rows(item_id):
+        if row.get("poster_name"):
             try:
                 _verify_root()
                 files.verify_identity(row.get("storage_identity"))
@@ -429,7 +435,7 @@ def delete(ids, *, before_delete=None):
 def run_next():
     """Run one queued task synchronously; shared by the worker and isolated tests."""
     with _mutation:
-        row = next((candidate for candidate in ledger.rows() if candidate["state"] == "queued"), None)
+        row = ledger.next_queued()
         if row is None:
             return False
         work = Download(row)
@@ -478,7 +484,7 @@ def start():
             return
         _stopping = False
         ledger.recover()
-        for row in ledger.rows():
+        for row in ledger.summary_rows():
             if row["state"] == "deleting":
                 try:
                     files.verify_identity(row.get("storage_identity"))

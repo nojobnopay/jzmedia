@@ -34,7 +34,7 @@ def row(number, detail, line=LINE):
 
 
 def read(monkeypatch, rows):
-    monkeypatch.setattr(cache.ledger, "rows", lambda: copy.deepcopy(rows))
+    monkeypatch.setattr(cache.ledger, "item_rows", lambda _: copy.deepcopy(rows))
     monkeypatch.setattr(cache, "artwork_path", lambda _: None)
     return cache.item_detail(ITEM)
 

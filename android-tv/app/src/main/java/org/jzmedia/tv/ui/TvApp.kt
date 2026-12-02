@@ -49,6 +49,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.KeyboardType
@@ -505,7 +509,16 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
             playback = request
         }
         val discoveryEnter = remember(route.key) { DiscoveryEnterPress() }
-        val pageKeys = if (route.kind == "discovery") Modifier.onPreviewKeyEvent(discoveryEnter::intercept) else Modifier
+        val pageKeys = when (route.kind) {
+            "discovery" -> Modifier.onPreviewKeyEvent(discoveryEnter::intercept)
+            "online" -> Modifier.onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown) when (event.key) {
+                    Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.Tab -> memory.movingFocus()
+                }
+                false
+            }
+            else -> Modifier
+        }
         Column(pageKeys.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 40.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             TvNavigation(navigationSection(routes), libraryName, memory, server.viewing?.label,
@@ -564,7 +577,7 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
                             remoteSessionId = null; remoteSnapshot = TvCastSnapshot(); playback = null
                             onlinePlayback = request
                         }
-                    }, back = ::back, onRequestManagement = { complete ->
+                    }, back = ::back, visible = foreground && viewingDialog == null, onRequestManagement = { complete ->
                         if (!foreground || viewingBlocked || api !== server || viewingDialog != null || server.viewing?.mode == "children") {
                             complete(false)
                         } else {

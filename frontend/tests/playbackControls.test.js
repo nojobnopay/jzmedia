@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PLAYBACK_RATES, normalizeRate, applyPlaybackRate, reusableSeekTime, previewFrame, previewImageStyle, surfaceClickRevealsOnly, pauseButtonPlacement } from '../src/playbackControls.js'
+import { PLAYBACK_RATES, normalizeRate, applyPlaybackRate, createPlaybackTouchTaps, reusableSeekTime, previewFrame,
+  previewImageStyle, surfaceClickRevealsOnly, pauseButtonPlacement } from '../src/playbackControls.js'
 
 const ranges = pairs => ({ length: pairs.length, start: i => pairs[i][0], end: i => pairs[i][1] })
 
@@ -20,6 +21,7 @@ test('桌面与全屏暂停按钮以视频居中，极低视口使用底栏播�
   assert.equal(full.center, 187.5)
   assert.ok(full.center + full.size / 2 <= 375 - 128 - 8)
   assert.equal(pauseButtonPlacement(240, { mobile: true, fullscreen: true, controlsHeight: 128 }).visible, false)
+  assert.equal(pauseButtonPlacement(240, { mobile: true, fullscreen: true, controlsHeight: 0 }).visible, true)
   for (const height of [0, 40, 100, NaN]) assert.equal(pauseButtonPlacement(height, { mobile: true }).visible, false)
 })
 
@@ -117,7 +119,31 @@ test('a preview scaled for a short dialog preserves the selected sprite crop', (
     backgroundPosition: '-96px -54px', backgroundSize: '480px 270px' })
 })
 
-test('窗口和全屏的隐藏态首次点击只显控件，已显示时才暂停', () => {
+test('窗口和全屏的鼠标点击在隐藏态只显控件，已显示时才暂停', () => {
   assert.equal(surfaceClickRevealsOnly(false), true)
   assert.equal(surfaceClickRevealsOnly(true), false)
+})
+
+test('触屏双击只识别连续、相邻的空白轻点，鼠标和键盘时独立处理', () => {
+  const taps = createPlaybackTouchTaps()
+  const at = (timeStamp, clientX = 100, clientY = 120) => ({ timeStamp, clientX, clientY, detail: 1 })
+  const touch = { pointerType: 'touch', isPrimary: true }
+  taps.pointerDown(touch)
+  assert.equal(taps.isTouch(at(100)), true, '兼容 MouseEvent 形式的触屏 click')
+  assert.equal(taps.isTouch({ detail: 0 }), false, '键盘生成的 click')
+  assert.equal(taps.doubleTap(at(100)), false)
+  assert.equal(taps.doubleTap(at(200, 111, 129)), true)
+  assert.equal(taps.doubleTap(at(210)), false)
+  assert.equal(taps.doubleTap(at(600)), false, '同一位置的独立轻点')
+  assert.equal(taps.doubleTap(at(710, 125)), false, '相距较远的独立轻点')
+  taps.clear()
+  assert.equal(taps.isTouch(at(720)), true, '取消双击候选后仍识别触屏事件来源')
+  assert.equal(taps.doubleTap(at(720, 125)), false)
+  taps.pointerDown({ pointerType: 'mouse', isPrimary: true })
+  assert.equal(taps.isTouch(at(750)), false)
+  taps.pointerDown(touch)
+  assert.equal(taps.doubleTap(at(770, 125)), false, '换输入设备时丢弃前一次轻点')
+  taps.reset()
+  assert.equal(taps.isTouch(at(780)), false)
+  assert.equal(taps.doubleTap(at(780, 125)), false, '取消手势后清除双击状态')
 })

@@ -127,7 +127,7 @@
       <div v-show="recordsVisible" ref="libraryRoot">
         <OnlineRecordsView :rows="libraryRows" :section="librarySection" :offset="libraryOffset" :total="libraryTotal" :loading="libraryLoading" :error="libraryError" :mode-text="modeText" :disabled="loadingSources || !!sourcesError" :starting="starting" :mutation-busy="mutationBusy" :reason-label="availabilityReason" @section="selectLibrary" @page="loadLibrary" @refresh="loadLibrary()" @back="showBrowse" @detail="openSaved($event, false)" @resume="openSaved($event, true)" @favorite="favoriteRow" @clear="clearHistory" />
       </div>
-        <OnlineCacheView v-if="pageView === 'cache'" v-show="cacheVisible" ref="cacheView" :active="cacheVisible && safeMode" @back="showBrowse" @detail="openCacheItem" @changed="refreshDetailCache" @status="cacheStatus" />
+      <OnlineCacheView v-if="pageView === 'cache'" v-show="cacheVisible" :key="[viewing.mode, viewing.generation, viewing.revision].join(':')" ref="cacheView" :active="cacheVisible && safeMode" :initial-list="lastCacheList" @back="showBrowse" @detail="openCacheItem" @changed="refreshDetailCache" @listed="rememberCacheList" />
     </template>
     <OnlineHostDialog v-if="hostDialog && safeMode && !playing" :key="hostDialog.key" :source-id="hostDialog.source" :external-id="hostDialog.externalId" :title="hostDialog.title" :source-name="hostDialog.sourceName" :posters-only="hostDialog.postersOnly" :from-results="hostDialog.fromResults" :current="hostDialogCurrent" :refresh="refreshHostView" @close="closeHostDialog" />
     <OnlinePlayerModal v-if="playing" ref="onlinePlayer" :key="playing.key" :online-identity="playing.identity" :title="playing.title" :initial-position="playing.position" :cache-only="playing.local" :prepared-playback="playing.prepared" :prepare-session="playing.prepareSession" :switch-source="playing.switchSource" @close="playing.close" @failure="playing.failure" @progress="playing.progress" @ended="playing.ended" />
@@ -139,7 +139,7 @@
 <script setup>
 import { useAssistantPage } from '../assistantPage.js'
 import { aiNavigationContext } from '../aiDiscoveryNav.js'
-import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { createOnlineCatalogClient, createOnlineRefreshClient, createOnlineHealthClient, onlineHealthLabel, onlineCatalogError, onlineRouteTarget } from '../onlineCatalog.js'
 import { createOnlineRelatedClient, onlineRelatedError } from '../onlineRelated.js'
@@ -176,6 +176,7 @@ import '../styles/online.css'
 const client = createOnlineCatalogClient(), nextClient = createOnlineCatalogClient(), stateClient = createOnlineStateClient()
 const continueClient = createOnlineStateClient()
 const cacheDetailClient = createOnlineCacheClient(), cacheNextClient = createOnlineCacheClient()
+const lastCacheList = shallowRef(null)
 const searchProgressClient = createOnlineCatalogClient()
 const refreshClient = createOnlineRefreshClient(), refreshSourcesClient = createOnlineCatalogClient()
 const route = useRoute(), router = useRouter()
@@ -343,10 +344,11 @@ async function restoreSurface(origin, ticket) {
       if (changedSource) { healthGeneration++; healthClient.cancel(); health.value = null; void loadHealth() }
     } else resetBrowse()
   }
-  if (pageView.value === 'cache') { await nextTick(); await cacheView.value?.refresh?.() }
-  else if (pageView.value === 'records') await loadLibrary()
-  else if (staleBrowse) await search(staleBrowse.page, staleBrowse.query, { force: true, position: staleBrowse.position, navigationTicket: ticket })
-  else if (!searched.value && canBrowse.value) await search(1, '', { navigationTicket: ticket })
+  if (pageView.value === 'records') await loadLibrary()
+  else if (pageView.value === 'browse') {
+    if (staleBrowse) await search(staleBrowse.page, staleBrowse.query, { force: true, position: staleBrowse.position, navigationTicket: ticket })
+    else if (!searched.value && canBrowse.value) await search(1, '', { navigationTicket: ticket })
+  }
   await nextTick()
   if (!navigationCurrent(ticket) || !surfaceVisible.value || hostDialog.value || playing.value) return
   if (origin) {
@@ -460,6 +462,10 @@ async function refreshDetailCache() {
 }
 async function openCacheDialog() { const turn = generation, line = lineId.value; await refreshDetailCache(); if (current(turn) && enabled.value && line === lineId.value && detail.value && selectedLine.value) cacheDialog.value = true }
 function cacheStatus(value) { enabled.value = value; if (!value) { cacheDialog.value = false; networkPrompt.value = null } }
+function rememberCacheList(value) {
+  lastCacheList.value = value?.items.length ? value : null
+  if (value) cacheStatus(value.enabled !== false)
+}
 function cacheCreated() { cacheDialog.value = false; stateNotice.value = '已加入后台缓存队列，关闭网页后会继续。可在“本地缓存”查看进度。'; void refreshDetailCache() }
 function playFromNetwork() {
   if (networkPrompt.value) return openNetworkEpisodes(networkPrompt.value)
@@ -1563,6 +1569,7 @@ watch(() => viewing.suspended, suspended => {
   positionIntent++
   if (suspended) {
     navigationGeneration++
+    lastCacheList.value = null
     cancelAutomaticRefresh()
     closeHostDialog(false)
     cancelRelated(true)
@@ -1636,6 +1643,7 @@ onUnmounted(() => {
   void stopRun(activeRun)
 })
 function clearCacheWork() {
+  lastCacheList.value = null
   cacheDetailClient.cancel(); cacheNextClient.cancel(); cacheDialog.value = false; networkPrompt.value = null
   detailCacheEntries.value = []; detailCached.value = false; cacheItemId.value = ''; networkError.value = ''
 }

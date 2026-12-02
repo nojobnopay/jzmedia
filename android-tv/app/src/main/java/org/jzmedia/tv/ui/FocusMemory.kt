@@ -5,6 +5,8 @@ class FocusMemory(initial: String) {
     var key = initial
     var revision: Long = 0
         private set
+    var directionalMoves: Long = 0
+        private set
     val restoreKey = initial
     var restored = false
     var leaving = false
@@ -12,6 +14,7 @@ class FocusMemory(initial: String) {
     fun focused(target: String) {
         if (!leaving && key != target) { key = target; revision++ }
     }
+    fun movingFocus() { directionalMoves++ }
     fun save(): String = key
 
     fun restoreFocus(target: String, request: () -> Boolean): Boolean {

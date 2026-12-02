@@ -17,6 +17,8 @@ const rows = { items: [{ external_id: 'movie-1', title: '合成电影', kind: 'm
 const showVisibility = (element, binding) => { element.props['data-test-visible'] = !!binding.value }
 const vue = { ...Vue, vModelText: {}, vModelSelect: {}, vModelCheckbox: {}, vShow: { beforeMount: showVisibility, updated: showVisibility } }
 const SCOPE = 'a'.repeat(64)
+const CACHE_ITEMS = '/api/online/cache/items?include_storage=false'
+const CACHE_STORAGE = { used_bytes: 1024, available_bytes: 1024 ** 3, min_free_bytes: 1024 ** 2, ok: true }
 async function setup(t, request, { playbackClient, stateRequest, relatedRequest, hostRequest, cacheRequest = async () => { throw { status: 404 } }, refreshRequest = request, autoplay = false, routeQuery = {}, session = {} } = {}) {
   const cleanups = new Set()
   const viewingSession = Vue.reactive({ mode: 'normal', generation: 1, revision: 0, locallyLocked: false, suspended: false, ...session })
@@ -34,7 +36,8 @@ async function setup(t, request, { playbackClient, stateRequest, relatedRequest,
     'vue-router': { useRoute: () => routeState, useRouter: () => ({ replace: navigate, push: navigate }) },
     '../api.js': { api: hostRequest || (async () => { throw { code: 'provider_timeout' } }) },
     '../onlinePlayback.js': { ...playback, createOnlinePlaybackClient: () => playbackClient || playback.createOnlinePlaybackClient() },
-    '../onlineCache.js': { ...cache, createOnlineCacheClient: options => cache.createOnlineCacheClient({ ...options, request: cacheRequest }) },
+    '../onlineCache.js': { ...cache, createOnlineCacheClient: options => cache.createOnlineCacheClient({ ...options,
+      request: async (path, init) => path === '/api/online/cache/storage' ? CACHE_STORAGE : cacheRequest(path, init) }) },
     '../onlineCatalog.js': { ...catalog, createOnlineCatalogClient: () => catalog.createOnlineCatalogClient({ request }),
       createOnlineRefreshClient: () => catalog.createOnlineRefreshClient({ request: refreshRequest }),
       createOnlineHealthClient: () => ({ read: async () => null, cancel() {}, close() {} }) },
@@ -2319,7 +2322,7 @@ test('submitting a keyword from a browse root upgrades the search range to all d
 const cachedEpisode = (ep, state = 'ready') => ({ id: 'cache_' + ep, task_id: 'cache_' + ep, identity: identity(ep), label: ep === EP1 ? '第1集' : '第2集', line_label: '同一线路', state,
   downloaded_bytes: 1024, total_bytes: 1024, completed_resources: 1, total_resources: 1, speed_bytes_per_second: 0, error_code: '' })
 function cacheSnapshot(entries = [cachedEpisode(EP1)]) { return { external_id: 'movie-1', detail: show(), entries } }
-function cacheListing(entries = [cachedEpisode(EP1)]) { return { enabled: true, storage: { used_bytes: 1024, available_bytes: 1024 ** 3, min_free_bytes: 1024 ** 2, ok: true },
+function cacheListing(entries = [cachedEpisode(EP1)]) { return { enabled: true,
   items: [{ item_id: ITEM, source_id: SOURCE_A, external_id: 'movie-1', title: '合成剧集', source_name: '来源 A', ready_count: entries.filter(entry => entry.state === 'ready').length, total_count: entries.length, entries }] } }
 
 test('a fully cached weekly series can explicitly reload its episodes without starting playback or losing the offline list on failure', async t => {
@@ -2365,7 +2368,7 @@ test('leaving a cached detail discards the pending live episode list', async t =
 test('a bookmarked cache detail opens and plays without reading sources or any upstream catalogue', async t => {
   const upstream = [], cached = []
   const { ui, players } = await setup(t, async path => { upstream.push(path); throw { code: 'provider_timeout' } }, {
-    routeQuery: { view: 'cache', cache_item: ITEM }, cacheRequest: async path => { cached.push(path); return path.endsWith('/items') ? cacheListing() : cacheSnapshot() },
+    routeQuery: { view: 'cache', cache_item: ITEM }, cacheRequest: async path => { cached.push(path); return path === CACHE_ITEMS ? cacheListing() : cacheSnapshot() },
   })
   assert.ok(ui.find(node => node.props['data-online-cache-detail-note'] !== undefined))
   assert.deepEqual(upstream, [])
@@ -2377,7 +2380,7 @@ test('a bookmarked cache detail opens and plays without reading sources or any u
   ui.find(node => node.type === 'button' && nodeText(node) === '返回本地缓存').props.onClick(); await flush()
   assert.ok(ui.find(node => node.props['data-online-cache-view'] !== undefined))
   assert.deepEqual(upstream, [])
-  assert.ok(cached.some(path => path.endsWith('/items')))
+  assert.ok(cached.includes(CACHE_ITEMS))
 })
 
 test('search opens a saved snapshot first and local autoplay asks before connecting for an uncached next episode', async t => {
@@ -2437,7 +2440,7 @@ test('local autoplay reads only the current snapshot and advances once to an exa
 test('leaving an unfinished local detail invalidates its late snapshot and restores the cache list', async t => {
   const pending = deferred()
   const { ui, route, players } = await setup(t, async () => { throw { code: 'provider_timeout' } }, {
-    routeQuery: { view: 'cache', cache_item: ITEM }, cacheRequest: async path => path.endsWith('/items') ? cacheListing() : pending.promise,
+    routeQuery: { view: 'cache', cache_item: ITEM }, cacheRequest: async path => path === CACHE_ITEMS ? cacheListing() : pending.promise,
   })
   route.query = { view: 'cache' }; await flush()
   pending.resolve(cacheSnapshot()); await flush()
@@ -2485,7 +2488,7 @@ test('verification retries an unfinished bookmarked cache detail by its item ide
     routeQuery: { view: 'cache', cache_item: ITEM }, session: { mode: 'private' },
     cacheRequest: async (path, options) => {
       calls.push({ path, signal: options.signal })
-      if (path.endsWith('/items')) return cacheListing()
+      if (path === CACHE_ITEMS) return cacheListing()
       assert.equal(path, '/api/online/cache/items/' + ITEM)
       return ++reads === 1 ? pending.promise : cacheSnapshot()
     },
@@ -2507,7 +2510,7 @@ test('verification retries an unfinished bookmarked cache detail by its item ide
 test('a newer cache bookmark during source verification resumes through the local entry point', async t => {
   const pending = deferred(), upstream = [], cached = []
   const { ui, viewing, route } = await setup(t, async path => { upstream.push(path); return pending.promise }, {
-    session: { mode: 'private' }, cacheRequest: async path => { cached.push(path); return path.endsWith('/items') ? cacheListing() : cacheSnapshot() },
+    session: { mode: 'private' }, cacheRequest: async path => { cached.push(path); return path === CACHE_ITEMS ? cacheListing() : cacheSnapshot() },
   })
   viewing.suspended = true; await flush()
   route.query = { view: 'cache', cache_item: ITEM }; await flush()
@@ -2525,7 +2528,7 @@ test('opening local cache while sources are pending does not leave online browsi
     upstream.push(path)
     if (path.endsWith('/sources')) return ++reads === 1 ? pending.promise : sources
     return rows
-  }, { cacheRequest: async path => path.endsWith('/items') ? cacheListing() : cacheSnapshot() })
+  }, { cacheRequest: async path => path === CACHE_ITEMS ? cacheListing() : cacheSnapshot() })
   ui.find(node => node.props['data-online-cache-open'] !== undefined).props.onClick(); await flush()
   ui.find(node => node.props['data-online-cache-detail'] === ITEM).props.onClick(); await flush()
   pending.resolve(sources); await flush()
@@ -2535,6 +2538,73 @@ test('opening local cache while sources are pending does not leave online browsi
   assert.equal(ui.text().includes('正在加载视频源'), false)
   assert.ok(ui.find(node => node.props.id === 'online-source'))
   assert.equal(upstream.filter(path => path.endsWith('/sources')).length, 2)
+})
+
+test('returning from a cache detail restores the list and URL while a refresh is pending', async t => {
+  const pending = deferred()
+  let listReads = 0
+  const { ui, route } = await setup(t, async () => { assert.fail('no provider read expected') }, {
+    routeQuery: { view: 'cache' }, cacheRequest: async path => {
+      if (path === CACHE_ITEMS) return ++listReads === 1 ? cacheListing() : pending.promise
+      return cacheSnapshot()
+    },
+  })
+  ui.find(node => node.props['data-online-cache-detail'] === ITEM).props.onClick(); await flush()
+  assert.equal(route.query.cache_item, ITEM)
+  ui.find(node => node.type === 'button' && nodeText(node) === '返回本地缓存').props.onClick(); await flush()
+  assert.equal(listReads, 2)
+  assert.equal(route.query.cache_item, undefined)
+  assert.equal(ui.find(node => node.props['data-online-cache-view'] !== undefined).props['data-test-visible'], true)
+  assert.ok(ui.find(node => node.props['data-online-cache-entry'] === 'cache_' + EP1))
+  pending.resolve(cacheListing([cachedEpisode(EP2)])); await flush()
+  assert.ok(ui.find(node => node.props['data-online-cache-entry'] === 'cache_' + EP2))
+})
+
+test('a new viewing scope cannot reuse the previous cache list request', async t => {
+  const pending = deferred(), signals = []
+  const { ui, viewing } = await setup(t, async () => { assert.fail('no provider read expected') }, {
+    routeQuery: { view: 'cache' }, cacheRequest: async (path, { signal }) => {
+      assert.equal(path, CACHE_ITEMS)
+      signals.push(signal)
+      return signals.length === 1 ? pending.promise : cacheListing([cachedEpisode(EP2)])
+    },
+  })
+  viewing.generation++; await flush()
+  assert.equal(signals.length, 2)
+  assert.equal(signals[0].aborted, true)
+  pending.resolve(cacheListing()); await flush()
+  assert.equal(ui.find(node => node.props['data-online-cache-entry'] === 'cache_' + EP1), undefined)
+  assert.ok(ui.find(node => node.props['data-online-cache-entry'] === 'cache_' + EP2))
+})
+
+test('reopening local cache shows the last list during refresh only in the same viewing scope', async t => {
+  const refresh = deferred(), nextScope = deferred()
+  let listReads = 0
+  const { ui, viewing } = await setup(t, async path => path.endsWith('/sources') ? sources : rows, {
+    cacheRequest: async path => {
+      assert.equal(path, CACHE_ITEMS)
+      return [cacheListing(), refresh.promise, nextScope.promise][listReads++]
+    },
+  })
+  const open = () => ui.find(node => node.props['data-online-cache-open'] !== undefined).props.onClick()
+  const back = () => ui.find(node => node.type === 'button' && nodeText(node) === '返回在线浏览').props.onClick()
+  const cached = ep => ui.find(node => node.props['data-online-cache-entry'] === 'cache_' + ep)
+  open(); await flush()
+  assert.ok(cached(EP1))
+  back(); await flush()
+  open(); await flush()
+  assert.equal(listReads, 2)
+  assert.ok(cached(EP1))
+  refresh.resolve(cacheListing([cachedEpisode(EP2)])); await flush()
+  assert.ok(cached(EP2))
+  assert.equal(cached(EP1), undefined)
+  back(); await flush()
+  viewing.generation++; await flush()
+  open(); await flush()
+  assert.equal(listReads, 3)
+  assert.equal(cached(EP2), undefined)
+  nextScope.resolve(cacheListing()); await flush()
+  assert.ok(cached(EP1))
 })
 
 test('browser Forward to an expired library handoff cannot restore or search its title from the online cache', async t => {

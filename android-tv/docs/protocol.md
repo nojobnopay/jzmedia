@@ -279,7 +279,9 @@ APK 将用户的播放 / 暂停意图与播放器缓冲状态分开，跳转、�
 
 ### 服务器本地缓存
 
-电视通过 `GET /api/online/cache/items` 浏览共享缓存，通过 `/items/{item_id}` 读取保存的详情与 `entries`，不在电视本机落盘。详情响应顶层提供原始 `external_id`，内部 `detail` 保持目录详情的原字段；封面允许同源 `/api/online/cache/artwork/{item_id}`。搜索打开详情时先查询 `/api/online/cache/lookup?source_id=...&external_id=...`，没有缓存时再读取来源；旧服务端返回 404 时保留原目录流程。
+电视通过 `GET /api/online/cache/items?include_storage=false&include_entries=false` 浏览共享缓存。每部剧显示已完成和总集数，`state_counts` 提供下载、排队等状态的集数。旧服务端忽略查询参数时，电视从返回的 `entries` 汇总状态。
+
+选中剧集后，电视通过 `/api/online/cache/items/{item_id}` 读取保存的详情与分集。缓存文件保存在服务器。详情响应顶层提供原始 `external_id`，内部 `detail` 保持目录详情的原字段；封面允许同源 `/api/online/cache/artwork/{item_id}`。搜索打开详情时先查询 `/api/online/cache/lookup?source_id=...&external_id=...`，没有缓存时再读取来源；旧服务端返回 404 时保留原目录流程。
 
 缓存播放仍提交原 `OnlinePlaybackIdentity`，增加请求头 `X-Online-Cache-Only:true`；首次、重试与会话续期都携带，服务端无完整缓存时返回 `409 online_cache_not_ready`，不自动回源。单个来源停用不阻止缓存播放，在线总开关、观看身份和儿童限制保持。缓存连播使用保存的原始顺序，下一集没有 ready 缓存时停止，用户明确选择联网后才请求来源并去掉该请求头。缓存删除及损坏会止播，不能自动重新联网打开。
 

@@ -9,7 +9,7 @@
 .online-player-stage { position: relative; display: grid; grid-template-rows: auto auto; background: #000; }
 .online-player-picture { position: relative; width: 100%; aspect-ratio: 16 / 9; min-height: 120px;
   max-height: calc(94dvh - 190px); overflow: hidden; }
-.online-player-video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
+.online-player-video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; touch-action: manipulation; }
 .online-player-picture::before { content: ''; position: absolute; inset: 0 0 auto; height: 96px;
   z-index: 1; pointer-events: none; background: linear-gradient(rgba(0, 0, 0, .46), transparent);
   transition: opacity var(--jz-motion-fast); }
@@ -24,9 +24,9 @@
 .online-player-waiting > span { color: var(--jz-text); text-shadow: 0 1px 4px #000; }
 .online-player-error { background: rgba(0, 0, 0, .8); z-index: 4; }
 .online-player-error p { margin: 0; max-width: 34em; overflow-wrap: anywhere; }
-.online-player-paused { pointer-events: none; }
-.online-center-play { pointer-events: auto; width: 76px; height: 76px; min-height: 76px; border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, .25); background: rgba(0, 0, 0, .38); }
+.online-player-center { pointer-events: none; }
+.online-player-center > button.online-center-play { pointer-events: auto; width: 76px; height: 76px; min-height: 76px; border-radius: 50%;
+  color: var(--jz-on-accent); border: 1px solid rgba(255, 255, 255, .25); background: rgba(0, 0, 0, .55); }
 .online-player-toast { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); margin: 0;
   max-width: calc(100% - 28px); width: max-content; padding: 7px 12px; border-radius: var(--jz-radius-m);
   color: var(--jz-text); background: rgba(0, 0, 0, .8); font-size: .75rem; text-align: center; pointer-events: none; }
@@ -61,5 +61,5 @@
   .online-player-control-row { flex-wrap: wrap; gap: 2px; justify-content: space-between; }
   .online-player-time { order: 0; flex-basis: 100%; justify-content: flex-end; min-height: 24px; margin: 0; font-size: .6875rem; }
   .online-player-control-row > .player-quick-controls { margin-left: auto; }
-  .online-center-play { width: 60px; height: 60px; min-height: 60px; }
+  .online-player-center > button.online-center-play { width: 60px; height: 60px; min-height: 60px; }
 }

@@ -29,7 +29,7 @@
         <HelpLink label="帮助" icon="help" class="nav-link" />
       </component>
       <Teleport defer to="#phone-nav-context" :disabled="!compactNav">
-        <div class="nav-context">
+        <div v-if="viewingReady" class="nav-context">
           <label v-if="showSwitch" class="nav-library" title="切换媒体库">
             <AppIcon name="library" />
             <select class="lib-switch" :value="currentId" aria-label="切换媒体库" @change="onSwitch">
@@ -44,13 +44,17 @@
       </Teleport>
     </div>
   </nav>
-  <div v-if="!isChildren && (!viewing.enabled || viewing.management_unlocked) && dataUsage?.over_limit" class="app-storage-alert" role="alert">
+  <div v-if="viewingReady && !isChildren && (!viewing.enabled || viewing.management_unlocked) && dataUsage?.over_limit" class="app-storage-alert" role="alert">
     <span>应用数据已使用 {{ fmtBytes(dataUsage.total_bytes) }}，达到 {{ fmtBytes(dataUsage.warning_bytes) }} 总预算。可在系统维护中重新分配容量或清理缓存。</span>
     <router-link to="/settings?sec=sec-index">前往系统维护</router-link>
   </div>
   <div id="main-content" class="app-content" tabindex="-1">
-    <p v-if="viewing.notice" class="viewing-notice" role="status">{{ viewing.notice }} <JzButton variant="ghost" size="compact" @click="viewing.notice = ''">关闭</JzButton></p>
-    <EmptyState v-if="!viewing.ready" :state="viewing.error ? 'error' : 'loading'" :title="viewing.error ? '观看模式加载失败' : '正在加载观看模式'"
+    <p v-if="viewingReady && viewing.notice" class="viewing-notice" role="status">{{ viewing.notice }} <JzButton variant="ghost" size="compact" @click="viewing.notice = ''">关闭</JzButton></p>
+    <EmptyState v-if="viewing.reconnectRequired" state="error" title="设备会话已失效"
+      :text="viewing.error || '重新连接后将以普通模式继续浏览。'">
+      <JzButton variant="primary" :loading="viewing.reconnecting" @click="reconnectDevice">重新连接设备</JzButton>
+    </EmptyState>
+    <EmptyState v-else-if="!viewingReady" :state="viewing.error ? 'error' : 'loading'" :title="viewing.error ? '观看模式加载失败' : '正在加载观看模式'"
       :text="viewing.error || '请稍候…'" :retry="!!viewing.error" @retry="initializeViewing" />
     <EmptyState v-else-if="viewing.locallyLocked" state="empty" title="隐私内容已锁定"
       text="正在等待服务器确认锁定，连接恢复后继续浏览，也可手动重试。" retry @retry="initializeViewing" />
@@ -71,7 +75,7 @@
   <JzDialog v-if="viewing.suspended" title="正在验证保护会话" layer="auth" size="small" busy mask-class="viewing-verification-mask">
     <p>验证完成后恢复隐私内容，请稍候…</p>
   </JzDialog>
-  <JzDialog v-if="authAsk" title="需要访问令牌" size="small" layer="auth" class="auth-dlg" mask-class="auth-mask" @close="authAsk = false">
+  <JzDialog v-if="viewingReady && authAsk" title="需要访问令牌" size="small" layer="auth" class="auth-dlg" mask-class="auth-mask" @close="authAsk = false">
     <p class="auth-hint">请输入此服务设置的访问令牌，继续当前操作。</p>
     <label for="access-token">访问令牌
       <input id="access-token" v-model="authInput" name="access-token" type="password" placeholder="粘贴访问令牌…" autocomplete="off" :spellcheck="false" @keyup.enter="saveAuth" />
@@ -97,8 +101,9 @@ import JzButton from './components/JzButton.vue'
 import AppIcon from './components/AppIcon.vue'
 import EmptyState from './components/EmptyState.vue'
 import ViewingModeControls from './components/ViewingModeControls.vue'
-import { viewing, isChildren, refreshViewing, startViewingLifecycle, setViewingChangeHandler, isManagementRoute, ensureManagement } from './viewing.js'
-import { computed, onMounted, onUnmounted, provide, ref } from 'vue'
+import { viewing, isChildren, refreshViewing, reconnectViewing, startViewingLifecycle, setViewingChangeHandler,
+  isManagementRoute, ensureManagement } from './viewing.js'
+import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { setToken, api } from './api.js'
 import { clearBrowse } from './browseHistory.js'
@@ -109,8 +114,9 @@ const authAsk = ref(false)
 const authInput = ref('')
 const libs = ref([])          // 媒体库列表
 const currentId = ref(null)   // 当前媒体库 id
+const viewingReady = computed(() => viewing.ready && !viewing.reconnectRequired)
 const ingestContextKey = computed(() => `${route.path}|${route.query.library || ''}|${route.query.media || ''}|${currentId.value || ''}|${viewing.revision}|${viewing.generation}`)
-const ingestAllowed = computed(() => canAutomaticallyIngest() && currentId.value != null && !authAsk.value && !viewing.prompt)
+const ingestAllowed = computed(() => viewingReady.value && canAutomaticallyIngest() && currentId.value != null && !authAsk.value && !viewing.prompt)
 const ingestLibraryIds = computed(() => (libs.value.find(library => Number(library.id) === Number(currentId.value))?.video_libraries || [])
   .filter(library => library.kind === 'tv').map(library => Number(library.id)))
 const dataUsage = ref(null)
@@ -124,7 +130,7 @@ let usageTimer = null
 let stopViewing = null
 const managementBlocked = computed(() => isManagementRoute(route) &&
   (isChildren.value || viewing.enabled && !viewing.management_unlocked))
-const assistantBlocked = computed(() => !viewing.ready || viewing.locallyLocked || viewing.suspended ||
+const assistantBlocked = computed(() => !viewingReady.value || viewing.locallyLocked || viewing.suspended ||
   !!viewing.prompt || authAsk.value || managementBlocked.value || (isChildren.value && route.path === '/online'))
 const assistant = ref(null)
 const assistantScope = computed(() => JSON.stringify([viewing.mode, viewing.revision, viewing.generation, viewing.management_unlocked, currentId.value]))
@@ -135,9 +141,16 @@ provide(assistantAccess, {
 async function initializeViewing() {
   try { await refreshViewing() } catch { /* 展示重试入口 */ }
 }
+async function reconnectDevice() {
+  if (await reconnectViewing()) location.reload()
+}
 async function loadDataUsage() {
-  if (!viewing.ready || isChildren.value || viewing.enabled && !viewing.management_unlocked) { dataUsage.value = null; return }
-  try { dataUsage.value = await api('/api/data-usage') }
+  if (!viewingReady.value || isChildren.value || viewing.enabled && !viewing.management_unlocked) { dataUsage.value = null; return }
+  const revision = viewing.revision
+  try {
+    const data = await api('/api/data-usage')
+    if (viewingReady.value && viewing.revision === revision) dataUsage.value = data
+  }
   catch { /* 容量查询失败不阻断导航；设置页可手动重试 */ }
 }
 const channels = computed(() => [
@@ -168,7 +181,7 @@ function optionLabel(m) {
 }
 
 function onUnauthorized() {
-  if (authAsk.value) return
+  if (!viewingReady.value || authAsk.value) return
   authInput.value = ''
   authAsk.value = true
 }
@@ -194,7 +207,20 @@ function onSwitch(e) {
       else e.target.value = currentId.value
     })
 }
-onMounted(async () => {
+watch(viewingReady, async ready => {
+  if (!ready) {
+    libs.value = []
+    currentId.value = null
+    dataUsage.value = null
+    authAsk.value = false
+    authInput.value = ''
+    return
+  }
+  void loadDataUsage()
+  try { await loadLibs(api); syncLibs() }
+  catch { /* 库接口不可用时保持旧行为（后端报错会在页面自现） */ }
+})
+onMounted(() => {
   navViewport.addEventListener('change', syncNavViewport)
   stopViewing = startViewingLifecycle()
   setViewingChangeHandler(({ modeChanged }) => {
@@ -206,18 +232,12 @@ onMounted(async () => {
       router.replace(navTarget(path)).then(() => clearBrowse())
     }
   })
-  await initializeViewing()
-  loadDataUsage()
   usageTimer = window.setInterval(loadDataUsage, 5 * 60 * 1000)
   window.addEventListener('jzmedia:data-usage-changed', loadDataUsage)
   offLibChange = onLibChange(syncLibs)
-  try {
-    await loadLibs(api)
-    libs.value = listMediaLibs()
-    currentId.value = currentMediaId()
-  } catch (e) { /* 库接口不可用时保持旧行为（后端报错会在页面自现） */ }
   window.addEventListener('jzmedia:unauthorized', onUnauthorized)
   window.addEventListener('jzmedia:libraries-changed', syncLibs)
+  void initializeViewing()
 })
 onUnmounted(() => {
   navViewport.removeEventListener('change', syncNavViewport)
@@ -230,6 +250,7 @@ onUnmounted(() => {
   window.removeEventListener('jzmedia:libraries-changed', syncLibs)
 })
 function syncLibs() {
+  if (!viewingReady.value) return
   libs.value = listMediaLibs()
   currentId.value = currentMediaId()
 }

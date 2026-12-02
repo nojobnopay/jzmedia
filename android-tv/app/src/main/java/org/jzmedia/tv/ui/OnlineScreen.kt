@@ -79,6 +79,7 @@ private class OnlineRequestSlot {
 fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                  state: OnlineScreenState = remember(api) { OnlineScreenState() },
                  onPlay: (OnlinePlaybackRequest) -> Unit, back: () -> Unit,
+                 visible: Boolean = true,
                  onRequestManagement: ((Boolean) -> Unit) -> Unit = { done -> done(false) }) {
     val online = remember(api) { OnlineApi(api) }
     val scope = rememberCoroutineScope()
@@ -101,8 +102,9 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
     var yearDialog by remember { mutableStateOf(false) }
     var yearError by remember { mutableStateOf("") }
     var hostDialog by remember { mutableStateOf<OnlineHostDialogState?>(null) }
-    var detailRetryFocusFrom by remember { mutableStateOf<OnlineFocusTicket?>(null) }
-    var detailInitialFocusAllowed by remember { mutableStateOf(true) }
+    var detailEntryFocusCurrent by remember { mutableStateOf<(() -> Boolean)?>(null) }
+    var cacheRefreshing by remember { mutableStateOf(false) }
+    var cacheError by remember { mutableStateOf("") }
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("online_preferences", Context.MODE_PRIVATE) }
     val mode = if (api.viewing?.mode == "private") "private" else "normal"
@@ -116,9 +118,10 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
         val previous = state.position(state.contentKey)
         state.savePosition(state.contentKey, previous.copy(index = list.firstVisibleItemIndex, offset = list.firstVisibleItemScrollOffset))
     }
-    fun target(key: String) {
+    fun target(key: String, cacheTransition: Boolean = false) {
         state.pendingFocus = key
-        pendingFocusTicket = OnlineFocusTicket(focusVersion[0], memory.key, memory.revision)
+        pendingFocusTicket = OnlineFocusTicket(focusVersion[0], memory.key, memory.revision,
+            memory.directionalMoves.takeIf { cacheTransition })
         restoreAttempt++
     }
     fun Modifier.onlineFocus(key: String): Modifier = focusRequester(focus.getOrPut(key) { FocusRequester() })
@@ -178,19 +181,13 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
     }
     fun loadLibrary(offset: Int = state.libraryOffset) {
         val section = state.section
-        if (section == "search") return
+        if (section == "search" || section == "cache") return
         libraryRead.start(scope) { ticket ->
             state.libraryLoading = true; state.libraryError = ""; state.libraryOffset = offset
             try {
-                if (section == "cache") {
-                    val value = online.cacheLibrary()
-                    coroutineContext.ensureActive()
-                    if (alive() && libraryRead.current(ticket) && section == state.section) state.cacheLibrary = value
-                } else {
-                    val value = online.library(section, offset)
-                    coroutineContext.ensureActive()
-                    if (alive() && libraryRead.current(ticket) && section == state.section) state.library = value
-                }
+                val value = online.library(section, offset)
+                coroutineContext.ensureActive()
+                if (alive() && libraryRead.current(ticket) && section == state.section) state.library = value
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { if (alive() && libraryRead.current(ticket)) state.libraryError = onlineErrorMessage(e) }
             finally { if (alive() && libraryRead.current(ticket)) state.libraryLoading = false }
@@ -205,7 +202,9 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 val value = online.sources()
                 coroutineContext.ensureActive()
                 if (alive() && sourceRead.current(ticket)) {
-                    if (state.acceptSources(value)) { catalogue.cancel(); itemRead.cancel(); playRead.cancel(); state.starting = false }
+                    if (state.acceptSources(value) && state.cacheItemId.isBlank()) {
+                        catalogue.cancel(); itemRead.cancel(); playRead.cancel(); state.starting = false
+                    }
                     loadHealth()
                 }
             } catch (e: CancellationException) { throw e }
@@ -221,7 +220,6 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
         state.cacheDetail = null; state.cacheItemId = ""
         state.detailOnlineRequested = false
         state.detailLoading = false; state.starting = false
-        detailRetryFocusFrom = null
         state.detailUi.reset()
     }
     fun changeSource(id: String) {
@@ -341,7 +339,8 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
         val detail = state.detail ?: return
         val identity = entry.identity ?: return
         val cached = state.cacheDetail?.isReady(identity) == true
-        if (!entry.supported || state.starting || state.sources?.enabled != true ||
+        val enabled = if (cached && state.section == "cache") state.cacheLibrary?.enabled == true else state.sources?.enabled == true
+        if (!entry.supported || state.starting || !enabled ||
             !cached && (state.sourcesLoading || state.sources?.items?.none { it.id == identity.sourceId && it.enabled } != false)) return
         savePosition()
         playRead.start(scope) { ticket ->
@@ -371,8 +370,9 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                    onlineOnly: Boolean = false) {
         savePosition()
         state.interruptCatalogue()
-        val focusBeforeRequest = OnlineFocusTicket(focusVersion[0], memory.key, memory.revision)
-        detailRetryFocusFrom = null
+        val focusBeforeRequest = OnlineFocusTicket(focusVersion[0], memory.key, memory.revision,
+            memory.directionalMoves.takeIf { cacheItemId.isNotBlank() && memory.key.startsWith("online:cache:") })
+        detailEntryFocusCurrent = { focusBeforeRequest.isCurrent(focusVersion[0], memory) }
         if (cacheItemId.isBlank() && state.sourceId != source) changeSource(source)
         if (state.detailSourceId != source || state.detailExternalId != externalId) state.detailUi.reset()
         itemRead.cancel(); playRead.cancel()
@@ -390,7 +390,6 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 val value = opened.detail
                 coroutineContext.ensureActive()
                 if (!alive() || !catalogue.current(ticket) || state.detailSourceId != source || state.detailExternalId != externalId) return@start
-                detailInitialFocusAllowed = focusBeforeRequest.isCurrent(focusVersion[0], memory.key, memory.revision)
                 state.detail = value
                 state.cacheDetail = opened.cache
                 opened.cache?.let { state.detailExternalId = it.externalId; state.cacheItemId = it.detail.item.id }
@@ -406,7 +405,6 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { if (alive() && catalogue.current(ticket)) {
                 state.detailError = onlineErrorMessage(e)
-                detailRetryFocusFrom = focusBeforeRequest
             } }
             finally { if (alive() && catalogue.current(ticket)) { state.detailLoading = false; loadHealth() } }
         }
@@ -551,7 +549,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
     fun selectSection(section: String) {
         if (state.section == section && !state.showingDetail) return
         savePosition(); resetDetail(); libraryRead.cancel()
-        state.section = section; state.library = null; state.libraryOffset = 0; state.libraryError = ""; state.notice = ""
+        state.section = section; state.library = null; state.libraryLoading = false; state.libraryOffset = 0; state.libraryError = ""; state.notice = ""
         target("online:tab:$section")
         if (section != "search") loadLibrary(0)
     }
@@ -563,6 +561,38 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
             openDetail(state.detailSourceId, state.detailExternalId, cacheItemId = state.cacheItemId,
                 onlineOnly = state.detailOnlineRequested)
         else loadItem()
+    }
+    val cacheListVisible = visible && state.section == "cache" && !state.showingDetail
+    val cacheRequest = state.cacheRefreshRequest
+    LaunchedEffect(api, refresh, cacheListVisible, cacheRequest) {
+        if (!cacheListVisible) return@LaunchedEffect
+        fun current() = alive() && state.section == "cache" && !state.showingDetail && state.cacheRefreshRequest == cacheRequest
+        cacheError = ""
+        cacheRefreshing = true
+        try {
+            while (isActive) {
+                val value = online.cacheLibrary()
+                coroutineContext.ensureActive()
+                if (!current()) return@LaunchedEffect
+                val restoring = state.pendingFocus?.takeIf {
+                    pendingFocusTicket?.let { ticket ->
+                        ticket.cacheTransitionMoves != null && ticket.isCurrent(focusVersion[0], memory)
+                    } == true
+                }
+                val fallback = state.cacheFocusAfterRefresh(value, restoring ?: memory.key)
+                state.cacheLibrary = value
+                cacheRefreshing = false
+                if (fallback != null) target(fallback, cacheTransition = true)
+                if (!value.enabled || !value.hasActiveTasks) break
+                delay(5_000)
+            }
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            if (current()) {
+                state.cacheRefreshFailed(e)
+                cacheError = onlineCacheListError(e)
+            }
+        } finally { cacheRefreshing = false }
     }
     LaunchedEffect(state.sourceId, state.sourcesLoading, state.cataloguePending, state.section, state.showingDetail) {
         if (!state.sourcesLoading && state.cataloguePending && state.section == "search" && !state.showingDetail && state.sourcesError.isBlank()) {
@@ -597,11 +627,11 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
         val wanted = state.pendingFocus ?: return@LaunchedEffect
         val ticket = pendingFocusTicket ?: run { state.pendingFocus = null; return@LaunchedEffect }
         fun stillCurrent() = state.pendingFocus == wanted && pendingFocusTicket === ticket &&
-            ticket.isCurrent(focusVersion[0], memory.key, memory.revision)
+            ticket.isCurrent(focusVersion[0], memory)
         fun discard() { if (state.pendingFocus == wanted && pendingFocusTicket === ticket) { state.pendingFocus = null; pendingFocusTicket = null } }
         if (!stillCurrent()) { discard(); return@LaunchedEffect }
         val filter = wanted.startsWith("online:root:") || wanted.startsWith("online:category:") || wanted.startsWith("online:year:")
-        if (state.detailLoading || state.libraryLoading || state.searching && !filter) return@LaunchedEffect
+        if (state.detailLoading || state.section != "cache" && state.libraryLoading || state.searching && !filter) return@LaunchedEffect
         withFrameNanos { }
         if (!stillCurrent()) { discard(); return@LaunchedEffect }
         val index = onlineFocusItemIndex(state, wanted)
@@ -642,7 +672,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
             state.showingDetail -> {
                 savePosition(); resetDetail()
                 val old = state.position(state.contentKey).focus
-                if (old.isNotBlank()) target(old)
+                if (old.isNotBlank()) target(old, cacheTransition = old.startsWith("online:cache:"))
             }
             state.keyboard -> { state.keyboard = false; target("online:keyboard") }
             else -> back()
@@ -652,17 +682,18 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
     val selectedSource = state.sources?.items?.firstOrNull { it.id == state.sourceId }
     val enabled = state.sources?.enabled == true
     val detail = state.detail
-    val playableSource = enabled && (state.cacheDetail != null || !state.sourcesLoading && state.sourcesError.isBlank() &&
-        state.sources?.items?.any { it.id == detail?.source?.id && it.enabled } == true)
+    val playableSource = if (state.cacheDetail != null && state.section == "cache") state.cacheLibrary?.enabled == true
+        else enabled && (state.cacheDetail != null || !state.sourcesLoading && state.sourcesError.isBlank() &&
+            state.sources?.items?.any { it.id == detail?.source?.id && it.enabled } == true)
     if (state.showingDetail) {
         when {
             state.detailLoading -> Status("正在读取线路与分集…", icon = "loading")
             state.detailError.isNotBlank() -> {
-                val originalFocus = detailRetryFocusFrom
-                LaunchedEffect(state.detailError, originalFocus) {
-                    if (originalFocus != null && originalFocus.isCurrent(focusVersion[0], memory.key, memory.revision)) {
+                val canFocusRetry = detailEntryFocusCurrent
+                LaunchedEffect(state.detailError, canFocusRetry) {
+                    if (canFocusRetry?.invoke() == true) {
                         withFrameNanos { }
-                        if (originalFocus.isCurrent(focusVersion[0], memory.key, memory.revision))
+                        if (canFocusRetry())
                             runCatching { focus["online:retry-detail"]?.requestFocus() }
                     }
                 }
@@ -674,7 +705,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 }
             }
             detail != null -> OnlineDetailScreen(api, detail, state.item, state.lineId, state.autoplay, state.starting,
-                playableSource, detail.item.id in state.mutating, state.notice, state.detailUi, memory, detailInitialFocusAllowed,
+                playableSource, detail.item.id in state.mutating, state.notice, state.detailUi, memory, detailEntryFocusCurrent,
                 onSelectLine = { id -> state.detailUi.markUserInteraction(); playRead.cancel(); state.starting = false; state.lineId = id },
                 onPlay = ::play,
                 onFavorite = { item -> favorite(detail.item.id, !item.favorite, item.scopeToken) },
@@ -835,31 +866,35 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 }
             }
         } else if (state.section == "cache") {
+            val cache = state.cacheLibrary
             item(key = "cache-controls") {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TvAction("刷新缓存", { savePosition(); loadLibrary(); target("online:refresh-cache") },
-                        Modifier.onlineFocus("online:refresh-cache"), enabled = !state.libraryLoading, icon = "refresh")
-                    Text("服务器磁盘中的剧集 · 下载和删除请在网页管理", color = Muted)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TvAction("刷新缓存", { if (!cacheRefreshing) state.refreshCacheList() },
+                            Modifier.onlineFocus("online:refresh-cache"), icon = "refresh")
+                        Text(if (cacheRefreshing && cache != null) "正在更新缓存列表…" else "服务器磁盘中的剧集 · 下载和删除请在网页管理", color = Muted)
+                    }
+                    if (cache != null && cacheError.isNotBlank()) Status("更新失败，仍显示上次的列表。$cacheError", icon = "error")
                 }
             }
             when {
-                state.libraryLoading -> item { Status("正在读取本地缓存…", icon = "loading") }
-                state.libraryError.isNotBlank() -> item {
+                cache == null && cacheError.isNotBlank() -> item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Status(state.libraryError, icon = "error")
-                        TvAction("重试缓存", { loadLibrary() }, Modifier.onlineFocus("online:retry-library"), icon = "refresh")
+                        Status(cacheError, icon = "error")
+                        TvAction("重试缓存", { target("online:refresh-cache"); state.refreshCacheList() },
+                            Modifier.onlineFocus("online:retry-library"), icon = "refresh")
                     }
                 }
-                state.sources?.enabled == false || state.cacheLibrary?.enabled != true -> item { Status("在线点播已关闭，请先在网页启用。") }
-                state.cacheLibrary?.items.isNullOrEmpty() -> item { Status("还没有本地缓存，请在网页剧集详情选择要缓存的分集。") }
-                else -> items(state.cacheLibrary!!.items, key = { "cache:${it.itemId}" }) { row ->
+                cache == null -> item { Status("正在读取本地缓存…", icon = "loading") }
+                !cache.enabled -> item { Status("在线点播已关闭，请先在网页启用。") }
+                cache.items.isEmpty() -> item { Status("还没有本地缓存，请在网页剧集详情选择要缓存的分集。") }
+                else -> items(cache.items, key = { "cache:${it.itemId}" }) { row ->
                     Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(row.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text("${row.sourceName} · 已缓存 ${row.readyCount} / ${row.totalCount} 集", color = Muted)
+                        Text(onlineCacheSummary(row), color = Muted)
                         TvAction("查看缓存分集", { openDetail(row.sourceId, "", cacheItemId = row.itemId) },
-                            Modifier.onlineFocus("online:cache:${row.itemId}"),
-                            enabled = !state.sourcesLoading && state.sources?.enabled == true, icon = "forward")
+                            Modifier.onlineFocus("online:cache:${row.itemId}"), icon = "forward")
                     }
                 }
             }

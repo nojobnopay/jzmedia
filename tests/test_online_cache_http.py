@@ -9,7 +9,11 @@ from app import library_paths, store
 from app.config import settings
 from app.main import app
 from app.online import cache
-from app.store import online
+from app.store import online, online_cache as ledger
+
+
+STORAGE = {"ok": True, "used_bytes": 4096, "available_bytes": 20480, "total_bytes": 24576,
+           "min_free_bytes": 1024, "error_code": ""}
 
 
 @pytest.fixture
@@ -26,7 +30,7 @@ def api(tmp_path, monkeypatch):
     item = online.upsert_online_item(source["id"], "show1", "tv", "Shared show")
     entry = online.upsert_online_episode(item["id"], "ep1", "Episode 1")
     calls = []
-    monkeypatch.setattr(cache, "list_items", lambda: {"items": [], "storage": {"ok": True}})
+    monkeypatch.setattr(cache, "storage_info", lambda: STORAGE)
     monkeypatch.setattr(cache, "item_detail", lambda item_id: {"external_id": "show1", "detail": {"item": {"id": item_id}},
                                                             "entries": []})
 
@@ -52,6 +56,7 @@ def api(tmp_path, monkeypatch):
 
 def test_cache_read_requires_device_session_but_not_source_enable(api):
     assert api.client.get("/api/online/cache/items").status_code == 401
+    assert api.client.get("/api/online/cache/storage").status_code == 401
     api.client.get("/api/viewing/session").raise_for_status()
     response = api.client.get("/api/online/cache/items")
     assert response.status_code == 200 and response.json()["enabled"] is True
@@ -61,10 +66,61 @@ def test_cache_read_requires_device_session_but_not_source_enable(api):
     online.update_online_settings(False)
     response = api.client.get("/api/online/cache/items")
     assert response.status_code == 200 and response.json()["enabled"] is False
+    assert api.client.get("/api/online/cache/storage").json() == STORAGE
     assert api.client.post("/api/online/cache/tasks", json=api.body).status_code == 503
     cache_id = "oc_" + "b" * 32
     response = api.client.post("/api/online/cache/entries/delete", json={"ids": [cache_id]})
     assert response.status_code == 200 and response.json()["results"][0]["deleted"]
+
+
+def test_cache_list_can_skip_storage_and_preserves_legacy_response(api, monkeypatch):
+    api.client.get("/api/viewing/session").raise_for_status()
+    storage_calls = []
+
+    def storage_info():
+        storage_calls.append(True)
+        return STORAGE
+
+    monkeypatch.setattr(cache, "storage_info", storage_info)
+    response = api.client.get("/api/online/cache/items", params={"include_storage": "false"})
+    assert response.status_code == 200
+    assert response.json() == {"items": [], "enabled": True}
+    assert response.headers["cache-control"] == "no-store"
+    assert not storage_calls
+
+    response = api.client.get("/api/online/cache/storage")
+    assert response.status_code == 200
+    assert response.json() == STORAGE
+    assert response.headers["cache-control"] == "no-store"
+    assert len(storage_calls) == 1
+
+    response = api.client.get("/api/online/cache/items")
+    assert response.status_code == 200
+    assert response.json() == {"items": [], "enabled": True, "storage": STORAGE}
+    assert len(storage_calls) == 2
+
+
+def test_tv_cache_summary_matches_full_items_without_loading_storage_or_sending_episodes(api, monkeypatch):
+    query = {"include_storage": "false", "include_entries": "false"}
+    assert api.client.get("/api/online/cache/items", params=query).status_code == 401
+    api.client.get("/api/viewing/session").raise_for_status()
+    for number, state in enumerate(["ready", "queued", "downloading", "failed", "queued"]):
+        identity = {"source_id": api.source["id"], "item_id": api.item["id"], "kind": "episode",
+                    "line_id": api.body["line_id"], "episode_id": f"ep_{number:032x}"}
+        ledger.insert({"id": f"oc_{number:032x}", "state": state, "identity": identity,
+                       "detail": {"item": {"title": "Shared show"}}, "source_name": api.source["name"],
+                       "external_id": "show1"}, cache._key(identity))
+    full = api.client.get("/api/online/cache/items").json()["items"][0]
+    entries = full.pop("entries")
+    monkeypatch.setattr(cache, "public_entry", lambda *_: pytest.fail("unexpected per-episode response"))
+    monkeypatch.setattr(cache, "storage_info", lambda: pytest.fail("unexpected storage scan"))
+    response = api.client.get("/api/online/cache/items", params=query)
+    response.raise_for_status()
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {"enabled": True, "items": [
+        {**full, "state_counts": {"ready": 1, "queued": 2, "downloading": 1, "failed": 1}},
+    ]}
+    assert full["total_count"] == len(entries) == 5 and full["ready_count"] == 1
 
 
 def test_enqueue_stable_identity_contract_and_device_access(api):
@@ -86,6 +142,7 @@ def test_cache_writes_require_management_and_write_token_while_reads_do_not(api)
     store.set_setting("jzmedia_token", "cache-write-token")
     headers = {"x-api-token": "cache-write-token"}
     assert api.client.get("/api/online/cache/items").status_code == 200
+    assert api.client.get("/api/online/cache/storage").status_code == 200
     assert api.client.post("/api/online/cache/tasks", json=api.body, headers=headers).status_code == 403
     api.client.post("/api/viewing/unlock", json={"password": "123456"}).raise_for_status()
     assert api.client.post("/api/online/cache/tasks", json=api.body).status_code == 401
@@ -100,6 +157,8 @@ def test_children_cannot_read_or_mutate_shared_cache(api):
     api.client.post("/api/viewing/password", json={"new_password": "123456"}).raise_for_status()
     api.client.post("/api/viewing/mode", json={"mode": "children"}).raise_for_status()
     assert api.client.get("/api/online/cache/items").status_code == 403
+    assert api.client.get("/api/online/cache/items?include_storage=false").status_code == 403
+    assert api.client.get("/api/online/cache/storage").status_code == 403
     assert api.client.get(f'/api/online/cache/items/{api.item["id"]}').status_code == 403
     assert api.client.post("/api/online/cache/tasks", json=api.body).status_code == 403
 

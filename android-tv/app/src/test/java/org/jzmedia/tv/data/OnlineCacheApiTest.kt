@@ -31,10 +31,46 @@ class OnlineCacheApiTest {
         .put("last_progress", JSONObject.NULL).put("selected_progress", JSONObject.NULL).put("available", true)
         .put("reason", "").put("generation", 0).put("scope_token", scope)
     private fun reply(body: JSONObject) = MockResponse().setBody(body.toString())
+    private fun summary() = JSONObject().put("item_id", item).put("source_id", source)
+        .put("title", "Show").put("source_name", "Source").put("ready_count", 1).put("total_count", 3)
+    private fun library(row: JSONObject) = JSONObject().put("enabled", true).put("items", JSONArray().put(row))
     private fun api(server: MockWebServer) = OnlineApi(JzApi(server.url("/prefix").toString(), "write-token",
         ViewingSession(mode = "normal", token = "device-token")))
     private fun request() = OnlinePlaybackRequest(identity(1), "Show · 第1集", "show_1", scopeToken = scope,
         autoplay = true, localCache = true)
+
+    @Test fun libraryRequestsOnlySeriesSummariesAndReadsOlderServersOnTheSameRequest() = runBlocking {
+        MockWebServer().use { server ->
+            val counts = mapOf("ready" to 1, "downloading" to 1, "queued" to 1)
+            val compact = summary().put("state_counts", JSONObject(counts))
+            val old = summary().put("entries", cache(listOf("ready", "downloading", "queued")).getJSONArray("entries"))
+            server.enqueue(reply(library(compact)))
+            server.enqueue(reply(library(old).put("storage", JSONObject().put("used_bytes", 123))))
+
+            val client = api(server)
+            val expected = OnlineCacheItem(item, source, "Show", "Source", 1, 3, counts)
+            repeat(2) {
+                val loaded = client.cacheLibrary()
+                assertEquals(expected, loaded.items.single())
+                assertTrue(loaded.hasActiveTasks)
+                val call = server.takeRequest(1, TimeUnit.SECONDS)!!
+                assertEquals("GET", call.method)
+                assertEquals("/prefix/api/online/cache/items?include_storage=false&include_entries=false", call.path)
+                assertEquals("device-token", call.getHeader("X-Viewing-Session"))
+            }
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test fun activityComesFromTaskStatesAndStopsWhenOnlyPausedOrFailedTasksRemain() {
+        val row = summary()
+        assertFalse(OnlineCacheLibrary.fromJson(library(row)).hasActiveTasks)
+        for ((states, active) in listOf(listOf("ready", "paused", "failed") to false,
+            listOf("ready", "deleting", "paused") to true)) {
+            row.put("entries", cache(states).getJSONArray("entries"))
+            assertEquals(active, OnlineCacheLibrary.fromJson(library(row)).hasActiveTasks)
+        }
+    }
 
     @Test fun preferredDetailReadsTheSnapshotBeforeAnyProviderAndCarriesViewingCredentials() = runBlocking {
         MockWebServer().use { server ->
@@ -69,6 +105,20 @@ class OnlineCacheApiTest {
             try { api(server).preferredDetail(source, "show_1"); fail("Must retain access denial") }
             catch (error: ApiException) { assertEquals(403, error.status) }
             assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test fun globallyDisabledCacheStopsOpeningDetailsAndContinuingPlayback() = runBlocking {
+        MockWebServer().use { server ->
+            val disabled = cache().put("enabled", false)
+            val client = api(server)
+            server.enqueue(reply(disabled))
+            try { client.preferredDetail(source, "show_1"); fail("Disabled snapshot must not open") }
+            catch (error: ApiException) { assertEquals("online_disabled", error.code) }
+            server.enqueue(reply(disabled))
+            try { resolveOnlineNext(client, request()); fail("Disabled snapshot must not continue") }
+            catch (error: ApiException) { assertEquals("online_disabled", error.code) }
+            assertEquals(2, server.requestCount)
         }
     }
 

@@ -29,10 +29,35 @@ export function reusableSeekTime(video, target, mediaStart = 0) {
   return null
 }
 
-// 画内控件隐藏时首次点击只点亮控件、不暂停（窗口/全屏相同）。
+// 鼠标点击画面时，隐藏状态下只唤出画内控件。
 // overlayAtPointerDown 取按下瞬间的显隐（pointerdown 先于 click 点亮控件，不能用 click 时的状态判断）。
 export function surfaceClickRevealsOnly(overlayAtPointerDown) {
   return !overlayAtPointerDown
+}
+
+export function createPlaybackTouchTaps() {
+  let pointerType = '', previousTap = null
+  return {
+    pointerDown(event) {
+      if (event.isPrimary === false) return
+      pointerType = event.pointerType
+      if (pointerType !== 'touch') previousTap = null
+    },
+    isTouch(event) {
+      // Some browsers still dispatch click and dblclick as MouseEvents.
+      if (event.pointerType) return event.pointerType === 'touch'
+      return event.detail > 0 && (event.sourceCapabilities?.firesTouchEvents || pointerType === 'touch')
+    },
+    doubleTap(event) {
+      const tap = { time: event.timeStamp, x: event.clientX, y: event.clientY }
+      const close = previousTap && tap.time - previousTap.time <= 350
+        && Math.hypot(tap.x - previousTap.x, tap.y - previousTap.y) <= 24
+      previousTap = close ? null : tap
+      return !!close
+    },
+    clear() { previousTap = null },
+    reset() { pointerType = ''; previousTap = null },
+  }
 }
 
 // Centre the button itself, reserving picture tools and subtitle space on phones.

@@ -15,7 +15,10 @@ import org.jzmedia.tv.data.OnlineSources
 import org.jzmedia.tv.data.OnlineCategory
 import org.jzmedia.tv.data.ApiException
 import org.jzmedia.tv.data.OnlineCacheDetail
+import org.jzmedia.tv.data.OnlineCacheItem
 import org.jzmedia.tv.data.OnlineCacheLibrary
+import org.jzmedia.tv.data.onlineErrorMessage
+import java.io.IOException
 
 /** Content stays in memory for this server/viewing identity, never SavedState or preferences. */
 class OnlineScreenState(initialSearchTitle: String = "") {
@@ -50,6 +53,22 @@ class OnlineScreenState(initialSearchTitle: String = "") {
     var cacheItemId by mutableStateOf("")
     var detailOnlineRequested by mutableStateOf(false)
     var cacheLibrary by mutableStateOf<OnlineCacheLibrary?>(null)
+    internal var cacheRefreshRequest by mutableStateOf(0)
+        private set
+    internal fun refreshCacheList() { cacheRefreshRequest++ }
+    internal fun cacheFocusAfterRefresh(value: OnlineCacheLibrary, focused: String): String? {
+        if (!focused.startsWith("online:cache:")) return null
+        val id = focused.removePrefix("online:cache:")
+        if (value.enabled && value.items.any { it.itemId == id }) return null
+        val previous = cacheLibrary?.items?.indexOfFirst { it.itemId == id } ?: -1
+        if (previous < 0) return null
+        if (!value.enabled || value.items.isEmpty()) return "online:refresh-cache"
+        return "online:cache:${value.items[previous.coerceAtMost(value.items.lastIndex)].itemId}"
+    }
+    internal fun cacheRefreshFailed(error: Throwable) {
+        if (error is ApiException && (error.status == 401 || error.status == 403 || error.code == "online_state_scope_changed"))
+            cacheLibrary = null
+    }
     var lineId by mutableStateOf("")
     var item by mutableStateOf<OnlineItemState?>(null)
     var library by mutableStateOf<OnlineLibrary?>(null)
@@ -76,7 +95,7 @@ class OnlineScreenState(initialSearchTitle: String = "") {
     internal fun attach(): Long = (++lifetime).also {
         pendingFocus = null
         sourcesLoading = true; searching = false; detailLoading = false
-        libraryLoading = section != "search"; healthLoading = false; starting = false; mutating = emptySet()
+        libraryLoading = section != "search" && section != "cache"; healthLoading = false; starting = false; mutating = emptySet()
     }
     internal fun current(ticket: Long): Boolean = lifetime == ticket
     internal fun detach(ticket: Long) {
@@ -114,7 +133,7 @@ class OnlineScreenState(initialSearchTitle: String = "") {
         val previous = old?.items?.firstOrNull { it.id == sourceId }
         val selected = value.items.firstOrNull { it.id == sourceId && it.enabled }
             ?: value.items.firstOrNull { it.enabled }
-        val invalidated = sourceId != selected?.id.orEmpty() || old != null && (
+        val invalidated = (!value.enabled && cacheItemId.isNotBlank()) || sourceId != selected?.id.orEmpty() || old != null && (
             old.scopeToken != value.scopeToken || old.enabled != value.enabled ||
             previous?.configurationToken != selected?.configurationToken ||
             previous?.browseSupported != selected?.browseSupported ||
@@ -126,16 +145,23 @@ class OnlineScreenState(initialSearchTitle: String = "") {
             results = null; searchSession = null; categories = emptyList(); categoryId = ""; categoryRoot = ""; channelSelections = emptyMap()
             year = ""; yearInput = ""; query = pendingSearchTitle.orEmpty(); loadedQuery = ""
             loadedSelection = null; searchPage = 1; searching = false; searchError = ""; cataloguePending = true
-            val preserveCache = cacheDetail != null && value.enabled && old?.scopeToken == value.scopeToken
+            // Local details can arrive before the catalogue sources, including when the source is disabled.
+            val preserveCache = cacheItemId.isNotBlank() && value.enabled && (old == null || old.scopeToken == value.scopeToken)
             if (!preserveCache) {
                 detail = null; detailSourceId = ""; detailExternalId = ""; detailError = ""; item = null
                 cacheDetail = null; cacheItemId = ""
                 detailLoading = false; starting = false; pendingFocus = null
-                positions.clear()
+                if (value.enabled && (old == null || old.scopeToken == value.scopeToken))
+                    positions.keys.retainAll(setOf("section:cache"))
+                else positions.clear()
                 detailUi.reset()
             }
-            if (old != null && old.scopeToken != value.scopeToken) cacheLibrary = null
             keyboard = false
+        }
+        if (old != null && (old.scopeToken != value.scopeToken || old.enabled != value.enabled) ||
+            cacheLibrary?.let { it.enabled != value.enabled } == true) {
+            cacheLibrary = null
+            refreshCacheList()
         }
         return invalidated
     }
@@ -194,9 +220,20 @@ internal class OnlineSearchExpiryRecovery {
 }
 
 /** A delayed focus request is valid only until the viewer moves focus elsewhere. */
-internal data class OnlineFocusTicket(val version: Long, val memoryKey: String, val memoryRevision: Long) {
+internal data class OnlineFocusTicket(
+    val version: Long, val memoryKey: String, val memoryRevision: Long, val cacheTransitionMoves: Long? = null
+) {
     fun isCurrent(version: Long, memoryKey: String, memoryRevision: Long): Boolean =
         this.version == version && this.memoryKey == memoryKey && this.memoryRevision == memoryRevision
+
+    fun isCurrent(version: Long, memory: FocusMemory): Boolean {
+        if (cacheTransitionMoves == null) return isCurrent(version, memory.key, memory.revision)
+        if (cacheTransitionMoves != memory.directionalMoves) return false
+        if (isCurrent(version, memory.key, memory.revision)) return true
+        // When the focused cache row or detail control leaves composition, Android can select the top bar.
+        return this.version == version && memory.key.startsWith("nav:") &&
+            memory.revision == memoryRevision + 1
+    }
 }
 
 internal fun onlineCategoryLabel(categories: List<OnlineCategory>, id: String): String {
@@ -212,6 +249,25 @@ internal fun onlineCategoryLabel(categories: List<OnlineCategory>, id: String): 
 }
 
 internal data class OnlinePagePosition(val index: Int = 0, val offset: Int = 0, val focus: String = "")
+
+internal fun onlineCacheListError(error: Throwable): String = when {
+    error is ApiException && error.status !in 500..599 && error.code != "connection_failed" -> onlineErrorMessage(error)
+    error is IOException -> "暂时无法读取服务器上的本地缓存，请稍后刷新。"
+    else -> onlineErrorMessage(error)
+}
+
+internal fun onlineCacheSummary(item: OnlineCacheItem): String = buildString {
+    append("${item.sourceName} · 已缓存 ${item.readyCount} / ${item.totalCount} 集")
+    fun add(state: String, label: String) {
+        val count = item.stateCounts[state] ?: 0
+        if (count > 0) append(" · ${count} 集${label}")
+    }
+    add("downloading", "下载中")
+    add("queued", "排队中")
+    add("paused", "已暂停")
+    add("failed", "失败")
+    add("deleting", "删除中")
+}
 
 internal data class OnlinePlaybackSelection(val position: Double, val scopeToken: String, val writerRevision: Long)
 

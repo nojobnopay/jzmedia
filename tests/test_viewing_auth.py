@@ -1,6 +1,7 @@
 """Device protection: real API, persistent sessions and revocable media grants."""
 import hashlib
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 import threading
 
 import pytest
@@ -165,12 +166,14 @@ def test_unknown_device_session_never_falls_back_to_normal(protected, transport,
         for method, path, kwargs in (
             ("get", "/api/movies", {}),
             ("get", "/api/viewing/session", {}),
+            ("get", "/api/viewing/reconnect", {}),
             ("post", "/api/viewing/mode", {"json": {"mode": "children"}}),
+            ("post", "/api/viewing/unlock", {"json": {"password": "123456"}}),
             ("post", "/api/viewing/activity", {"json": {"playing": True}}),
         ):
             response = getattr(client, method)(path, **kwargs)
             assert response.status_code == 401, (path, response.text)
-            assert response.json()["code"] == "viewing_locked"
+            assert response.json()["code"] == ("viewing_session_invalid" if transport == "cookie" else "viewing_locked")
             assert "set-cookie" not in response.headers
     finally:
         client.close()
@@ -210,10 +213,87 @@ def test_unprotected_unknown_credentials_are_not_replaced_outside_browser_bootst
                else {"X-Viewing-Client": "tv"} if transport == "tv_cookie" else {})
     response = (unprotected.post("/api/viewing/activity", json={}) if transport == "browser_write"
                 else unprotected.get("/api/viewing/session", headers=headers))
-    assert response.status_code == 401 and response.json()["code"] == "viewing_locked"
+    assert response.status_code == 401
+    assert response.json()["code"] == ("viewing_session_invalid" if transport == "browser_write" else "viewing_locked")
     assert "set-cookie" not in response.headers
     with viewing._connection() as connection:
         assert connection.execute("SELECT COUNT(*) FROM viewing_sessions").fetchone()[0] == 0
+
+
+def test_explicit_browser_reconnect_creates_only_an_ordinary_session(protected):
+    store.set_setting("jzmedia_token", "existing-write-token")
+    with closing(TestClient(app, base_url="https://jzmedia.test")) as browser:
+        browser.cookies.set(viewing.COOKIE, "stale-browser-cookie", domain="jzmedia.test", path="/")
+        assert browser.get("/api/viewing/session").json()["code"] == "viewing_session_invalid"
+        response = browser.post("/api/viewing/reconnect", headers={"X-Viewing-Reconnect": "browser",
+                                                                   "Sec-Fetch-Site": "same-origin"})
+        assert response.status_code == 200
+        assert response.json() == {"mode": "normal", "enabled": True, "management_unlocked": False,
+                                   "generation": 0, "expires_at": 0}
+        assert response.headers["cache-control"] == "no-store"
+        attributes = response.headers["set-cookie"].lower()
+        assert all(value in attributes for value in ("httponly", "samesite=strict", "secure", "path=/"))
+        secret = browser.cookies[viewing.COOKIE]
+        assert secret != "stale-browser-cookie"
+        assert viewing.session_by_hash(viewing.token_hash(secret))["playback_until"] == 0
+        assert browser.get("/api/viewing/session").json() == response.json()
+        assert browser.get("/api/movies").status_code == 200
+        assert browser.get("/api/settings").status_code == 403
+        assert browser.patch("/api/viewing/policy", json={"kind": "movie", "ids": [1], "is_private": True}).status_code == 401
+        again = browser.post("/api/viewing/reconnect", headers={"X-Viewing-Reconnect": "browser"})
+        assert again.status_code == 409 and "set-cookie" not in again.headers
+        assert browser.cookies[viewing.COOKIE] == secret
+
+
+@pytest.mark.parametrize("mode", ["children", "private", "expired_private"])
+def test_reconnect_preserves_valid_session_even_if_private_mode_has_expired(protected, mode):
+    secret = protected.cookies[viewing.COOKIE]
+    key = viewing.token_hash(secret)
+    changed = protected.post("/api/viewing/mode", json={"mode": mode.removeprefix("expired_"), "password": "123456"})
+    assert changed.status_code == 200
+    if mode == "expired_private":
+        with viewing._connection() as connection:
+            connection.execute("UPDATE viewing_sessions SET last_activity=0 WHERE token_hash=?", (key,))
+    before = viewing.session_by_hash(key)
+    response = protected.post("/api/viewing/reconnect", headers={"X-Viewing-Reconnect": "browser"})
+    assert response.status_code == 409 and response.json()["code"] == "viewing_reconnect_unavailable"
+    assert "set-cookie" not in response.headers
+    assert protected.cookies[viewing.COOKIE] == secret
+    assert viewing.session_by_hash(key) == before
+
+
+@pytest.mark.parametrize("credentials", [None, {"X-Viewing-Session": "foreign-tv"},
+                                        {"X-Viewing-Session": ""}, {"X-Viewing-Client": "tv"}])
+def test_reconnect_cannot_create_a_session_without_a_browser_cookie(protected, credentials):
+    with viewing._connection() as connection:
+        count = connection.execute("SELECT COUNT(*) FROM viewing_sessions").fetchone()[0]
+    with closing(TestClient(app)) as client:
+        if credentials is not None:
+            client.cookies.set(viewing.COOKIE, "stale-browser-cookie")
+        response = client.post("/api/viewing/reconnect", headers={"X-Viewing-Reconnect": "browser", **(credentials or {})})
+        assert response.status_code == 409 and response.json()["code"] == "viewing_reconnect_unavailable"
+        assert "set-cookie" not in response.headers
+    with viewing._connection() as connection:
+        assert connection.execute("SELECT COUNT(*) FROM viewing_sessions").fetchone()[0] == count
+
+
+def test_reconnect_rejects_requests_without_same_origin_browser_intent(protected):
+    with viewing._connection() as connection:
+        count = connection.execute("SELECT COUNT(*) FROM viewing_sessions").fetchone()[0]
+    with closing(TestClient(app)) as browser:
+        browser.cookies.set(viewing.COOKIE, "stale-browser-cookie")
+        for headers in ({}, {"X-Viewing-Reconnect": "unexpected"},
+                        {"X-Viewing-Reconnect": "browser", "Sec-Fetch-Site": "cross-site"},
+                        {"X-Viewing-Reconnect": "browser", "Sec-Fetch-Site": "same-site"}):
+            response = browser.post("/api/viewing/reconnect", headers=headers)
+            assert response.status_code == 403 and response.json()["code"] == "viewing_reconnect_forbidden"
+            assert "set-cookie" not in response.headers
+        preflight = browser.options("/api/viewing/reconnect", headers={"Origin": "https://other.example",
+                                    "Access-Control-Request-Method": "POST",
+                                    "Access-Control-Request-Headers": "X-Viewing-Reconnect"})
+        assert "access-control-allow-origin" not in preflight.headers
+    with viewing._connection() as connection:
+        assert connection.execute("SELECT COUNT(*) FROM viewing_sessions").fetchone()[0] == count
 
 
 def test_playback_renewal_does_not_extend_management_and_pause_starts_idle_window(protected, monkeypatch):

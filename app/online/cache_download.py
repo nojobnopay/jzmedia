@@ -135,11 +135,12 @@ class Download:
             known = all(name in self.lengths or name in self.records for name in self.resource_names)
             total = (sum(self.lengths.get(name, self.records.get(name, {}).get("size", 0))
                          for name in self.resource_names) if known else None)
-            self.package["records"] = dict(self.records)
-            ledger.update(self.id, package=dict(self.package), downloaded_bytes=downloaded, total_bytes=total,
-                          total_resources=len(self.resource_names),
-                          completed_resources=sum(name in self.records for name in self.resource_names),
-                          speed_bytes_per_second=self.transferred / max(.1, now - self.started))
+            if force:
+                self.package["records"] = dict(self.records)
+            ledger.update_progress(self.id, package=self.package if force else None, downloaded=downloaded,
+                                   total=total, resources=len(self.resource_names),
+                                   completed=sum(name in self.records for name in self.resource_names),
+                                   speed=self.transferred / max(.1, now - self.started))
 
     def progress(self, name, amount, *, length=None, transferred=0):
         with self.lock:

@@ -56,6 +56,8 @@ outline: 2
 
 `GET /api/viewing/session` 创建或读取当前设备会话，返回 `mode`、`enabled`、`management_unlocked`、`generation` 等状态。网页使用服务端设置的 `jz_viewing` HttpOnly Cookie；电视以 `X-Viewing-Client: tv` 请求该接口，从响应读取 `session_token`，后续携带 `X-Viewing-Session`。会话凭据与写操作令牌独立，不能互相替代。
 
+受保护实例遇到未知网页 Cookie 时，返回 `401 viewing_session_invalid`。网页在用户确认后可向同源的 `POST /api/viewing/reconnect` 发送 `X-Viewing-Reconnect: browser`，取得新的普通会话状态和 HttpOnly Cookie。这个入口与首次连接使用相同的访问条件。缺少 Cookie、Cookie 已可识别或请求带有电视凭据时，返回 `409 viewing_reconnect_unavailable`。已有会话、管理授权和保护设置保留原值。
+
 启用保护后，普通、儿童、隐私模式分别限制当前设备可见的列表、详情、图片和媒体。管理接口还需有效管理授权，GET 请求也可能被拒绝。请求范围由 `app/viewing_http.py` 与 `app/viewing.py` 共同检查；公开用户操作见[儿童模式与隐私模式](../user-guide/settings.md#儿童模式与隐私模式)。
 
 `POST /api/viewing/unlock` 接收保护密码并授予当前会话管理权限，不切换观看模式；儿童模式需先通过 `/api/viewing/mode` 验证密码退出，再解锁管理。进入隐私模式同样使用 `/mode`。`/lock` 撤销管理与隐私授权，儿童模式保持；密码变更会撤销既有授权。客户端需识别响应的 `X-Viewing-Generation`，在模式或授权变化后刷新内容，清除不再可用的页面状态。
@@ -65,7 +67,8 @@ outline: 2
 | 响应 | 含义 | 客户端处理 |
 |---|---|---|
 | `401`，无观看保护 `code` | 写操作令牌缺失或错误 | 核对实例令牌 |
-| `401`，`code=viewing_locked` | 设备会话失效或隐私授权过期 | 按会话状态重新连接或验证密码 |
+| `401`，`code=viewing_session_invalid` | 网页持有服务端已无法识别的设备会话 | 显示“重新连接设备”，等用户确认 |
+| `401`，`code=viewing_locked` | 隐私授权过期或电视会话失效 | 依设备类型重新验证或连接 |
 | `403`，`code=management_required` | 当前会话未解锁管理 | 退出儿童模式后验证保护密码 |
 
 保护密码错误另以 `protection_password_invalid` 返回，不能当成写令牌错误。敏感响应、日志和诊断不得泄露保护密码、会话凭据、写令牌或 SMB 密码。
@@ -267,7 +270,10 @@ claim 不接收任意播放身份，而是核对 `session_id` 的设备归属。
 
 | 请求 | 请求与返回 |
 |---|---|
-| `GET /api/online/cache/items` | `{enabled,items,storage}`；按剧分组的任务及独立磁盘占用 |
+| `GET /api/online/cache/items` | `{enabled,items,storage}`，按剧分组的任务及磁盘容量 |
+| `GET /api/online/cache/items?include_storage=false` | `{enabled,items}`，只读取剧集及任务状态 |
+| `GET /api/online/cache/items?include_storage=false&include_entries=false` | 电视列表按剧返回 `ready_count`、`total_count` 和 `state_counts`，省略容量与逐集明细。各状态只列非零集数 |
+| `GET /api/online/cache/storage` | 与列表中 `storage` 字段相同的容量对象 |
 | `GET /api/online/cache/items/{item_id}` | `{enabled,external_id,detail,entries}`；保存的 `CatalogDetail` 及分集任务，不访问上游 |
 | `GET /api/online/cache/lookup?source_id=src_...&external_id=123` | 按来源和外部 ID 查快照；没有缓存返回 404 |
 | `GET /api/online/cache/artwork/{item_id}` | 持久本地封面；没有保存的封面返回 404 |

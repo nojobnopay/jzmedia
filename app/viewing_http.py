@@ -81,9 +81,23 @@ def _error_response(exc):
     return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
 
 
+def browser_viewing_cookie(request):
+    if viewing.HEADER in request.headers or request.headers.get("x-viewing-client", "").lower() == "tv":
+        return ""
+    return request.cookies.get(viewing.COOKIE, "")
+
+
+def reject_unknown_session(request):
+    code = "viewing_session_invalid" if browser_viewing_cookie(request) else "viewing_locked"
+    viewing.error(code, "设备会话已失效，请重新连接服务", 401)
+
+
 async def middleware(request, call_next):
     path = request.url.path
     if not (path.startswith("/api/") or path.startswith("/posters/")):
+        return await call_next(request)
+    if request.method == "POST" and path == "/api/viewing/reconnect":
+        # Reconnect checks the raw cookie without applying private expiry to a valid session.
         return await call_next(request)
     context_token = None
     try:
@@ -92,7 +106,7 @@ async def middleware(request, call_next):
             supplied = request.headers.get(viewing.HEADER) or request.cookies.get(viewing.COOKIE, "")
             session, _, expired = await run_in_threadpool(viewing.resolve, supplied)
             if supplied and session is None:
-                viewing.error("viewing_locked", "设备会话已失效，请重新连接服务", 401)
+                reject_unknown_session(request)
             ctx = viewing.context_for(session or {})
             if expired and not path.startswith("/api/viewing/"):
                 viewing.error("viewing_locked", "隐私模式已锁定，请重新验证保护密码", 401)

@@ -14,7 +14,7 @@
       <div ref="pvWrapEl" class="pv-wrap has-bar"
         :class="{ 'hide-cursor': isFull && !overlayVisible, 'p5-error': p5Error }"
         :style="videoPadding ? { paddingTop: p5Error ? '0px' : videoPadding } : {}"
-        @pointermove="onMouseMove" @pointerdown="notePointerDown" @dblclick="onSurfaceDoubleClick"
+        @pointermove="onMouseMove" @pointerdown.capture="notePointerDown" @pointercancel="touchTaps.reset" @dblclick="onSurfaceDoubleClick"
         @focusin="onControlFocus" @focusout="onControlBlur">
         <video ref="videoEl" :key="videoKey" autoplay playsinline webkit-playsinline preload="metadata" class="player-video"
           disableremoteplayback controlslist="noremoteplayback" x-webkit-airplay="deny"
@@ -66,11 +66,12 @@
               @focus="$event.target.select()" @click="$event.target.select()" />
           </div>
         </div>
-        <div v-else-if="needGesture || !isPlaying" class="stage-state pause-state"
+        <div v-else-if="needGesture || !isPlaying || (touchInput && overlayVisible)" class="stage-state center-state"
+          :class="{ 'pause-state': !isPlaying }"
           :style="{ '--pause-size': pausePlacement.size + 'px', '--pause-center': pausePlacement.center + 'px' }" @dblclick.stop>
           <button v-if="pausePlacement.visible" type="button" class="center-play" @pointerdown.stop @click.stop="onCenterPlay" @dblclick.stop
-            :aria-label="needGesture ? '开始播放' : '继续播放'" :title="needGesture ? '开始播放' : '继续播放'">
-            <PlayerIcon name="play" :size="38" />
+            :aria-label="centerPlayLabel" :title="centerPlayLabel">
+            <PlayerIcon :name="isPlaying ? 'pause' : 'play'" :size="38" />
           </button>
           <span v-if="needGesture && pausePlacement.visible && pausePlacement.showHint" class="pause-hint">点击开始播放</span>
         </div>
@@ -152,7 +153,8 @@ import PlayerIcon from './PlayerIcon.vue'
 import JzButton from './JzButton.vue'
 import AskAssistantButton from './AskAssistantButton.vue'
 import PlayerSeekbar from './PlayerSeekbar.vue'
-import { applyPlaybackRate, normalizeRate, reusableSeekTime, surfaceClickRevealsOnly, pauseButtonPlacement } from '../playbackControls.js'
+import { applyPlaybackRate, createPlaybackTouchTaps, normalizeRate, reusableSeekTime, surfaceClickRevealsOnly,
+  pauseButtonPlacement } from '../playbackControls.js'
 import { usePlaybackPreviews } from '../usePlaybackPreviews.js'
 import { useCasting } from '../useCasting.js'
 import CastDialog from './CastDialog.vue'
@@ -337,19 +339,46 @@ const settingsPanelHeight = ref(300)
 const quickPanelHeight = ref(220)
 const volumePanelHeight = ref(200)
 const volumeSupported = ref(true)
-const pausePlacement = ref({ visible: false, size: 0, center: 0, showHint: false })
+const pictureGeometry = ref({ height: 0, mobile: false, controlsHeight: 0 })
+const pausePlacement = computed(() => pauseButtonPlacement(pictureGeometry.value.height, {
+  mobile: pictureGeometry.value.mobile, fullscreen: isFull.value,
+  controlsHeight: overlayVisible.value ? pictureGeometry.value.controlsHeight : 0,
+}))
+const centerPlayLabel = computed(() => needGesture.value ? '开始播放' : isPlaying.value ? '暂停播放' : '继续播放')
+const touchInput = ref(false), overlayHiddenByTouch = ref(false)
+const touchTaps = createPlaybackTouchTaps()
 const settingsRef = ref(null), volumeRef = ref(null), quickControlsRef = ref(null)
 const bufferedSections = ref([])
 let playerResizeObserver = null
 let surfaceClickTimer = 0
 let centerPlayUntil = 0
 let toastTimer = 0
-// pointerdown 先点亮画内工具；窗口和全屏都按按下瞬间的显隐决定是否只唤出。
+// 鼠标按下时先点亮画内工具，click 用按下瞬间的显隐决定是否只唤出。
 let overlayAtPointerDown = true
-function onControlFocus(e) { controlsFocused.value = !!e.target?.matches?.(':focus-visible'); showOverlay() }
-function onControlBlur() { nextTick(() => { controlsFocused.value = !!pvWrapEl.value?.querySelector(':focus-visible') }) }
-function onSurfaceClick() {
+function onControlFocus(event) {
+  // In short fullscreen, revealing the bottom bar can remove the centre button before click.
+  if (overlayHiddenByTouch.value && event.target.matches?.('.center-play')) return
+  controlsFocused.value = !!event.target.matches?.(':focus-visible')
+  showOverlay()
+}
+function onControlBlur() {
+  nextTick(() => {
+    const focused = pvWrapEl.value?.querySelector(':focus-visible')
+    controlsFocused.value = !!focused && !(overlayHiddenByTouch.value && focused.matches('.center-play'))
+  })
+}
+function onSurfaceClick(event) {
+  if (disposed || pageLifecycle.isAway()) return
   clearTimeout(surfaceClickTimer)
+  if (touchTaps.isTouch(event)) {
+    centerPlayUntil = 0
+    if (activePanel.value) { touchTaps.clear(); closePlayerMenu({ restoreFocus: false }); return }
+    if (overlayHeld.value) { touchTaps.clear(); return }
+    if (touchTaps.doubleTap(event)) { toggleFull(); return }
+    if (overlayVisible.value) hideOverlay()
+    else showOverlay()
+    return
+  }
   if (Date.now() < centerPlayUntil) return
   if (activePanel.value) { closePlayerMenu(); return }
   const revealOnly = surfaceClickRevealsOnly(overlayAtPointerDown)
@@ -357,15 +386,18 @@ function onSurfaceClick() {
     if (!disposed && !booting.value && !seekPending.value && !revealOnly) togglePlay()
   }, 220)
 }
-function onSurfaceDoubleClick() {
+function onSurfaceDoubleClick(event) {
+  if (event.target !== videoEl.value || touchTaps.isTouch(event)) return
   clearTimeout(surfaceClickTimer)
   if (Date.now() < centerPlayUntil) return
   toggleFull()
 }
 function onCenterPlay() {
+  touchTaps.clear()
   clearTimeout(surfaceClickTimer)
   if (Date.now() < centerPlayUntil) return
   centerPlayUntil = Date.now() + 350
+  showOverlay()
   if (needGesture.value) userPlay()
   else togglePlay()
 }
@@ -375,10 +407,8 @@ function observePlayerSize() {
   const resize = () => {
     settingsPanelHeight.value = Math.max(60, el.clientHeight - 80)
     const barHeight = el.querySelector('.pv-ctl')?.clientHeight || 104
-    pausePlacement.value = pauseButtonPlacement(videoEl.value?.clientHeight || 0, {
-      mobile: window.matchMedia('(max-width: 700px)').matches,
-      fullscreen: el.matches(':fullscreen'), controlsHeight: barHeight,
-    })
+    pictureGeometry.value = { height: videoEl.value?.clientHeight || 0,
+      mobile: window.matchMedia('(max-width: 700px), (pointer: coarse)').matches, controlsHeight: barHeight }
     quickPanelHeight.value = Math.max(60, el.clientHeight - barHeight - 16)
     volumePanelHeight.value = Math.max(60, el.clientHeight - barHeight + 12)
   }
@@ -597,13 +627,14 @@ const mouseActive = ref(false)
 let hideTimer = 0
 function onMouseMove(event) {
   // Touch movement belongs to gestures, not hover activity.
-  if (event.pointerType === 'mouse') showOverlay()
+  if (event.pointerType === 'mouse') { touchInput.value = false; showOverlay() }
 }
 // 画内工具统一淡出，窗口画外底栏独立常显；操作与重要状态保持可达。
-const overlayVisible = computed(() =>
-  mouseActive.value || !isPlaying.value || booting.value || seekPending.value || seekDragging.value
+const overlayHeld = computed(() =>
+  booting.value || seekPending.value || seekDragging.value || needGesture.value
   || !!activePanel.value || previewActive.value || controlsFocused.value || casting.open.value
   || castHeld.value || !!err.value || !!resumeOffer.value || !!dropHint.value)
+const overlayVisible = computed(() => overlayHeld.value || (!overlayHiddenByTouch.value && (mouseActive.value || !isPlaying.value)))
 watch(isPlaying, playing => { if (playing) showOverlay() })
 const isHls = computed(() => ['remux', 'audio_transcode', 'video_transcode']
   .includes(method.value) && outputFormat.value !== 'mp4')
@@ -1088,6 +1119,7 @@ async function reload(options) {
   const paused = options?.paused === true
   const recovering = options?.recovering === true
   if (castHeld.value || disposed || pageLifecycle.isAway()) return
+  touchTaps.reset(); clearTimeout(surfaceClickTimer); showOverlay()
   p5Failed.value = false
   p5FailureCode = ''
   compatibleVersion.value = null
@@ -1700,6 +1732,7 @@ function captureFrame() {
   } catch (e) { return '' }
 }
 function onFullChange() {
+  touchTaps.reset(); clearTimeout(surfaceClickTimer)
   closePlayerMenu({ restoreFocus: false })
   isFull.value = !!document.fullscreenElement
   // 进入全屏视为同意继续播放（用户 2026-09）：立即消条
@@ -1711,15 +1744,25 @@ function onFullChange() {
 }
 // 键盘快捷键（输入框/下拉聚焦时不拦截）：
 // 空格=播放/暂停；←/→ = ±10s；↑/↓ = 音量 ±5%；Esc：全屏时只退全屏，非全屏才关播放器
-function notePointerDown() {
+function notePointerDown(event) {
+  if (event.target !== videoEl.value) { touchTaps.clear(); return }
+  touchTaps.pointerDown(event)
+  if (event.pointerType === 'touch') { touchInput.value = true; return }
+  if (event.pointerType === 'mouse') touchInput.value = false
   overlayAtPointerDown = overlayVisible.value
   showOverlay()
 }
 function showOverlay() {
   if (disposed) return
   if (hideTimer) { clearTimeout(hideTimer); hideTimer = 0 }
+  overlayHiddenByTouch.value = false
   mouseActive.value = true
   hideTimer = setTimeout(() => { mouseActive.value = false }, 3000)
+}
+function hideOverlay() {
+  clearTimeout(hideTimer); hideTimer = 0
+  mouseActive.value = false
+  overlayHiddenByTouch.value = true
 }
 function seekBy(delta) {
   if (castHeld.value) return
@@ -1799,6 +1842,7 @@ function togglePlay() {
   if (castHeld.value) { openCasting(); return }
   const v = videoEl.value
   if (!v) return
+  showOverlay()
   if (playbackFinished) { restartPlay(); return }
   pauseOnReady = false
   if (v.paused) { needGesture.value = false; wantPlaying = true; lastPlayAttempt = Date.now(); v.play().catch(() => { needGesture.value = true }) }
@@ -1881,6 +1925,7 @@ async function copyDebug() {
 onMounted(() => {
   // Bind exit and media events before casting/progress/session requests can suspend.
   pageLifecycle.bind(window)
+  touchInput.value = !!window.matchMedia?.('(pointer: coarse)').matches
   observePlayerSize()
   bindVideo(videoEl.value)
   document.addEventListener('fullscreenchange', onFullChange)
@@ -2171,6 +2216,7 @@ async function recoverStream(forceElement = false) {
 function stopPlayback() {
   seekPos.value = Math.max(0, absPos())
   reloadGen++
+  touchTaps.reset(); clearTimeout(surfaceClickTimer)
   bootCtrl?.abort()
   bootCtrl = null
   wantPlaying = false
@@ -2287,6 +2333,7 @@ defineExpose({ saveFinal })
 .pv-wrap.has-bar { --pvb: 88px; }
 .pv-wrap.hide-cursor { cursor: none; }
 .player-video, .freeze-frame { position: absolute; top: 0; left: 0; width: 100%; height: calc(100% - var(--pvb)); object-fit: contain; background: #000; display: block; }
+.player-video { touch-action: manipulation; }
 .freeze-frame { pointer-events: none; }
 .stage-state { position: absolute; inset: 0 0 var(--pvb); display: flex; flex-direction: column; gap: 12px;
   align-items: center; justify-content: center; background: #0005; font-size: .8125rem; z-index: 4; }
@@ -2295,11 +2342,12 @@ defineExpose({ saveFinal })
 .cast-stage { inset: 0; text-align: center; padding: 16px; box-sizing: border-box; }
 .cast-stage > strong, .cast-stage > span { max-width: 100%; overflow-wrap: anywhere; }
 .seek-ov { background: #08080b99; }
-.pause-state { pointer-events: none; background: linear-gradient(transparent, #0003); }
+.center-state { pointer-events: none; background: transparent; }
+.pause-state { background: linear-gradient(transparent, #0003); }
 .center-play { position: absolute; left: 50%; top: var(--pause-center); transform: translate(-50%, -50%);
   pointer-events: auto; display: grid; place-items: center; width: var(--pause-size); height: var(--pause-size); padding: 0;
   border: 1px solid #ffffff40; border-radius: 50%; color: var(--jz-on-accent); background: #16161a99; backdrop-filter: blur(8px);
-  box-shadow: 0 4px 28px #0005; transition: background .2s; }
+  box-shadow: 0 4px 28px #0005; touch-action: manipulation; transition: background .2s; }
 .center-play:hover { background: #ffffff30; }
 .pause-hint { position: absolute; top: calc(var(--pause-center) + var(--pause-size) / 2 + 6px);
   left: 8px; right: 8px; text-align: center; }

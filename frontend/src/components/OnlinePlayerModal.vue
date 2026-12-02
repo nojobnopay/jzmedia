@@ -11,7 +11,8 @@
         </JzButton>
       </header>
       <div ref="stageEl" class="online-player-stage" :class="{ 'controls-hidden': !controlsVisible }"
-        @pointermove="pointerMove" @pointerdown="pointerDown" @focusin="showControls"
+        @pointermove="pointerMove" @pointerdown.capture="pointerDown" @pointercancel="touchTaps.reset"
+        @focusin="controlFocus" @focusout="controlBlur"
         @click="surfaceClick" @dblclick="surfaceDoubleClick">
         <div class="online-player-picture">
           <video :key="videoKey" ref="videoEl" class="online-player-video" playsinline webkit-playsinline preload="metadata"
@@ -38,9 +39,10 @@
             <Spinner :size="32" />
             <span>{{ booting ? '正在准备播放' : seeking ? '正在跳转' : '正在缓冲' }}</span>
           </div>
-          <div v-else-if="needGesture || paused" class="online-player-state online-player-paused" @dblclick.stop>
-            <JzButton variant="ghost" icon-only class="online-center-play" :aria-label="needGesture ? '开始播放' : '继续播放'"
-              @click.stop="togglePlay"><PlayerIcon name="play" :size="38" /></JzButton>
+          <div v-else-if="needGesture || paused || (touchInput && controlsVisible)" class="online-player-state online-player-center" @dblclick.stop>
+            <JzButton variant="ghost" icon-only class="online-center-play"
+              :aria-label="needGesture ? '开始播放' : paused ? '继续播放' : '暂停播放'"
+              @pointerdown.stop @click.stop="centerPlay"><PlayerIcon :name="paused ? 'play' : 'pause'" :size="38" /></JzButton>
             <span v-if="needGesture">点击开始播放</span>
           </div>
           <p v-if="hint && !error && !booting" class="online-player-toast" role="status">{{ hint }}</p>
@@ -86,7 +88,7 @@ import { api } from '../api.js'
 import { createPlaybackPageLifecycle } from '../playbackLifecycle.js'
 import { createOnlinePlaybackClient, createOnlinePlaybackController, createOnlineProgressMemory,
   canRecoverOnlineStartupGap, onlineIdentityKey, validateOnlineIdentity } from '../onlinePlayback.js'
-import { applyPlaybackRate, normalizeRate, surfaceClickRevealsOnly } from '../playbackControls.js'
+import { applyPlaybackRate, createPlaybackTouchTaps, normalizeRate, surfaceClickRevealsOnly } from '../playbackControls.js'
 import { fmtTime as fmt } from '../playerLabels.js'
 import { supportsMediaVolume } from '../volumeControls.js'
 import { registerViewingPlaybackCleanup, refreshViewing } from '../viewing.js'
@@ -123,10 +125,13 @@ const volume = ref(1), muted = ref(false), rate = ref(1), volumeSupported = ref(
 const audios = ref([]), subtitles = ref([]), audioIndex = ref(0), subtitleIndex = ref(-1)
 const activePanel = ref(''), panelHeight = ref(240), isFull = ref(false), hint = ref('')
 const dragging = ref(false), seekPreview = ref(0), previewActive = ref(false), pointerActive = ref(true)
+const touchInput = ref(false), controlsHiddenByTouch = ref(false), controlsFocused = ref(false)
+const touchTaps = createPlaybackTouchTaps()
 const firstFrame = ref(false), startupGapRecoveries = ref(0)
 const canSeek = computed(() => !!descriptor.value?.seekable && duration.value > 0)
-const controlsVisible = computed(() => pointerActive.value || paused.value || booting.value || seeking.value || buffering.value
-  || !!activePanel.value || previewActive.value || needGesture.value || !!error.value)
+const controlsHeld = computed(() => booting.value || seeking.value || buffering.value || dragging.value || previewActive.value
+  || !!activePanel.value || controlsFocused.value || needGesture.value || !!error.value)
+const controlsVisible = computed(() => controlsHeld.value || (!controlsHiddenByTouch.value && (pointerActive.value || paused.value)))
 let identity = null, hls = null, hlsClass = null, generation = 0, disposed = false, mounted = false
 const pauseWanted = ref(false)
 let bootController = null, pendingStart = 0, endedOnce = false
@@ -213,6 +218,7 @@ function detachMedia() {
 function stop() {
   preparedDescriptor = null
   generation++
+  touchTaps.reset(); clearTimeout(surfaceTimer)
   bootController?.abort(); bootController = null
   detachMedia()
   descriptor.value = null
@@ -363,6 +369,7 @@ async function mountSource(video, result, gen, signal) {
 }
 async function load({ start = position.value, paused: keepPaused = false, recovering = false } = {}) {
   if (disposed || pageLifecycle.isAway() || !identity) return
+  touchTaps.reset(); clearTimeout(surfaceTimer); showControls()
   const gen = ++generation
   bootController?.abort()
   const control = bootController = new AbortController()
@@ -589,21 +596,56 @@ function selectSubtitle(index) {
   subtitleIndex.value = index
 }
 function showControls() {
+  controlsHiddenByTouch.value = false
   pointerActive.value = true; clearTimeout(hideTimer)
   hideTimer = setTimeout(() => { pointerActive.value = false }, 3000)
 }
-function pointerMove(event) { if (event.pointerType === 'mouse') showControls() }
-function pointerDown(event) { if (event.target.closest('button, input, select, .volume-control, .player-quick-controls')) return; overlayAtPointerDown = controlsVisible.value; showControls() }
+function hideControls() {
+  clearTimeout(hideTimer)
+  pointerActive.value = false
+  controlsHiddenByTouch.value = true
+}
+function controlFocus(event) {
+  if (controlsHiddenByTouch.value && event.target.matches?.('.online-center-play')) return
+  controlsFocused.value = !!event.target.matches?.(':focus-visible')
+  showControls()
+}
+function controlBlur() {
+  nextTick(() => {
+    const focused = stageEl.value?.querySelector(':focus-visible')
+    controlsFocused.value = !!focused && !(controlsHiddenByTouch.value && focused.matches('.online-center-play'))
+  })
+}
+function pointerMove(event) { if (event.pointerType === 'mouse') { touchInput.value = false; showControls() } }
+function onPicture(event) {
+  return !event.target.closest('button, input, select, .online-player-controls, .online-player-state, .online-player-corner')
+}
+function pointerDown(event) {
+  if (!onPicture(event)) { touchTaps.clear(); return }
+  touchTaps.pointerDown(event)
+  if (event.pointerType === 'touch') { touchInput.value = true; return }
+  if (event.pointerType === 'mouse') touchInput.value = false
+  overlayAtPointerDown = controlsVisible.value; showControls()
+}
 function surfaceClick(event) {
-  if (event.target.closest('button, input, select, .online-player-controls, .online-player-state, .online-player-corner')) return
-  const reveal = surfaceClickRevealsOnly(overlayAtPointerDown)
+  if (!onPicture(event) || disposed || pageLifecycle.isAway()) return
   clearTimeout(surfaceTimer)
+  if (activePanel.value) { touchTaps.clear(); closeMenu({ restoreFocus: false }); return }
+  if (touchTaps.isTouch(event)) {
+    if (controlsHeld.value) { touchTaps.clear(); return }
+    if (touchTaps.doubleTap(event)) { void toggleFull(); return }
+    if (controlsVisible.value) hideControls()
+    else showControls()
+    return
+  }
+  const reveal = surfaceClickRevealsOnly(overlayAtPointerDown)
   surfaceTimer = setTimeout(() => { if (!reveal) togglePlay() }, 220)
 }
 function surfaceDoubleClick(event) {
-  if (event.target.closest('button, input, select, .online-player-controls, .online-player-state, .online-player-corner')) return
+  if (!onPicture(event) || touchTaps.isTouch(event)) return
   clearTimeout(surfaceTimer); void toggleFull()
 }
+function centerPlay() { touchTaps.clear(); clearTimeout(surfaceTimer); togglePlay() }
 function toggleMenu(panel) { activePanel.value = activePanel.value === panel ? '' : panel; showControls() }
 function openVolume() { if (!activePanel.value || activePanel.value === 'volume') { activePanel.value = 'volume'; showControls() } }
 function closeMenu(options = {}) {
@@ -621,7 +663,7 @@ async function toggleFull() {
     } else notify('当前设备不支持网页全屏，可横屏观看')
   } catch { notify('暂时无法进入全屏，可横屏观看') }
 }
-function fullChange() { isFull.value = document.fullscreenElement === stageEl.value; if (!isFull.value) unlockOrientation(); showControls(); measure() }
+function fullChange() { touchTaps.reset(); clearTimeout(surfaceTimer); isFull.value = document.fullscreenElement === stageEl.value; if (!isFull.value) unlockOrientation(); showControls(); measure() }
 function measure() { panelHeight.value = Math.max(100, Math.min(300, (stageEl.value?.clientHeight || 340) - 108)) }
 function keydown(event) {
   if (!focus.isTop() || disposed || pageLifecycle.isAway() || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
@@ -671,6 +713,7 @@ function snapshot() {
 const debug = { snapshot }
 onMounted(() => {
   mounted = true; pageLifecycle.bind(window)
+  touchInput.value = !!window.matchMedia?.('(pointer: coarse)').matches
   document.addEventListener('fullscreenchange', fullChange); document.addEventListener('click', documentClick)
   window.addEventListener('keydown', keydown)
   if (typeof ResizeObserver !== 'undefined') { resizeObserver = new ResizeObserver(measure); resizeObserver.observe(stageEl.value) }

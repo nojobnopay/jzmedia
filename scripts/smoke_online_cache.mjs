@@ -16,22 +16,43 @@ import { createFixture } from './fixtures/uiReviewData.mjs'
 const root = fileURLToPath(new URL('../', import.meta.url)), work = await mkdtemp(path.join(os.tmpdir(), 'jzmedia-online-cache-'))
 const output = path.join(root, 'output/playwright/online-cache'), dist = path.join(work, 'dist')
 const SOURCE = 'src_' + '1'.repeat(32), ITEM = 'itm_' + '2'.repeat(32), LINE = 'ln_' + '3'.repeat(32), scope = 'a'.repeat(64)
-const identity = number => ({ source_id: SOURCE, item_id: ITEM, line_id: LINE, kind: 'episode', episode_id: 'ep_' + number.toString(16).padStart(32, '0') })
+const MEDIA_DURATION = 8
+const BULK_ITEMS = 64, BULK_EPISODES = 61
+const cacheStorage = { used_bytes: 55 * 1024 ** 2, available_bytes: 120 * 1024 ** 3, min_free_bytes: 5 * 1024 ** 3, ok: true }
+const identity = (number, itemId = ITEM) => ({ source_id: SOURCE, item_id: itemId, line_id: LINE, kind: 'episode', episode_id: 'ep_' + number.toString(16).padStart(32, '0') })
 const detail = { source: { id: SOURCE, name: '海岸影库' }, item: { id: ITEM, source_id: SOURCE, kind: 'tv', title: '群岛之间 · 缓存演示' },
   year: '2026', description: '本页只使用隔离的虚构剧集和本机生成的测试画面。', attribution: [],
   lines: [{ id: LINE, label: '高清线路', entries: Array.from({ length: 123 }, (_, index) => ({ label: `第${index + 1}集`, supported: true, transport: 'mp4', identity: identity(index + 1) })) }] }
-function entry(number, state) { return { id: 'cache_' + number, task_id: 'cache_' + number, identity: identity(number), label: `第${number}集`, line_label: '高清线路', state,
+function entry(number, state, itemId = ITEM, id = 'cache_' + number) { return { id, task_id: id, identity: identity(number, itemId), label: `第${number}集`, line_label: '高清线路', state,
   downloaded_bytes: state === 'ready' ? 25 * 1024 ** 2 : 10 * 1024 ** 2, total_bytes: 25 * 1024 ** 2, completed_resources: state === 'ready' ? 10 : 4, total_resources: 10,
   speed_bytes_per_second: state === 'downloading' ? 1024 ** 2 : 0, error_code: state === 'failed' ? 'online_cache_corrupt' : '' } }
 const fixture = createFixture(), sessions = new Map(), report = { generated_at: new Date().toISOString(), scope: 'Synthetic fixtures only; Chromium desktop and mobile emulation, not a physical device.', checks: [], errors: [], unexpected: [] }
-let entries = [], requests = [], onlineEnabled = true, browser, server, media, failure
-function reset() { entries = [entry(1, 'ready'), entry(2, 'paused'), entry(3, 'failed'), entry(4, 'downloading')]; requests = []; onlineEnabled = true; sessions.clear() }
+let entries = [], extraItems = [], requests = [], onlineEnabled = true, browser, server, media, failure
+function reset() { entries = [entry(1, 'ready'), entry(2, 'paused'), entry(3, 'failed'), entry(4, 'downloading')]; extraItems = []; requests = []; onlineEnabled = true; sessions.clear() }
+function cacheItem(itemId, title, rows, externalId) {
+  return { item_id: itemId, source_id: SOURCE, external_id: externalId, title, source_name: detail.source.name, poster_path: '',
+    ready_count: rows.filter(row => row.state === 'ready').length, total_count: rows.length, entries: rows }
+}
+function makeBulkItems() {
+  return Array.from({ length: BULK_ITEMS }, (_, index) => {
+    const number = index + 1
+    const itemId = 'itm_' + number.toString(16).padStart(32, '0')
+    const rows = Array.from({ length: number === BULK_ITEMS ? 1 : BULK_EPISODES }, (_, index) => {
+      const episode = index + 1
+      return entry(episode, number === 2 && episode === 1 ? 'queued' : 'ready', itemId, `bulk_${number}_${episode}`)
+    })
+    return cacheItem(itemId, `隔离缓存剧集 ${number}`, rows, `fixture-bulk-${number}`)
+  })
+}
 function api(url, method, body, headers = {}) {
   const key = url.pathname
   requests.push({ key, method, body, cache_only: headers['x-online-cache-only'] })
-  if (key === '/api/online/cache/items') return { enabled: onlineEnabled, storage: { used_bytes: 55 * 1024 ** 2, available_bytes: 120 * 1024 ** 3, min_free_bytes: 5 * 1024 ** 3, ok: true },
-    items: entries.length ? [{ item_id: ITEM, source_id: SOURCE, external_id: 'fixture-show', title: detail.item.title, source_name: detail.source.name,
-      poster_path: '', ready_count: entries.filter(row => row.state === 'ready').length, total_count: entries.length, entries }] : [] }
+  if (key === '/api/online/cache/items') {
+    assert.equal(url.searchParams.get('include_storage'), 'false')
+    return { enabled: onlineEnabled,
+      items: [...(entries.length ? [cacheItem(ITEM, detail.item.title, entries, 'fixture-show')] : []), ...extraItems] }
+  }
+  if (key === '/api/online/cache/storage') return cacheStorage
   if (key === '/api/online/cache/items/' + ITEM || key === '/api/online/cache/lookup') return { enabled: onlineEnabled, detail, external_id: 'fixture-show', entries }
   if (key === '/api/online/cache/tasks') {
     const tasks = body.episode_ids.map(ep => { const number = parseInt(ep.slice(3), 16); const value = entry(number, 'queued'); entries.push(value); return value })
@@ -49,7 +70,7 @@ function api(url, method, body, headers = {}) {
   if (key === '/api/online/state/items/' + ITEM) return { item_id: ITEM, favorite: false, last_progress: null, selected_progress: null, available: true, scope_token: scope }
   if (key === '/api/online/sessions' && method === 'POST') {
     const sid = ('session-' + sessions.size).padEnd(40, 'x'); sessions.set(sid, body)
-    return { identity: body, session_id: sid, media_url: `/api/online/sessions/${sid}/media`, transport: 'mp4', processing: 'passthrough', seekable: true, duration_seconds: 3, time_offset_seconds: 0, expires_at: Math.floor(Date.now() / 1000) + 3600 }
+    return { identity: body, session_id: sid, media_url: `/api/online/sessions/${sid}/media`, transport: 'mp4', processing: 'passthrough', seekable: true, duration_seconds: MEDIA_DURATION, time_offset_seconds: 0, expires_at: Math.floor(Date.now() / 1000) + 3600 }
   }
   if (/^\/api\/online\/sessions\/[\w-]+$/.test(key) && method === 'DELETE') return {}
   if (key === '/api/online/state/progress/claim') return { identity: sessions.get(body.session_id), writer_id: body.session_id, writer_revision: body.expected_revision + 1, scope_token: scope }
@@ -61,6 +82,110 @@ function api(url, method, body, headers = {}) {
 async function screenshot(page, name, width) {
   await page.screenshot({ path: path.join(output, `${name}-${width}.png`), animations: 'disabled' })
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${name}: no horizontal overflow at ${width}`)
+}
+function itemCard(page, id) { return page.locator(`[data-online-cache-item="${id}"]`) }
+async function groupExpansion(card, expanded, phone = false) {
+  const toggle = card.locator('[data-online-cache-toggle]')
+  assert.ok(await toggle.getAttribute('aria-controls'))
+  if (await toggle.getAttribute('aria-expanded') !== String(expanded)) {
+    if (phone) await toggle.tap()
+    else await toggle.click()
+  }
+  await card.locator(`[data-online-cache-toggle][aria-expanded="${expanded}"]`).waitFor()
+}
+async function checkBulkCache(base, width) {
+  reset()
+  extraItems = makeBulkItems()
+  const phone = width < 700
+  const context = await browser.newContext({ viewport: { width, height: 900 }, isMobile: phone, hasTouch: phone, reducedMotion: 'reduce' })
+  const page = await context.newPage()
+  const select = control => phone ? control.tap() : control.click()
+  const listResponse = response => new URL(response.url()).pathname === '/api/online/cache/items' && response.ok()
+  const listRequest = request => new URL(request.url()).pathname === '/api/online/cache/items'
+  const reopenGate = Promise.withResolvers()
+  let hold = false
+  try {
+    page.setDefaultTimeout(12000)
+    page.on('pageerror', error => report.errors.push(String(error)))
+    page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()) })
+    await context.route('**/*', route => {
+      const url = new URL(route.request().url())
+      if (url.origin !== base) { report.unexpected.push(url.href); return route.abort() }
+      return url.pathname === '/api/online/cache/items' && hold ? reopenGate.promise.then(() => route.continue()) : route.continue()
+    })
+    await page.goto(base + '/online')
+    const cacheLink = page.locator('[data-online-cache-open]')
+    await cacheLink.waitFor()
+    await page.waitForLoadState('networkidle')
+    assert.equal(requests.some(row => row.key === '/api/online/cache/items'), false, 'Browsing does not prefetch cache listings')
+    const started = await page.evaluate(() => ({ now: performance.now(), origin: performance.timeOrigin }))
+    await select(cacheLink)
+    await page.waitForURL(url => url.searchParams.get('view') === 'cache')
+    const main = itemCard(page, ITEM), large = itemCard(page, extraItems[0].item_id)
+    const active = itemCard(page, extraItems[1].item_id), single = itemCard(page, extraItems.at(-1).item_id)
+    const items = page.locator('[data-online-cache-item]')
+    const rows = items.locator('[data-online-cache-entry]')
+    await main.locator('[data-online-cache-summary]').waitFor()
+    const completed = await page.evaluate(() => ({ now: performance.now(), origin: performance.timeOrigin }))
+    assert.equal(completed.origin, started.origin, 'Opening cache is an in-page navigation')
+    assert.equal(await items.count(), BULK_ITEMS + 1)
+    assert.equal(await items.locator('[data-online-cache-toggle][aria-expanded="false"]').count(), BULK_ITEMS)
+    assert.deepEqual(await rows.evaluateAll(elements => elements.map(element => element.dataset.onlineCacheEntry)), [`bulk_${BULK_ITEMS}_1`],
+      'Initial rendering only mounts the one single-episode row')
+    assert.equal(await single.locator('[data-online-cache-toggle]').count(), 0)
+    assert.match(await main.locator('[data-online-cache-summary]').innerText(), /1 集正在缓存/)
+    assert.match(await active.locator('[data-online-cache-summary]').innerText(), /1 集等待缓存/)
+    assert.equal(await page.locator('[data-online-cache-entry="cache_4"]').count(), 0)
+    await screenshot(page, 'large-cache-collapsed', width)
+
+    await groupExpansion(large, true, phone)
+    const expandedRows = await large.locator('[data-online-cache-entry]').count()
+    assert.equal(expandedRows, 50)
+    assert.equal(await rows.count(), expandedRows + 1, 'Expansion mounts only the selected range and the direct row')
+    await large.getByLabel('缓存条目范围').selectOption('1')
+    await large.locator('[data-online-cache-entry="bulk_1_51"]').waitFor()
+    assert.equal(await large.locator('[data-online-cache-entry]').count(), 11)
+    await groupExpansion(large, false, phone)
+    assert.equal(await large.locator('[data-online-cache-entry]').count(), 0)
+    await groupExpansion(large, true, phone)
+    assert.equal(await large.getByLabel('缓存条目范围').inputValue(), '1')
+
+    extraItems[0].title += ' · 已刷新'
+    await select(page.getByRole('button', { name: '刷新缓存', exact: true }))
+    await large.getByRole('heading', { name: extraItems[0].title }).waitFor()
+    assert.equal(await large.locator('[data-online-cache-toggle]').getAttribute('aria-expanded'), 'true')
+    assert.equal(await large.getByLabel('缓存条目范围').inputValue(), '1')
+    assert.equal(await active.locator('[data-online-cache-toggle]').getAttribute('aria-expanded'), 'false')
+
+    await select(main.locator('[data-online-cache-detail]'))
+    await page.locator('[data-online-cache-detail-note]').waitFor()
+    await select(page.getByRole('button', { name: '返回本地缓存', exact: true }))
+    await large.locator('[data-online-cache-toggle][aria-expanded="true"]').waitFor()
+    assert.equal(await large.getByLabel('缓存条目范围').inputValue(), '1')
+    await groupExpansion(large, false, phone)
+
+    await select(page.getByRole('button', { name: '返回在线浏览', exact: true }))
+    await cacheLink.waitFor()
+    hold = true
+    const requestedUpdate = page.waitForRequest(listRequest)
+    await select(cacheLink)
+    await requestedUpdate
+    await large.getByRole('heading', { name: extraItems[0].title }).waitFor()
+    assert.equal(await rows.count(), 1, 'Reopening cached summaries does not require the held background read')
+    assert.match(await main.locator('[data-online-cache-summary]').innerText(), /1 集正在缓存/)
+    extraItems[0].title += ' · 后台更新'
+    const refreshCompleted = page.waitForResponse(listResponse)
+    hold = false
+    reopenGate.resolve()
+    await refreshCompleted
+    await large.getByRole('heading', { name: extraItems[0].title }).waitFor()
+    assert.equal(await rows.count(), 1)
+    report.checks.push({ case: 'bulk-cache-list', width, groups: BULK_ITEMS + 1,
+      fixture_episodes: entries.length + extraItems.reduce((count, item) => count + item.entries.length, 0),
+      initial_mounted_episode_rows: 1, expanded_range_rows: expandedRows, open_to_summary_ms: Math.round(completed.now - started.now),
+      active_summary_visible: true, refresh_and_detail_return_keep_expansion: true, reopens_before_network: true })
+    console.log(`PASS cache list ${width}px: ${BULK_ITEMS + 1} groups, one initial episode row, cached reopening`)
+  } finally { reopenGate.resolve(); await context.close() }
 }
 async function command(executable, args) {
   const child = spawn(executable, args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -82,12 +207,51 @@ async function fingerprint(directory) {
   await visit(directory)
   return hash.digest('hex')
 }
+async function checkTouchPlayback(page, width) {
+  const stage = page.locator('.online-player-stage')
+  const video = stage.locator('video')
+  const tapPicture = async portion => {
+    const frame = await stage.boundingBox()
+    assert.ok(frame)
+    await page.touchscreen.tap(frame.x + frame.width * portion, frame.y + frame.height * .36)
+  }
+  const waitControls = hidden => stage.locator(`.online-player-controls[aria-hidden="${hidden}"]`).waitFor({ state: 'attached' })
+  await stage.getByRole('button', { name: '全屏', exact: true }).tap()
+  await stage.locator('.online-player-controls').waitFor()
+  await page.waitForFunction(() => document.fullscreenElement?.matches('.online-player-stage'))
+  await tapPicture(.22)
+  await waitControls(true)
+  assert.equal(await video.evaluate(element => element.paused), false)
+  await tapPicture(.76)
+  await waitControls(false)
+  assert.equal(await video.evaluate(element => element.paused), false)
+  await stage.getByRole('button', { name: '暂停播放', exact: true }).tap()
+  const resume = stage.getByRole('button', { name: '继续播放', exact: true })
+  await resume.waitFor()
+  await stage.getByRole('button', { name: '退出全屏', exact: true }).tap()
+  await page.waitForFunction(() => !document.fullscreenElement)
+  await page.setViewportSize({ width: 844, height: 390 })
+  await stage.getByRole('button', { name: '全屏', exact: true }).tap()
+  await page.waitForFunction(() => innerWidth > innerHeight && document.fullscreenElement?.matches('.online-player-stage'))
+  await tapPicture(.22)
+  await waitControls(true)
+  assert.equal(await video.evaluate(element => element.paused), true)
+  const pausedAt = await video.evaluate(element => element.currentTime)
+  await resume.tap()
+  await page.waitForFunction(position => {
+    const activeVideo = document.querySelector('.online-player-video')
+    return activeVideo && !activeVideo.paused && activeVideo.currentTime > position + .15
+  }, pausedAt)
+  await stage.getByRole('button', { name: '退出全屏', exact: true }).tap()
+  await page.waitForFunction(() => !document.fullscreenElement)
+  await page.setViewportSize({ width, height: 900 })
+}
 try {
   await mkdir(output, { recursive: true })
   report.source_sha256 = await fingerprint(path.join(root, 'frontend/src'))
   const ffmpeg = await command(path.join(root, '.venv/bin/python'), ['-c', 'from scripts.preview_onboarding import installed_binary; print(installed_binary("ffmpeg"))'])
   const mediaPath = path.join(work, 'synthetic.mp4')
-  await command(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24', '-t', '3', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mediaPath])
+  await command(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24', '-t', String(MEDIA_DURATION), '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mediaPath])
   media = await readFile(mediaPath)
   await build({ root: path.join(root, 'frontend'), configFile: false, envFile: false, cacheDir: path.join(work, 'cache'), plugins: [vue()], worker: { format: 'es' }, logLevel: 'error', build: { outDir: dist, emptyOutDir: true, reportCompressedSize: false } })
   server = createServer(async (req, res) => {
@@ -113,17 +277,47 @@ try {
   browser = await chromium.launch({ headless: true })
   for (const width of [1440, 390]) {
     reset()
-    const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' }), page = await context.newPage()
+    const phone = width < 700
+    const context = await browser.newContext({ viewport: { width, height: 900 }, isMobile: phone, hasTouch: phone, reducedMotion: 'reduce' }), page = await context.newPage()
     page.setDefaultTimeout(12000)
     page.on('pageerror', error => report.errors.push(String(error)))
-    page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()) })
+    const listUrl = base + '/api/online/cache/items?include_storage=false', storageUrl = base + '/api/online/cache/storage'
+    const expectedFailures = new Set([listUrl, storageUrl])
+    page.on('console', message => {
+      if (message.type() === 'error' && !(/Failed to load resource.*503/.test(message.text())
+        && expectedFailures.delete(message.location().url))) report.errors.push(message.text())
+    })
     page.on('request', request => { if (new URL(request.url()).origin !== base) report.unexpected.push(request.url()) })
+    let listFailed = false, storageReleased = false, heldStorageReads = 0
+    const storageGate = Promise.withResolvers()
+    await page.route(url => url.href === listUrl, route => {
+      if (listFailed) return route.continue()
+      listFailed = true
+      return route.fulfill({ status: 503, json: { code: 'online_cache_unavailable' } })
+    })
+    await page.route(url => url.href === storageUrl, async route => {
+      if (storageReleased) return route.continue()
+      heldStorageReads++
+      await storageGate.promise
+      if (!route.request().failure()) await route.fulfill({ status: 503, json: { code: 'online_cache_unavailable' } })
+    })
     await page.goto(base + '/online?view=cache')
+    const card = itemCard(page, ITEM)
     await page.getByRole('heading', { name: '本地缓存', exact: true }).waitFor()
-    await page.locator('[data-online-cache-entry="cache_1"]').waitFor()
+    await card.locator('[data-online-cache-summary]').waitFor()
+    assert.equal(await card.locator('[data-online-cache-toggle]').getAttribute('aria-expanded'), 'false')
+    assert.equal(await card.locator('[data-online-cache-entry]').count(), 0)
+    assert.ok(listFailed && requests.some(row => row.key === '/api/online/cache/items'))
     assert.equal(requests.some(row => row.key.includes('/catalog/')), false)
+    assert.match(await page.locator('[data-online-cache-storage]').innerText(), /正在读取缓存容量/)
+    assert.ok(heldStorageReads > 0)
+    storageReleased = true
+    storageGate.resolve()
+    await page.getByRole('button', { name: '重试读取容量' }).click()
+    await page.getByText(/已用 55.0 MiB/).waitFor()
     await screenshot(page, 'cache-list', width)
-    await page.getByRole('button', { name: '暂停', exact: true }).click()
+    await groupExpansion(card, true, phone)
+    await card.getByRole('button', { name: '暂停', exact: true }).click()
     await page.locator('[data-online-cache-entry="cache_4"] [data-online-cache-state="paused"]').waitFor()
     await page.locator('[data-online-cache-entry="cache_2"]').getByRole('button', { name: '继续缓存' }).click()
     await page.locator('[data-online-cache-entry="cache_2"] [data-online-cache-state="queued"]').waitFor()
@@ -144,11 +338,13 @@ try {
     await page.locator('[data-online-autoplay]').check()
     await page.locator('[data-online-entry="第1集"]').click()
     await page.waitForFunction(() => { const video = document.querySelector('video'); return video && video.currentTime > .3 })
+    if (phone) await checkTouchPlayback(page, width)
     await page.locator('[data-online-cache-network-confirm]').waitFor()
     assert.ok(requests.filter(row => row.key === '/api/online/sessions' && row.method === 'POST').every(row => row.cache_only === 'true'))
     assert.equal(requests.some(row => row.key === '/api/online/catalog/detail'), false)
     await page.getByRole('button', { name: '暂不播放', exact: true }).click()
     await page.getByRole('button', { name: '返回本地缓存', exact: true }).click()
+    await card.locator('[data-online-cache-toggle][aria-expanded="true"]').waitFor()
     onlineEnabled = false
     await page.getByRole('button', { name: '刷新缓存', exact: true }).click()
     await page.locator('[data-online-cache-disabled]').waitFor()
@@ -170,9 +366,11 @@ try {
       const small = await page.locator('button:visible, .online-cache-entry > label:visible').evaluateAll(elements => elements.map(element => ({ text: element.textContent, height: element.getBoundingClientRect().height })).filter(value => value.height < 43.5))
       assert.deepEqual(small, [], 'Phone action targets retain 44px height')
     }
-    report.checks.push({ width, actual_mp4_decoded: true, offline_catalog_requests: requests.filter(row => row.key.includes('/catalog/')).length, selection: queued.episode_ids, confirmed_delete: true })
+    report.checks.push({ width, independent_storage: true, transient_list_retry: true, actual_mp4_decoded: true, fullscreen_touch: phone,
+      offline_catalog_requests: requests.filter(row => row.key.includes('/catalog/')).length, selection: queued.episode_ids, confirmed_delete: true })
     await context.close()
   }
+  for (const width of [1440, 390]) await checkBulkCache(base, width)
   assert.deepEqual(report.errors, [])
   assert.deepEqual(report.unexpected, [])
 } catch (error) { failure = error; report.failure = String(error) }
@@ -183,4 +381,4 @@ finally {
   await rm(work, { recursive: true, force: true })
 }
 if (failure) throw failure
-console.log('PASS online cache desktop/mobile fixture, actual synthetic MP4, selection/actions/delete/focus')
+console.log('PASS online cache desktop/mobile fixtures, grouped rendering, warm reopen, synthetic MP4 and cache operations')

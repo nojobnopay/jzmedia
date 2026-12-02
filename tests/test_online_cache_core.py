@@ -1,6 +1,8 @@
 """Isolated persistent download/queue tests, with no upstream or NAS access."""
 
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
+import json
+import sqlite3
 from types import SimpleNamespace
 import threading
 
@@ -411,16 +413,22 @@ def test_pause_waits_for_active_writer_and_does_not_resurrect(monkeypatch):
     started = threading.Event()
 
     def run(work):
+        ledger.update_progress(work.id, downloaded=32, total=128, resources=4, completed=1, speed=64)
         started.set()
         while not work.cancelled.wait(.01):
             pass
+        # The last resource can finish writing while the pause is waiting for the worker.
+        ledger.update_progress(work.id, downloaded=64, total=128, resources=4, completed=2, speed=64)
         work.check()
 
     monkeypatch.setattr(cache.Download, "run", run)
     worker = threading.Thread(target=cache.run_next)
     worker.start()
     assert started.wait(2)
-    assert cache.action(row["id"], "pause")["state"] == "paused"
+    assert ledger.get(row["id"])["speed_bytes_per_second"] == 64
+    paused = cache.action(row["id"], "pause")
+    assert paused["state"] == "paused" and paused["speed_bytes_per_second"] == 0
+    assert paused["downloaded_bytes"] == 64 and paused["completed_resources"] == 2
     worker.join(2)
     assert not worker.is_alive()
     assert ledger.get(row["id"])["state"] == "paused"
@@ -452,9 +460,11 @@ def test_rejects_symlink_files_and_symlink_task_directories(tmp_path):
 
 def test_recovery_only_requeues_previously_running_tasks():
     row = task()
-    ledger.update(row["id"], state="downloading")
+    ledger.update(row["id"], state="downloading", downloaded_bytes=64, speed_bytes_per_second=32)
     ledger.recover()
-    assert ledger.get(row["id"])["state"] == "queued"
+    recovered = ledger.get(row["id"])
+    assert recovered["state"] == "queued" and recovered["speed_bytes_per_second"] == 0
+    assert recovered["downloaded_bytes"] == 64
     ledger.update(row["id"], state="paused")
     ledger.recover()
     assert ledger.get(row["id"])["state"] == "paused"
@@ -750,11 +760,11 @@ def test_same_second_tasks_keep_enqueue_order_despite_inverse_random_ids(monkeyp
               "identity": {**first["identity"], "episode_id": "ep_" + "0" * 32}}
     ledger.insert(second, cache._key(second["identity"]))
     assert first["id"] > second["id"]
-    assert [row["id"] for row in ledger.rows()] == [first["id"], second["id"]]
+    assert [row["id"] for row in ledger.summary_rows()] == [first["id"], second["id"]]
+    assert ledger.next_queued()["id"] == first["id"]
 
 
 def test_snapshots_are_stored_once_and_unused_snapshots_are_removed():
-    import json
     first = task()
     second = {**first, "id": "oc_" + "0" * 32,
               "identity": {**first["identity"], "episode_id": "ep_" + "0" * 32}}
@@ -772,12 +782,70 @@ def test_snapshots_are_stored_once_and_unused_snapshots_are_removed():
         assert connection.execute("SELECT COUNT(*) FROM online_cache_snapshots").fetchone()[0] == 0
 
 
+def test_lightweight_list_reads_committed_tasks_during_a_write(monkeypatch):
+    row = task()
+    connect = _base._conn
+
+    def connect_without_waiting():
+        connection = connect()
+        connection.execute("PRAGMA busy_timeout=0")
+        return connection
+
+    monkeypatch.setattr(_base, "_conn", connect_without_waiting)
+    with closing(connect()) as writer, writer:
+        writer.execute("BEGIN IMMEDIATE")
+        writer.execute("UPDATE online_cache_tasks SET state='downloading' WHERE id=?", (row["id"],))
+        entries = cache.list_items(include_storage=False)["items"][0]["entries"]
+        assert [(entry["id"], entry["state"]) for entry in entries] == [(row["id"], "queued")]
+
+    entries = cache.list_items(include_storage=False)["items"][0]["entries"]
+    assert [(entry["id"], entry["state"]) for entry in entries] == [(row["id"], "downloading")]
+
+
+def test_existing_cache_rows_get_compact_index_including_inline_detail(monkeypatch):
+    first = task()
+    second = {**first, "id": "oc_" + "0" * 32,
+              "identity": {**first["identity"], "episode_id": "ep_" + "0" * 32}}
+    ledger.insert(second, cache._key(second["identity"]))
+    package = {"records": {f"seg{number}.ts": {"sha256": "a" * 64} for number in range(200)}}
+    ledger.update(first["id"], state="ready", package=package)
+    with closing(_base._conn()) as connection, connection:
+        connection.execute("DROP INDEX idx_online_cache_summary")
+        connection.execute("DROP INDEX idx_online_cache_titles")
+        # Simulate a retained task from before the shared snapshot representation.
+        connection.execute("UPDATE online_cache_tasks SET payload=json_remove(json_set(payload, "
+                           "'$.detail',json(?)),'$.detail_id') WHERE id=?", (json.dumps(first["detail"]), first["id"]))
+    store.init_db()
+    ledger.update_progress(second["id"], downloaded=1024, total=None, resources=200, completed=1,
+                           speed=500, package=package)
+    ledger.update_progress(second["id"], downloaded=2048, total=5000, resources=200, completed=1, speed=600)
+    assert ledger.get(second["id"])["package"] == package
+    connect = _base._conn
+
+    def small_rows_only():
+        connection = connect()
+        # Fetching or processing a full task would exceed this SQLite limit;
+        # reads of the covering index stay small even on the legacy inline row.
+        connection.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 4096)
+        return connection
+
+    with monkeypatch.context() as patch:
+        patch.setattr(_base, "_conn", small_rows_only)
+        item = cache.list_items(include_storage=False)["items"][0]
+        assert item["title"] == first["detail"]["item"]["title"]
+        assert [entry["id"] for entry in item["entries"]] == [first["id"], second["id"]]
+        assert item["ready_count"] == 1
+        assert item["entries"][1]["downloaded_bytes"] == 2048
+        assert cache.artwork_path(first["identity"]["item_id"]) is None
+    assert cache.item_detail(first["identity"]["item_id"])["detail"]["item"] == first["detail"]["item"]
+
+
 def test_root_identity_survives_deleting_last_task_and_blocks_wrong_disk_after_restart(tmp_path):
     row = task()
     cache_files.directory(row["id"], create=True)
     expected = cache._verify_root(initialize=True)
     cache.delete([row["id"]])
-    assert not ledger.rows()
+    assert not ledger.summary_rows()
     assert ledger.root_identity() == expected
     root = cache_files.root()
     moved = tmp_path / "gone-volume"
@@ -796,24 +864,26 @@ def test_progress_poll_reuses_occupied_inventory_but_checks_free_space_live(monk
     row = task()
     cache_files.directory(row["id"], create=True)
     cache_files.atomic_bytes(row["id"], "entry.mp4", b"saved bytes")
-    count = {"path": 0, "free": 0}
-    normal = cache_files.path
+    with cache_files.open_file(row["id"], "extra.ts.part", "wb") as partial:
+        partial.write(b"partial bytes")
+    (cache_files.directory(row["id"]) / "other.ts").symlink_to(cache_files.path(row["id"], "entry.mp4"))
+    count = {"inventory": 0, "free": 0}
+    normal = cache_files.occupied_bytes
 
-    def counted_path(*args, **kwargs):
-        count["path"] += 1
-        return normal(*args, **kwargs)
+    def counted_inventory(cache_id):
+        count["inventory"] += 1
+        return normal(cache_id)
 
     def counted_free(path):
         count["free"] += 1
         return SimpleNamespace(free=1000 + count["free"], total=5000)
 
-    monkeypatch.setattr(cache_files, "path", counted_path)
+    monkeypatch.setattr(cache_files, "occupied_bytes", counted_inventory)
     monkeypatch.setattr(cache.shutil, "disk_usage", counted_free)
     first = cache.storage_info()
-    stat_count = count["path"]
     second = cache.storage_info()
-    assert first["used_bytes"] == second["used_bytes"] == len(b"saved bytes")
-    assert count["path"] == stat_count and count["free"] == 2
+    assert first["used_bytes"] == second["used_bytes"] == len(b"saved bytespartial bytes")
+    assert count == {"inventory": 1, "free": 2}
     assert second["available_bytes"] == first["available_bytes"] + 1
     cache.delete([row["id"]])
     assert cache.storage_info()["used_bytes"] == 0

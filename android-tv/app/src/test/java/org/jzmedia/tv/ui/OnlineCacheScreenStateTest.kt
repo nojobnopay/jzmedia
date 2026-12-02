@@ -54,4 +54,88 @@ class OnlineCacheScreenStateTest {
         assertEquals("online:cache:${item.id}", page.position(key).focus)
         assertEquals(20, page.position(key).offset)
     }
+
+    @Test fun cacheSummaryShowsTheNonzeroTaskStatesWithoutExpandingEpisodes() {
+        val show = OnlineCacheItem(item.id, source.id, "Show", "Source", 2, 6,
+            mapOf("queued" to 2, "downloading" to 1, "failed" to 1))
+        assertEquals("Source · 已缓存 2 / 6 集 · 1 集下载中 · 2 集排队中 · 1 集失败", onlineCacheSummary(show))
+        assertEquals("Source · 已缓存 2 / 2 集", onlineCacheSummary(show.copy(totalCount = 2, stateCounts = emptyMap())))
+    }
+
+    @Test fun cacheRefreshPreservesTheFocusedShowOrMovesToTheNearestRemainingRow() {
+        fun row(number: Int) = OnlineCacheItem("itm_" + number.toString().repeat(32), source.id, "Show $number", "Source", 1, 4)
+        val shows = listOf(row(1), row(2), row(3))
+        val all = OnlineCacheLibrary(true, shows)
+        val page = OnlineScreenState().apply { cacheLibrary = all }
+        val focused = "online:cache:${shows[1].itemId}"
+        assertNull(page.cacheFocusAfterRefresh(all.copy(items = shows.reversed()), focused))
+        val smaller = all.copy(items = shows - shows[1])
+        assertEquals("online:cache:${shows[2].itemId}", page.cacheFocusAfterRefresh(smaller, focused))
+        assertEquals("online:refresh-cache", page.cacheFocusAfterRefresh(all.copy(items = emptyList()), focused))
+        assertEquals("online:refresh-cache", page.cacheFocusAfterRefresh(all.copy(enabled = false), focused))
+        assertNull(page.cacheFocusAfterRefresh(smaller, "online:tab:cache"))
+    }
+
+    @Test fun onlyTheCurrentAuthorizedCacheSurvivesARefreshOrSourceChange() {
+        val page = page()
+        val list = OnlineCacheLibrary(true, listOf(OnlineCacheItem(item.id, source.id, "Show", "Source", 1, 2)))
+        page.cacheLibrary = list
+        page.cacheRefreshFailed(ApiException(503, "slow"))
+        assertSame(list, page.cacheLibrary)
+        page.acceptSources(OnlineSources(true, listOf(source.copy(enabled = false)), scope))
+        assertSame(list, page.cacheLibrary)
+        val before = page.cacheRefreshRequest
+        page.acceptSources(OnlineSources(true, listOf(source), "b".repeat(64)))
+        assertNull(page.cacheLibrary)
+        assertTrue(page.cacheRefreshRequest > before)
+        for (status in listOf(401, 403)) {
+            page.cacheLibrary = list
+            page.cacheRefreshFailed(ApiException(status, "denied"))
+            assertNull(page.cacheLibrary)
+        }
+    }
+
+    @Test fun aCacheDetailOpenedWhileTheInitialSourceReadIsPendingSurvivesThatRead() {
+        val page = OnlineScreenState().apply {
+            section = "cache"; cacheItemId = this@OnlineCacheScreenStateTest.item.id; detailSourceId = source.id; detailLoading = true
+        }
+        assertTrue(page.acceptSources(OnlineSources(true, listOf(source), scope)))
+        assertTrue(page.showingDetail)
+        assertTrue(page.detailLoading)
+        assertEquals(item.id, page.cacheItemId)
+    }
+
+    @Test fun firstSourceResponseCanDisableAnInFlightCacheDetailBeforeAnySourceWasSelected() {
+        val page = OnlineScreenState().apply {
+            section = "cache"; cacheItemId = this@OnlineCacheScreenStateTest.item.id
+            cacheLibrary = OnlineCacheLibrary(true, emptyList())
+            detailLoading = true
+        }
+        assertTrue(page.acceptSources(OnlineSources(false, emptyList(), scope)))
+        assertFalse(page.showingDetail)
+        assertFalse(page.detailLoading)
+        assertNull(page.cacheLibrary)
+    }
+
+    @Test fun cacheDetailEntryAndReturnAllowAutomaticNavigationFallbackUntilTheViewerMoves() {
+        for (origin in listOf("online:cache:${item.id}", "detail:group:2")) {
+            val memory = FocusMemory(origin)
+            val strict = OnlineFocusTicket(7, memory.key, memory.revision)
+            val ticket = strict.copy(cacheTransitionMoves = memory.directionalMoves)
+            memory.focused("nav:search")
+            assertTrue(ticket.isCurrent(7, memory))
+            assertFalse(strict.isCurrent(7, memory))
+            assertFalse(ticket.isCurrent(8, memory))
+            memory.movingFocus()
+            assertFalse(ticket.isCurrent(7, memory))
+            memory.focused("nav:home")
+            assertFalse(ticket.isCurrent(7, memory))
+        }
+    }
+
+    @Test fun temporaryCacheErrorsNameTheServerAndKeepViewingErrorsSpecific() {
+        for (error in listOf(ApiException(503, "busy"), ApiException(0, "timeout", "connection_failed"), java.io.IOException("timeout")))
+            assertTrue(onlineCacheListError(error).contains("服务器上的本地缓存"))
+        assertEquals(onlineErrorMessage(ApiException(401, "denied")), onlineCacheListError(ApiException(401, "denied")))
+    }
 }

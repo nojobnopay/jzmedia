@@ -2,30 +2,56 @@ package org.jzmedia.tv.data
 
 import org.json.JSONObject
 
+private val activeCacheStates = setOf("queued", "downloading", "deleting")
+private val cacheStates = activeCacheStates + setOf("paused", "failed", "ready")
+
 /** The server owns files and task management; TV only reads snapshots and plays ready entries. */
 data class OnlineCacheEntry(val identity: OnlineIdentity, val state: String) {
     companion object {
         fun fromJson(value: JSONObject) = OnlineCacheEntry(
             OnlineIdentity.fromJson(value.getJSONObject("identity")),
-            value.getString("state").also { require(it in setOf("queued", "downloading", "paused", "failed", "ready", "deleting")) })
+            value.getString("state").also { require(it in cacheStates) })
     }
 }
 
 data class OnlineCacheItem(val itemId: String, val sourceId: String, val title: String,
-                           val sourceName: String, val readyCount: Int, val totalCount: Int) {
+                           val sourceName: String, val readyCount: Int, val totalCount: Int,
+                           val stateCounts: Map<String, Int> = emptyMap()) {
+    val hasActiveTasks: Boolean get() = activeCacheStates.any { (stateCounts[it] ?: 0) > 0 }
+
     companion object {
+        private fun stateCounts(value: JSONObject): Map<String, Int> {
+            if (value.has("state_counts")) {
+                val counts = value.getJSONObject("state_counts")
+                return cacheStates.filter(counts::has).associateWith { state ->
+                    counts.getInt(state).also { require(it >= 0) }
+                }
+            }
+            val entries = value.optJSONArray("entries") ?: return emptyMap()
+            val counts = mutableMapOf<String, Int>()
+            for (index in 0 until entries.length()) {
+                val state = entries.getJSONObject(index).optString("state")
+                if (state in cacheStates) counts[state] = (counts[state] ?: 0) + 1
+            }
+            return counts
+        }
+
         fun fromJson(value: JSONObject): OnlineCacheItem {
             val ready = value.getInt("ready_count")
             val total = value.getInt("total_count")
             require(ready >= 0 && total >= ready)
+            val counts = stateCounts(value)
+            require(counts.values.sumOf { it.toLong() } <= total && (counts["ready"] ?: ready) == ready)
             return OnlineCacheItem(checkedOnlineItem(value.getString("item_id")),
                 checkedOnlineSource(value.getString("source_id")), value.getString("title").also { require(it.length <= 512) },
-                value.getString("source_name").also { require(it.length <= 128) }, ready, total)
+                value.getString("source_name").also { require(it.length <= 128) }, ready, total, counts)
         }
     }
 }
 
 data class OnlineCacheLibrary(val enabled: Boolean, val items: List<OnlineCacheItem>) {
+    val hasActiveTasks = items.any { it.hasActiveTasks }
+
     companion object {
         fun fromJson(value: JSONObject): OnlineCacheLibrary {
             val rows = value.getJSONArray("items")
@@ -38,7 +64,8 @@ data class OnlineCacheLibrary(val enabled: Boolean, val items: List<OnlineCacheI
 }
 
 data class OnlineCacheDetail(val detail: OnlineDetail, val externalId: String, val entries: List<OnlineCacheEntry>) {
-    fun isReady(identity: OnlineIdentity): Boolean = entries.any { it.identity == identity && it.state == "ready" }
+    private val readyIdentities = entries.asSequence().filter { it.state == "ready" }.map { it.identity }.toHashSet()
+    fun isReady(identity: OnlineIdentity): Boolean = identity in readyIdentities
 
     /** Keep missing episodes in their original positions; they cannot start an upstream request. */
     fun playableDetail(): OnlineDetail = detail.copy(lines = detail.lines.map { line ->
@@ -50,6 +77,8 @@ data class OnlineCacheDetail(val detail: OnlineDetail, val externalId: String, v
 
     companion object {
         fun fromJson(value: JSONObject): OnlineCacheDetail {
+            if (value.has("enabled") && !value.getBoolean("enabled"))
+                throw ApiException(503, "在线点播已关闭", "online_disabled")
             val detail = OnlineDetail.fromJson(value.getJSONObject("detail"))
             val rows = value.getJSONArray("entries")
             require(rows.length() <= 8000)

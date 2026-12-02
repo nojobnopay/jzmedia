@@ -21,6 +21,8 @@ const policies = new Map()
 const refreshJobs = new Map()
 const refreshReadFailures = new Map()
 const requests = [], unexpected = [], errors = []
+const SESSION = '/api/viewing/session', RECONNECT = '/api/viewing/reconnect'
+const VIEWING_COOKIE = 'jz_viewing'
 let password = 'demo-pass', serial = 0, multipleLibraries = true, refreshStartFailure = null, server, browser
 const initial = () => ({ mode: 'normal', enabled: !!password, management_unlocked: false, generation: 1, expires_at: 0 })
 const visible = (movie, session) => {
@@ -51,7 +53,7 @@ function api(url, method, body, session) {
   requests.push({ key, method, body, mode: session.mode })
   const fail = (code, detail) => ({ status: 403, data: { code, detail } })
   const valid = value => value === password
-  if (key === '/api/viewing/session' || key === '/api/viewing/activity') return { data: { ...session } }
+  if (key === SESSION || key === '/api/viewing/activity') return { data: { ...session } }
   if (key === '/api/viewing/password') {
     if (password && !valid(body.current_password)) return fail('protection_password_invalid', '当前密码不正确')
     password = body.new_password
@@ -133,11 +135,33 @@ try {
         res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); res.end(art(Number(key.match(/-(\d+)/)?.[1] || 0), /backdrop|still/.test(key))); return
       }
       if (key.startsWith('/api/')) {
-        let id = req.headers.cookie?.match(/demo_viewing=(\d+)/)?.[1]
-        if (!id || !sessions.has(id)) { id = String(++serial); sessions.set(id, initial()); res.setHeader('Set-Cookie', `demo_viewing=${id}; HttpOnly; SameSite=Strict; Path=/`) }
+        let id = req.headers.cookie?.match(/(?:^|;\s*)jz_viewing=([^;]+)/)?.[1]
+        const reconnect = key === RECONNECT && req.method === 'POST'
+        let refusal
+        if (reconnect) {
+          requests.push({ key, method: req.method, cookie: id })
+          if (req.headers['x-viewing-reconnect'] !== 'browser' || req.headers['sec-fetch-site'] !== 'same-origin') {
+            refusal = { status: 403, code: 'viewing_reconnect_forbidden', detail: '请在当前服务页面重新连接' }
+          } else if (!id || sessions.has(id)) {
+            refusal = { status: 409, code: 'viewing_reconnect_unavailable', detail: '当前设备会话无需重新连接' }
+          } else id = undefined
+        } else if (id && !sessions.has(id) && password) {
+          requests.push({ key, method: req.method, cookie: id })
+          refusal = { status: 401, code: 'viewing_session_invalid', detail: '设备会话已失效，请重新连接服务' }
+        }
+        if (refusal) {
+          res.writeHead(refusal.status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+          res.end(JSON.stringify({ code: refusal.code, detail: refusal.detail })); return
+        }
+        if (!id || !sessions.has(id)) {
+          id = String(++serial)
+          sessions.set(id, initial())
+          res.setHeader('Set-Cookie', `${VIEWING_COOKIE}=${id}; HttpOnly; SameSite=Strict; Path=/`)
+        }
         const chunks = []; for await (const chunk of req) chunks.push(chunk)
         const raw = Buffer.concat(chunks).toString()
-        const result = api(url, req.method, raw ? JSON.parse(raw) : undefined, sessions.get(id))
+        const result = reconnect ? { data: { ...sessions.get(id) } }
+          : api(url, req.method, raw ? JSON.parse(raw) : undefined, sessions.get(id))
         res.writeHead(result.status || (result.data === undefined ? 501 : 200), { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
         res.end(JSON.stringify(result.data ?? { detail: 'Unexpected isolated API' })); return
       }
@@ -219,6 +243,48 @@ try {
       if (viewport.width < 701) await toolbar.locator('.batch-more > summary').click()
       await toolbar.getByRole('button', { name: '可见性', exact: true }).click()
       await policyDialog().waitFor()
+    }
+    if (viewport.width === 1440 || viewport.width === 390) {
+      const staleCookie = 'unknown-viewing-cookie', target = new URL('/?media=1#resume', base).href
+      await context.addCookies([{ name: VIEWING_COOKIE, value: staleCookie, url: base, httpOnly: true, sameSite: 'Strict' }])
+      const requestStart = requests.length
+      await page.goto(target)
+      const reconnect = page.getByRole('button', { name: '重新连接设备', exact: true })
+      await reconnect.waitFor()
+      assert.equal(await page.getByRole('heading', { name: '设备会话已失效', exact: true }).isVisible(), true)
+      assert.equal(await cards().count(), 0)
+      assert.equal(requests.slice(requestStart).some(row => row.key === RECONNECT), false, 'A stale cookie requires an explicit action')
+      assert.equal(requests.slice(requestStart).some(row => row.key === '/api/search'), false, 'No protected content request is started')
+      let releaseRequest
+      const gate = new Promise(resolve => { releaseRequest = resolve })
+      await page.route(url => url.pathname === RECONNECT, async route => {
+        await gate
+        await route.continue()
+      }, { times: 1 })
+      const intercepted = page.waitForRequest(request => new URL(request.url()).pathname === RECONNECT)
+      const reloaded = page.waitForEvent('framenavigated', { predicate: frame => frame === page.mainFrame() && frame.url() === target })
+      try {
+        await reconnect.click()
+        const pending = await intercepted
+        assert.equal(pending.method(), 'POST')
+        assert.equal(pending.headers()['x-viewing-reconnect'], 'browser')
+        assert.equal(await reconnect.isDisabled(), true)
+        assert.equal(await cards().count(), 0)
+      } finally { releaseRequest() }
+      await reloaded
+      await expectIds([101, 103])
+      const requestRows = requests.slice(requestStart)
+      const reconnectIndex = requestRows.findIndex(row => row.key === RECONNECT)
+      assert.equal(requestRows[reconnectIndex].cookie, staleCookie)
+      assert.deepEqual(requestRows.slice(reconnectIndex + 1, reconnectIndex + 2).map(row => row.key), [SESSION], 'The browser verifies its new cookie before reload')
+      assert.equal(requestRows.some(row => row.key === '/api/viewing/unlock'), false)
+      const cookie = (await context.cookies(base)).find(value => value.name === VIEWING_COOKIE)
+      assert.notEqual(cookie?.value, staleCookie)
+      assert.equal(cookie?.httpOnly, true)
+      assert.equal(cookie?.sameSite, 'Strict')
+      assert.equal(sessions.get(cookie.value).management_unlocked, false)
+      assert.equal(page.url(), target)
+      pass('stale browser session requires an explicit, verified reconnect and returns to the same location')
     }
     await go('/')
     await expectIds([101, 103])

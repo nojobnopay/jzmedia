@@ -12,8 +12,10 @@ const entry = (number, state = 'ready') => ({ id: 'cache_' + number, task_id: 'c
   downloaded_bytes: 1024, total_bytes: 2048, completed_resources: 1, total_resources: 2, speed_bytes_per_second: 512, error_code: '' })
 const show = count => ({ source: { id: SOURCE, name: '合成来源' }, item: { id: ITEM, title: '合成长剧', kind: 'tv' },
   lines: [{ id: LINE, label: '高清', entries: Array.from({ length: count }, (_, index) => ({ label: `第${index + 1}集`, supported: true, identity: identity(index + 1) })) }] })
-const list = entries => ({ enabled: true, storage: { used_bytes: 1024, available_bytes: 1024 ** 3, min_free_bytes: 1024 ** 2, ok: true },
-  items: [{ item_id: ITEM, source_id: SOURCE, title: '合成长剧', source_name: '合成来源', ready_count: entries.filter(value => value.state === 'ready').length, total_count: entries.length, entries }] })
+const LIST_PATH = '/api/online/cache/items?include_storage=false', STORAGE_PATH = '/api/online/cache/storage'
+const storage = { used_bytes: 1024, available_bytes: 1024 ** 3, min_free_bytes: 1024 ** 2, ok: true }
+const list = entries => ({ enabled: true,
+  items: entries.length ? [{ item_id: ITEM, source_id: SOURCE, title: '合成长剧', source_name: '合成来源', ready_count: entries.filter(value => value.state === 'ready').length, total_count: entries.length, entries }] : [] })
 
 test('cache status, progress and artwork keep opaque local identities and unknown totals', () => {
   assert.equal(cache.onlineCacheState('paused'), '已暂停')
@@ -34,10 +36,11 @@ test('cache client replaces reads, treats only lookup 404 as a miss and cancels 
   const client = cache.createOnlineCacheClient({ authorize: () => permission.promise, request: async (path, options) => {
     calls.push({ path, options })
     if (path.includes('/lookup?')) throw { status: 404 }
-    if (path.endsWith('/items')) return pending.promise
+    if (path === LIST_PATH) return pending.promise
     return { tasks: [] }
   } })
   const old = client.list()
+  assert.equal(calls[0].options.timeout, 15000, 'large inventories get the full cache read deadline')
   assert.equal(await client.lookup(SOURCE, 'show'), null)
   pending.resolve(list([entry(1)])); assert.equal(await old, null)
   const mutation = client.enqueue({ source_id: SOURCE, item_id: ITEM, line_id: LINE, episode_ids: [identity(2).episode_id] })
@@ -97,13 +100,15 @@ test('cache list pauses and resumes a task, preserves partial delete failures an
   rows[2].error_code = 'online_cache_corrupt'
   const writes = []
   const ui = await component(t, 'OnlineCacheView', {}, async (path, options) => {
-    if (!options.method) return list(rows)
+    if (path === STORAGE_PATH) return storage
+    if (path === LIST_PATH) return list(rows)
     const body = JSON.parse(options.body); writes.push({ path, body })
     if (path.endsWith('/actions')) { rows = rows.map(row => row.id === 'cache_2' ? { ...row, state: body.action === 'resume' ? 'paused' : 'queued' } : row); return { ok: true } }
     if (path.endsWith('/delete')) { rows = rows.filter(row => row.id !== 'cache_2'); return { results: body.ids.map(id => ({ id, deleted: id === 'cache_2', error_code: id === 'cache_2' ? '' : 'online_cache_in_use' })) } }
     throw new Error('unexpected request')
   })
   assert.match(ui.text(), /1.0 KiB/)
+  button(ui, '展开分集').props.onClick(); await flush()
   assert.match(ui.text(), /损坏/)
   await button(ui, '继续缓存').props.onClick(); await flush()
   assert.equal(writes[0].body.action, 'resume')
@@ -122,8 +127,10 @@ test('cache list pauses and resumes a task, preserves partial delete failures an
 })
 
 test('disabling online playback keeps cache inspection, pause and confirmed deletion available', async t => {
-  const ui = await component(t, 'OnlineCacheView', {}, async () => ({ ...list([entry(1), entry(2, 'paused'), entry(3, 'failed'), entry(4, 'downloading')]), enabled: false }))
+  const ui = await component(t, 'OnlineCacheView', {}, async path => path === STORAGE_PATH ? storage
+    : { ...list([entry(1), entry(2, 'paused'), entry(3, 'failed'), entry(4, 'downloading')]), enabled: false })
   assert.match(ui.text(), /在线点播已关闭，可删除缓存/)
+  button(ui, '展开分集').props.onClick(); await flush()
   assert.equal(button(ui, '播放').props.disabled, true)
   assert.equal(button(ui, '继续缓存').props.disabled, true)
   assert.equal(button(ui, '重试').props.disabled, true)
@@ -131,4 +138,192 @@ test('disabling online playback keeps cache inspection, pause and confirmed dele
   assert.equal(button(ui, '删除整剧').props.disabled, false)
   button(ui, '删除整剧').props.onClick(); await flush()
   assert.ok(ui.find(node => node.props['data-online-cache-delete-confirm'] !== undefined))
+})
+
+test('a many-episode cache group starts collapsed with summary, and restores the selected range on refresh', async t => {
+  let entries = Array.from({ length: 123 }, (_, index) => entry(index + 1))
+  entries[120] = entry(121, 'downloading')
+  entries[121] = entry(122, 'failed')
+  entries[122] = entry(123, 'queued')
+  const ui = await component(t, 'OnlineCacheView', {}, async path => path === STORAGE_PATH ? storage : list(entries))
+  const toggle = () => ui.find(node => node.props['data-online-cache-toggle'] === ITEM)
+  const rendered = () => ui.all().filter(node => node.props['data-online-cache-entry'] !== undefined)
+  const summary = () => nodeText(ui.find(node => node.props['data-online-cache-summary'] !== undefined))
+  assert.match(summary(), /120 \/ 123 集已缓存/)
+  assert.match(summary(), /1 集正在缓存 · 1 集等待缓存 · 1 集缓存失败/)
+  assert.equal(toggle().props['aria-expanded'], false)
+  assert.equal(ui.find(node => node.props.id === toggle().props['aria-controls']).props.hidden, true)
+  assert.equal(rendered().length, 0)
+  toggle().props.onClick(); await flush()
+  assert.equal(toggle().props['aria-expanded'], true)
+  assert.equal(rendered().length, 50)
+  ui.find(node => node.type === 'select').props.onChange({ target: { value: '2' } }); await flush()
+  assert.equal(rendered().length, 23)
+  assert.equal(rendered()[0].props['data-online-cache-entry'], 'cache_101')
+  entries = entries.map(row => row.id === 'cache_123' ? entry(123) : row)
+  button(ui, '刷新缓存').props.onClick(); await flush()
+  assert.match(summary(), /121 \/ 123 集已缓存/)
+  assert.doesNotMatch(summary(), /等待缓存/)
+  assert.equal(toggle().props['aria-expanded'], true)
+  assert.equal(rendered()[0].props['data-online-cache-entry'], 'cache_101')
+  toggle().props.onClick(); await flush()
+  assert.equal(rendered().length, 0)
+  button(ui, '全选').props.onClick(); await flush()
+  assert.ok(button(ui, '删除所选 123 集'))
+})
+
+test('one ready episode remains directly playable without a disclosure button', async t => {
+  const played = []
+  const ui = await component(t, 'OnlineCacheView', {}, async path => path === STORAGE_PATH ? storage : list([entry(1)]),
+    { onDetail: (item, episode) => played.push([item.item_id, episode.id]) })
+  assert.equal(ui.find(node => node.props['data-online-cache-toggle'] !== undefined), undefined)
+  button(ui, '播放').props.onClick()
+  assert.deepEqual(played, [[ITEM, 'cache_1']])
+})
+
+test('cache list recovers once and remains usable while disk capacity is pending or unavailable', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const slowStorage = deferred()
+  let listReads = 0, storageReads = 0
+  const ui = await component(t, 'OnlineCacheView', {}, async path => {
+    if (path === STORAGE_PATH) return ++storageReads === 1 ? slowStorage.promise : storage
+    assert.equal(path, LIST_PATH)
+    if (++listReads === 1) throw { status: 503, code: 'online_cache_unavailable' }
+    return list([entry(1)])
+  })
+  assert.match(ui.text(), /正在读取本地缓存/)
+  assert.doesNotMatch(ui.text(), /还没有本地缓存/)
+  assert.equal(storageReads, 0, 'the initial inventory takes priority over disk usage')
+  t.mock.timers.tick(400); await flush()
+  assert.equal(listReads, 2)
+  assert.ok(button(ui, '打开缓存剧集'))
+  assert.match(ui.text(), /正在读取缓存容量/)
+  slowStorage.reject(new Error('unavailable')); await flush()
+  assert.match(ui.text(), /暂时无法读取缓存容量/)
+  assert.ok(button(ui, '打开缓存剧集'))
+  button(ui, '重试读取容量').props.onClick(); await flush()
+  assert.match(ui.text(), /已用 1.0 KiB/)
+  assert.equal(listReads, 2)
+})
+
+test('a failed cache refresh keeps the last list visible until the user retries', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let listReads = 0
+  const ui = await component(t, 'OnlineCacheView', {}, async path => {
+    if (path === STORAGE_PATH) return storage
+    assert.equal(path, LIST_PATH)
+    if ([2, 3].includes(++listReads)) throw { status: 503, code: 'online_cache_unavailable' }
+    return list(listReads === 1 ? [entry(1)] : [])
+  })
+  button(ui, '刷新缓存').props.onClick(); await flush()
+  t.mock.timers.tick(400); await flush()
+  assert.match(ui.text(), /更新缓存列表失败/)
+  assert.ok(button(ui, '打开缓存剧集'))
+  t.mock.timers.tick(10000); await flush()
+  assert.equal(listReads, 3)
+  button(ui, '刷新缓存').props.onClick(); await flush()
+  assert.match(ui.text(), /还没有本地缓存/)
+  assert.doesNotMatch(ui.text(), /更新缓存列表失败/)
+})
+
+test('a denied capacity read drops the cached list, open confirmation and pending refresh', async t => {
+  const capacity = deferred(), refresh = deferred(), signals = [], snapshots = []
+  const ui = await component(t, 'OnlineCacheView', {}, async (path, options) => {
+    if (path === STORAGE_PATH) return capacity.promise
+    signals.push(options.signal)
+    return signals.length === 1 ? list([entry(1)]) : refresh.promise
+  }, { onListed: value => snapshots.push(value) })
+  button(ui, '刷新缓存').props.onClick(); await flush()
+  button(ui, '删除整剧').props.onClick(); await flush()
+  assert.ok(button(ui, '确认删除 1 集'))
+  capacity.reject({ status: 403 }); await flush()
+  assert.equal(signals[1].aborted, true)
+  refresh.resolve(list([entry(1)])); await flush()
+  assert.equal(snapshots.at(-1), null)
+  assert.doesNotMatch(ui.text(), /合成长剧|确认删除|读取缓存容量/)
+  assert.match(ui.text(), /当前观看身份无法读取/)
+})
+
+test('a denied list refresh cancels a pending capacity response', async t => {
+  const capacity = deferred()
+  let listReads = 0, capacitySignal
+  const ui = await component(t, 'OnlineCacheView', {}, async (path, options) => {
+    if (path === STORAGE_PATH) { capacitySignal = options.signal; return capacity.promise }
+    if (listReads++) throw { status: 401 }
+    return list([entry(1)])
+  })
+  button(ui, '刷新缓存').props.onClick(); await flush()
+  assert.equal(capacitySignal.aborted, true)
+  capacity.resolve(storage); await flush()
+  assert.doesNotMatch(ui.text(), /合成长剧|磁盘可用|读取缓存容量/)
+  assert.match(ui.text(), /当前观看身份无法读取/)
+})
+
+test('a list response cancelled by hiding the page cannot end the new loading state', async t => {
+  const document = new globalThis.EventTarget()
+  document.hidden = false
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: document })
+  t.after(() => {
+    if (descriptor) Object.defineProperty(globalThis, 'document', descriptor)
+    else delete globalThis.document
+  })
+  const first = deferred(), next = deferred(), signals = []
+  const ui = await component(t, 'OnlineCacheView', {}, async (path, options) => {
+    if (path === STORAGE_PATH) return storage
+    assert.equal(path, LIST_PATH)
+    signals.push(options.signal)
+    return signals.length === 1 ? first.promise : next.promise
+  })
+  document.hidden = true; document.dispatchEvent(new Event('visibilitychange'))
+  document.hidden = false; document.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(signals.length, 2)
+  assert.equal(signals[0].aborted, true)
+  first.resolve(list([entry(1)])); await flush()
+  assert.match(ui.text(), /正在读取本地缓存/)
+  assert.equal(button(ui, '刷新缓存').props.disabled, true)
+  next.resolve(list([entry(2)])); await flush()
+  assert.equal(ui.find(node => node.props['data-online-cache-entry'] === 'cache_1'), undefined)
+  assert.ok(ui.find(node => node.props['data-online-cache-entry'] === 'cache_2'))
+})
+
+test('active progress refreshes more frequently than disk capacity', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  let listReads = 0, storageReads = 0
+  await component(t, 'OnlineCacheView', {}, async path => {
+    if (path === STORAGE_PATH) { storageReads++; return storage }
+    assert.equal(path, LIST_PATH)
+    listReads++
+    return list([entry(1, 'downloading')])
+  })
+  for (let interval = 1; interval <= 7; interval++) {
+    t.mock.timers.tick(2000); await flush()
+    assert.equal(listReads, interval + 1)
+    assert.equal(storageReads, 1)
+  }
+  t.mock.timers.tick(2000); await flush()
+  assert.equal(listReads, 9)
+  assert.equal(storageReads, 2)
+})
+
+test('cache deletion replaces an older capacity read', async t => {
+  const staleStorage = deferred(), signals = []
+  let rows = [entry(1)]
+  const ui = await component(t, 'OnlineCacheView', {}, async (path, options) => {
+    if (path === STORAGE_PATH) {
+      signals.push(options.signal)
+      return signals.length === 1 ? staleStorage.promise : { ...storage, used_bytes: 0 }
+    }
+    if (path === LIST_PATH) return list(rows)
+    assert.equal(path, '/api/online/cache/entries/delete')
+    rows = []
+    return { results: [{ id: 'cache_1', deleted: true }] }
+  })
+  button(ui, '删除整剧').props.onClick(); await flush()
+  await button(ui, '确认删除 1 集').props.onClick(); await flush()
+  assert.equal(signals.length, 2)
+  assert.equal(signals[0].aborted, true)
+  assert.match(ui.text(), /已用 0 B/)
+  staleStorage.resolve(storage); await flush()
+  assert.match(ui.text(), /已用 0 B/)
 })

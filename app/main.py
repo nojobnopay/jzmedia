@@ -126,8 +126,9 @@ def _request_token(request) -> str:
 
 @app.middleware("http")
 async def _auth_write(request, call_next):
-    viewing_auth = request.url.path in {"/api/viewing/mode", "/api/viewing/unlock",
-                                        "/api/viewing/lock", "/api/viewing/activity"}
+    viewing_auth = (request.url.path in {"/api/viewing/mode", "/api/viewing/unlock",
+                                         "/api/viewing/lock", "/api/viewing/activity"}
+                    or request.method == "POST" and request.url.path == "/api/viewing/reconnect")
     if request.method in _WRITE_METHODS and request.url.path.startswith("/api") and not viewing_auth:
         token = await run_in_threadpool(config.effective_jzmedia_token)
         if token and not hmac.compare_digest(_request_token(request).encode("utf-8"),

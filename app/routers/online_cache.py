@@ -84,9 +84,17 @@ def _access(request, *, require_enabled=True):
 
 
 @router.get("/items")
-def items(request: Request):
+def items(request: Request, include_storage: bool = True, include_entries: bool = True):
     _access(request, require_enabled=False)
-    return {**cache.list_items(), "enabled": service._state()["enabled"]}
+    # Encode the already-public JSON data once on this request's worker thread.
+    listing = cache.list_items(include_storage=include_storage, include_entries=include_entries)
+    return JSONResponse({**listing, "enabled": service._state()["enabled"]})
+
+
+@router.get("/storage")
+def storage(request: Request):
+    _access(request, require_enabled=False)
+    return cache.storage_info()
 
 
 @router.get("/items/{item_id}")

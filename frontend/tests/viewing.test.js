@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { viewing, applyViewingSession, refreshViewing, changeViewingMode, ensureManagement,
+import { viewing, applyViewingSession, refreshViewing, reconnectViewing, changeViewingMode, ensureManagement, startViewingLifecycle,
   requestProtection, submitProtection, cancelProtection, registerViewingPlaybackCleanup, setViewingChangeHandler,
   idleExpired, lockViewingLocally, lockViewing } from '../src/viewing.js'
 import { saveBrowse, readBrowse, clearBrowse } from '../src/browseHistory.js'
@@ -8,7 +8,8 @@ import { saveBrowse, readBrowse, clearBrowse } from '../src/browseHistory.js'
 const session = (extra = {}) => ({ mode: 'normal', enabled: true, management_unlocked: false, generation: 1, expires_at: 0, ...extra })
 function reset(extra = {}) {
   cancelProtection()
-  Object.assign(viewing, { ready: false, revision: 0, enabled: false, prompt: null, promptBusy: false, promptError: '', locallyLocked: false, suspended: false, ...extra })
+  Object.assign(viewing, { ready: false, revision: 0, enabled: false, prompt: null, promptBusy: false, promptError: '',
+    notice: '', error: '', locallyLocked: false, suspended: false, reconnectRequired: false, reconnecting: false, ...extra })
   setViewingChangeHandler(null)
   clearBrowse()
 }
@@ -163,4 +164,128 @@ test('playback is saved before permission changes and stale refreshes cannot res
   await refresh
   assert.deepEqual(order, ['saved-playback', 'mode-request'])
   assert.equal(viewing.mode, 'private')
+})
+
+const reply = data => ({ ok: true, json: async () => data })
+const invalid = (code = 'viewing_session_invalid', status = 401) => ({ ok: false, status,
+  text: async () => JSON.stringify({ detail: '测试会话已失效', code }) })
+
+function lifecycleHarness(t) {
+  const events = new Map(), timers = new Map()
+  const addEventListener = (name, listener) => events.set(name, listener)
+  const removeEventListener = name => events.delete(name)
+  const globals = {
+    window: { addEventListener, removeEventListener, setInterval(callback, delay) { timers.set(delay, callback); return delay }, clearInterval() {} },
+    document: { addEventListener, removeEventListener, visibilityState: 'visible', querySelectorAll: () => [] },
+  }
+  const descriptors = Object.keys(globals).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)])
+  for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, { configurable: true, value })
+  const stop = startViewingLifecycle()
+  t.after(() => {
+    stop()
+    for (const [name, descriptor] of descriptors) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor)
+      else delete globalThis[name]
+    }
+  })
+  return { report: code => events.get('jzmedia:viewing-error')({ detail: { code } }), heartbeat: () => timers.get(30000)() }
+}
+
+test('invalid browser bootstrap stays closed and only explicit reconnect verifies the new cookie', async t => {
+  reset()
+  const requests = []
+  let releaseReconnect, verified = false
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    requests.push({ path, method: options.method || 'GET', headers: options.headers })
+    if (path.endsWith('/reconnect')) return new Promise(resolve => { releaseReconnect = () => resolve(reply(session())) })
+    return verified ? reply(session()) : invalid()
+  })
+  await assert.rejects(refreshViewing(), { code: 'viewing_session_invalid' })
+  assert.equal(viewing.ready, false)
+  assert.equal(viewing.reconnectRequired, true)
+  assert.equal(await requestProtection(), false)
+  await assert.rejects(refreshViewing(), { code: 'viewing_session_invalid' })
+  assert.deepEqual(requests.map(item => item.path), ['/api/viewing/session'])
+
+  const reconnect = reconnectViewing()
+  assert.equal(reconnect, reconnectViewing(), 'Concurrent reconnect calls share a single request')
+  assert.equal(viewing.reconnecting, true)
+  assert.equal(requests[1].method, 'POST')
+  assert.equal(requests[1].headers['X-Viewing-Reconnect'], 'browser')
+  releaseReconnect()
+  assert.equal(await reconnect, false, 'A POST response is insufficient until the browser sends a valid cookie')
+  assert.equal(viewing.reconnecting, false)
+  assert.match(viewing.error, /重新连接设备失败/)
+  assert.equal(viewing.ready, false)
+
+  verified = true
+  const retry = reconnectViewing()
+  releaseReconnect()
+  assert.equal(await retry, true)
+  assert.deepEqual(requests.map(item => item.path), ['/api/viewing/session', '/api/viewing/reconnect', '/api/viewing/session',
+    '/api/viewing/reconnect', '/api/viewing/session'])
+  assert.equal(viewing.error, '')
+  assert.equal(viewing.ready, false, 'Only the refreshed page may mount content from the new device scope')
+})
+
+test('a concurrent tab reconnect can be confirmed by GET without replacing its valid session', async t => {
+  reset({ reconnectRequired: true })
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async path => {
+    requests.push(path)
+    return path.endsWith('/reconnect') ? invalid('viewing_reconnect_unavailable', 409) : reply(session({ mode: 'children' }))
+  })
+  assert.equal(await reconnectViewing(), true)
+  assert.equal(viewing.ready, false)
+  assert.deepEqual(requests, ['/api/viewing/reconnect', '/api/viewing/session'])
+})
+
+test('silent invalid heartbeat hides the old scope and ignores late session successes and permission prompts', async t => {
+  reset()
+  applyViewingSession(session({ mode: 'private', management_unlocked: true }))
+  saveBrowse('private', { path: '/', mediaId: 1, query: {}, items: [{ id: 2 }] })
+  const prompt = requestProtection('unlock')
+  let releaseRefresh, stoppedPlayback = 0
+  const stop = registerViewingPlaybackCleanup(() => { stoppedPlayback++ })
+  t.after(stop)
+  t.mock.method(globalThis, 'fetch', async path => path.endsWith('/activity') ? invalid() : new Promise(resolve => {
+    releaseRefresh = () => resolve(reply(session({ mode: 'private', management_unlocked: true })))
+  }))
+  const lifecycle = lifecycleHarness(t)
+  const refresh = refreshViewing()
+  await lifecycle.heartbeat()
+  assert.equal(viewing.reconnectRequired, true)
+  assert.equal(viewing.ready, false)
+  assert.equal(viewing.management_unlocked, false)
+  assert.equal(viewing.prompt, null)
+  assert.equal(await prompt, false)
+  assert.equal(readBrowse('private'), null)
+  assert.equal(stoppedPlayback, 1)
+
+  releaseRefresh()
+  await refresh
+  lifecycle.report('viewing_locked')
+  lifecycle.report('management_required')
+  applyViewingSession(session({ mode: 'private', management_unlocked: true }), { authorized: true })
+  assert.equal(viewing.ready, false)
+  assert.equal(viewing.notice, '')
+  assert.equal(viewing.mode, 'normal')
+  assert.equal(viewing.prompt, null)
+})
+
+test('an invalid online playback scope causes a device check and preserves a valid children session', async t => {
+  reset()
+  applyViewingSession(session({ mode: 'children' }))
+  const lifecycle = lifecycleHarness(t)
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async path => {
+    requests.push(path)
+    return reply(session({ mode: 'children' }))
+  })
+  lifecycle.report('viewing_session_invalid')
+  await refreshViewing()
+  assert.deepEqual(requests, ['/api/viewing/session'])
+  assert.equal(viewing.mode, 'children')
+  assert.equal(viewing.ready, true)
+  assert.equal(viewing.reconnectRequired, false)
 })

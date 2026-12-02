@@ -203,7 +203,7 @@ internal fun OnlineDetailScreen(
     notice: String,
     ui: OnlineDetailUiState,
     focusMemory: FocusMemory,
-    allowInitialFocus: Boolean,
+    allowInitialFocus: (() -> Boolean)?,
     onSelectLine: (String) -> Unit,
     onPlay: (OnlineEntry) -> Unit,
     onFavorite: (OnlineItemState) -> Unit,
@@ -288,7 +288,7 @@ internal fun OnlineDetailScreen(
             fun discard() {
                 if (ui.focusRevision == requestRevision && ui.pendingFocus == pending) ui.clearPendingFocus()
             }
-            if (!onlineDetailFocusAllowed(ui.lastFocusKey, pending, allowInitialFocus) || !ui.focusContextCurrent(focusMemory)) {
+            if (!onlineDetailFocusAllowed(ui.lastFocusKey, pending, allowInitialFocus?.invoke() != false) || !ui.focusContextCurrent(focusMemory)) {
                 discard(); return@LaunchedEffect
             }
             val wanted = pending ?: ui.lastFocusKey.ifBlank {
@@ -296,8 +296,10 @@ internal fun OnlineDetailScreen(
             }
             val before = ui.focusVersion
             val sharedBefore = focusMemory.revision
+            val initial = pending == null && ui.lastFocusKey.isBlank()
             fun stillCurrent(): Boolean = ui.focusRevision == requestRevision && ui.pendingFocus == pending &&
-                ui.focusContextCurrent(focusMemory) && onlineDetailFocusCurrent(before, ui.focusVersion, sharedBefore, focusMemory.revision)
+                ui.focusContextCurrent(focusMemory) && if (initial && allowInitialFocus != null) before == ui.focusVersion && allowInitialFocus()
+                else onlineDetailFocusCurrent(before, ui.focusVersion, sharedBefore, focusMemory.revision)
             withFrameNanos { }
             if (!stillCurrent()) { discard(); return@LaunchedEffect }
             if (descriptionDialog || moreDialog || entryInfoDialog) return@LaunchedEffect

@@ -8,6 +8,7 @@ import time
 
 from .. import viewing
 from . import _base
+from .online_cache_schema import CACHE_SUMMARY, INLINE_TITLE, SNAPSHOT_TITLE
 
 
 @contextmanager
@@ -17,18 +18,22 @@ def _connection():
         yield connection
 
 
-def _row(row, connection, snapshots=None):
+@contextmanager
+def _read():
+    with viewing.unrestricted(), closing(_base._conn()) as connection:
+        connection.execute("BEGIN")
+        yield connection
+
+
+def _row(row, connection):
     if row is None:
         return None
     value = {**json.loads(row["payload"]), "id": row["id"], "state": row["state"],
              "created_at": row["created_at"], "updated_at": row["updated_at"]}
     if value.get("detail_id"):
-        if snapshots is not None:
-            value["detail"] = snapshots[value["detail_id"]]
-        else:
-            snapshot = connection.execute("SELECT payload FROM online_cache_snapshots WHERE id=?",
-                                          (value["detail_id"],)).fetchone()
-            value["detail"] = json.loads(snapshot["payload"])
+        snapshot = connection.execute("SELECT payload FROM online_cache_snapshots WHERE id=?",
+                                      (value["detail_id"],)).fetchone()
+        value["detail"] = json.loads(snapshot["payload"])
     return value
 
 
@@ -46,7 +51,7 @@ def save_snapshot(detail):
 
 def root_identity(initial=None):
     """Keep mount identity even after the final download has been deleted."""
-    with _connection() as connection:
+    with (_read() if initial is None else _connection()) as connection:
         row = connection.execute("SELECT value FROM app_settings WHERE key='online_cache_root_identity'").fetchone()
         if row is not None:
             if not re.fullmatch(r"[0-9a-f]{32}", row["value"]):
@@ -68,17 +73,69 @@ def _dump(connection, value):
     return json.dumps(value, ensure_ascii=False)
 
 
-def rows():
-    with _connection() as connection:
-        snapshots = {row["id"]: json.loads(row["payload"]) for row in connection.execute(
-            "SELECT * FROM online_cache_snapshots")}
-        return [_row(row, connection, snapshots) for row in connection.execute(
-            "SELECT * FROM online_cache_tasks ORDER BY created_at,rowid")]
+def _summary_rows(connection, item_id=None):
+    # Force the compact index even when the planner favours the single-column
+    # item index. The latter would fetch and parse the original large payloads.
+    sql = (f"SELECT id,state,{CACHE_SUMMARY} AS summary,{INLINE_TITLE} AS inline_title "
+           "FROM online_cache_tasks INDEXED BY idx_online_cache_summary ")
+    if item_id is not None:
+        sql += "WHERE item_id=? "
+    cursor = connection.execute(sql + "ORDER BY created_at,rowid", () if item_id is None else (item_id,))
+    for row in cursor:
+        yield {**json.loads(row["summary"]), "id": row["id"], "state": row["state"], "title": row["inline_title"]}
+
+
+def summary_rows(item_id=None):
+    with _read() as connection:
+        return list(_summary_rows(connection, item_id))
+
+
+def list_rows():
+    with _read() as connection:
+        titles = dict(connection.execute(f"SELECT id,{SNAPSHOT_TITLE} FROM online_cache_snapshots "
+                                         "INDEXED BY idx_online_cache_titles"))
+        rows = list(_summary_rows(connection))
+        for row in rows:
+            if row.get("detail_id"):
+                row["title"] = titles[row["detail_id"]]
+        return rows
+
+
+def item_rows(item_id):
+    with _read() as connection:
+        rows = list(_summary_rows(connection, item_id))
+        snapshots = {}
+        for row in rows:
+            key = row.get("detail_id")
+            if key:
+                if key not in snapshots:
+                    snapshot = connection.execute("SELECT payload FROM online_cache_snapshots WHERE id=?", (key,))
+                    snapshots[key] = json.loads(snapshot.fetchone()[0])
+                row["detail"] = snapshots[key]
+            else:
+                # Older rows may still contain the original inline snapshot.
+                detail = connection.execute("SELECT json_extract(payload,'$.detail') FROM online_cache_tasks "
+                                            "WHERE id=?", (row["id"],))
+                row["detail"] = json.loads(detail.fetchone()[0])
+        return rows
+
+
+def _find(query, params=()):
+    with _read() as connection:
+        return _row(connection.execute(query, params).fetchone(), connection)
 
 
 def get(task_id):
-    with _connection() as connection:
-        return _row(connection.execute("SELECT * FROM online_cache_tasks WHERE id=?", (task_id,)).fetchone(), connection)
+    return _find("SELECT * FROM online_cache_tasks WHERE id=?", (task_id,))
+
+
+def by_identity(identity_key):
+    return _find("SELECT * FROM online_cache_tasks WHERE identity_key=?", (identity_key,))
+
+
+def next_queued():
+    return _find("SELECT * FROM online_cache_tasks WHERE rowid=(SELECT rowid FROM online_cache_tasks "
+                 "WHERE state='queued' ORDER BY created_at,rowid LIMIT 1)")
 
 
 def insert(value, identity_key):
@@ -107,6 +164,19 @@ def update(task_id, *, expected_state=None, **changes):
         return value
 
 
+def update_progress(task_id, *, downloaded, total, resources, completed, speed, package=None):
+    # Keep the final checkpoint after a pause or stop, with zero transfer speed.
+    changes = ("'$.downloaded_bytes',?,'$.total_bytes',?,'$.total_resources',?,"
+               "'$.completed_resources',?,'$.speed_bytes_per_second',CASE WHEN state='downloading' THEN ? ELSE 0 END")
+    values = [downloaded, total, resources, completed, speed]
+    if package is not None:
+        changes += ",'$.package',json(?)"
+        values.append(json.dumps(package, ensure_ascii=False, separators=(",", ":")))
+    with _connection() as connection:
+        connection.execute(f"UPDATE online_cache_tasks SET payload=json_set(payload,{changes}),updated_at=? WHERE id=?",
+                           (*values, int(time.time()), task_id))
+
+
 def remove(task_id):
     with _connection() as connection:
         connection.execute("DELETE FROM online_cache_tasks WHERE id=?", (task_id,))
@@ -116,4 +186,5 @@ def remove(task_id):
 
 def recover():
     with _connection() as connection:
-        connection.execute("UPDATE online_cache_tasks SET state='queued' WHERE state='downloading'")
+        connection.execute("UPDATE online_cache_tasks SET state='queued',"
+                           "payload=json_set(payload,'$.speed_bytes_per_second',0) WHERE state='downloading'")

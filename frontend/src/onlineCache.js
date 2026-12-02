@@ -82,7 +82,7 @@ function checkedDetail(value, expectedItem = '', expectedSource = '') {
 export function createOnlineCacheClient({ request = api, authorize = async () => true } = {}) {
   let generation = 0, pending = null, closed = false
   const mutations = new Set()
-  async function read(path, parse = value => value) {
+  async function read(path, parse) {
     if (closed) return null
     const turn = ++generation
     pending?.abort()
@@ -106,14 +106,19 @@ export function createOnlineCacheClient({ request = api, authorize = async () =>
     finally { mutations.delete(controller) }
   }
   function id(value) { if (!opaque(value)) throw new Error('invalid cache identity'); return encodeURIComponent(value) }
-  function cancel() { generation++; pending?.abort(); pending = null; mutations.forEach(controller => controller.abort()) }
+  function cancelRead() { generation++; pending?.abort(); pending = null }
+  function cancel() { cancelRead(); mutations.forEach(controller => controller.abort()) }
   return {
-    list: () => read('/items', value => {
-      if (!Array.isArray(value?.items) || !value.storage) throw new Error('invalid cache response')
+    list: () => read('/items?include_storage=false', value => {
+      if (!Array.isArray(value?.items)) throw new Error('invalid cache response')
       value.items.forEach(item => {
-        if (!opaque(item.item_id) || !Array.isArray(item.entries)) throw new Error('invalid cache response')
+        if (!opaque(item?.item_id) || !Array.isArray(item.entries)) throw new Error('invalid cache response')
         item.entries.forEach(entry => { checkedEntry(entry); if (entry.identity.item_id !== item.item_id || entry.identity.source_id !== item.source_id) throw new Error('invalid cache response') })
       })
+      return value
+    }),
+    storage: () => read('/storage', value => {
+      if (typeof value?.ok !== 'boolean') throw new Error('invalid cache storage response')
       return value
     }),
     detail: item => read('/items/' + id(item), value => checkedDetail(value, item)),
@@ -124,6 +129,6 @@ export function createOnlineCacheClient({ request = api, authorize = async () =>
     enqueue: selection => mutate('/tasks', selection),
     action: (task, action) => { if (!['pause', 'resume', 'retry'].includes(action)) throw new Error('invalid cache action'); return mutate('/tasks/' + id(task) + '/actions', { action }) },
     remove: ids => { if (!Array.isArray(ids) || !ids.length || ids.some(value => !opaque(value))) throw new Error('invalid cache selection'); return mutate('/entries/delete', { ids: [...new Set(ids)] }) },
-    cancel, close() { closed = true; cancel() },
+    cancelRead, cancel, close() { closed = true; cancel() },
   }
 }

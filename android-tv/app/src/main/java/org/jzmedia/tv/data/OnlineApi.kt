@@ -2,6 +2,7 @@ package org.jzmedia.tv.data
 
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -80,11 +81,16 @@ class OnlineApi(val api: JzApi) {
             OnlineDetail.fromJson(it).also { result -> require(result.source.id == sourceId) }
         }
     }
-    suspend fun cacheLibrary(): OnlineCacheLibrary = read("GET", "/api/online/cache/items", parser = OnlineCacheLibrary::fromJson)
+    // Older servers include the entire episode list. Decode it off the TV's UI thread.
+    private suspend fun <T> readCache(path: String, parser: (JSONObject) -> T): T = withContext(Dispatchers.Default) {
+        read("GET", "/api/online/cache/$path", parser = parser)
+    }
+    suspend fun cacheLibrary(): OnlineCacheLibrary =
+        readCache("items?include_storage=false&include_entries=false", OnlineCacheLibrary::fromJson)
 
     suspend fun cacheDetail(itemId: String): OnlineCacheDetail {
         checkedOnlineItem(itemId)
-        return read("GET", "/api/online/cache/items/$itemId") {
+        return readCache("items/$itemId") {
             OnlineCacheDetail.fromJson(it).also { result -> require(result.detail.item.id == itemId) }
         }
     }
@@ -92,7 +98,7 @@ class OnlineApi(val api: JzApi) {
     suspend fun cacheLookup(sourceId: String, externalId: String): OnlineCacheDetail? {
         checkedOnlineSource(sourceId); checkedOnlineCatalogExternal(externalId)
         return try {
-            read("GET", queryPath("/api/online/cache/lookup", linkedMapOf("source_id" to sourceId, "external_id" to externalId))) {
+            readCache(queryPath("lookup", linkedMapOf("source_id" to sourceId, "external_id" to externalId))) {
                 OnlineCacheDetail.fromJson(it).also { result ->
                     require(result.detail.source.id == sourceId && result.externalId == externalId)
                 }

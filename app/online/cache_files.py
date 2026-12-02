@@ -115,6 +115,30 @@ def directory(cache_id, *, create=False):
         raise CacheError("online_cache_storage_unavailable", 503) from None
 
 
+def occupied_bytes(cache_id):
+    """Inventory regular package files, including partial downloads, without following links."""
+    target = directory(cache_id)
+    fd = None
+    try:
+        if os.scandir in os.supports_fd:
+            fd = os.open(target, os.O_DIRECTORY | os.O_NOFOLLOW)
+        total = 0
+        with os.scandir(fd if fd is not None else target) as entries:
+            for entry in entries:
+                if not _NAME.fullmatch(entry.name):
+                    continue
+                try:
+                    info = entry.stat(follow_symlinks=False)
+                except FileNotFoundError:
+                    continue  # A worker may publish or remove a .part during inventory.
+                if stat.S_ISREG(info.st_mode):
+                    total += info.st_size
+        return total
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
 def path(cache_id, name, *, missing=False):
     if not isinstance(name, str) or not _NAME.fullmatch(name):
         raise CacheError("online_cache_path_unsafe")
