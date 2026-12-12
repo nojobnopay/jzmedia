@@ -290,7 +290,7 @@ def test_client_handshake_is_read_only_and_validates_existing_token(monkeypatch)
     assert body["features"] == [
         "android_tv", "independent_sessions", "tv_search", "tv_actor_search", "viewing_modes",
         "tv_app_handoff", "online_vod", "online_alternatives", "online_alternatives_v2", "ai_discovery",
-        "local_watchlist",
+        "local_watchlist", "live_tv",
     ]
     assert body["auth_required"] is True
     # 局域网发现字段（additive，老客户端忽略）

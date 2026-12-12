@@ -2,7 +2,7 @@
 
 按版本倒序记录面向用户的主要变化，从 `0.26.0` 开始维护。是否已经发布，以 [GitHub Releases](https://github.com/nojobnopay/jzmedia/releases) 为准；更早版本可查阅发行页与 Git 历史。
 
-## [0.46.0]
+## [0.46.1]
 
 ### 新增
 
