@@ -35,6 +35,8 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
         private set
     var supportsOnlineVod: Boolean by mutableStateOf(initialOnlineVod)
         private set
+    var supportsLiveTv: Boolean by mutableStateOf(false)
+        private set
     var supportsAiDiscovery: Boolean by mutableStateOf(initialAiDiscovery)
         private set
     var supportsLocalWatchlist: Boolean by mutableStateOf(false)
@@ -132,6 +134,7 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
     private fun copyConnection(session: ViewingSession?, viewingCredential: String = "") =
         JzApi(baseUrl, token, session, viewingCredential, supportsOnlineVod, supportsAiDiscovery)
             .also {
+                it.supportsLiveTv = supportsLiveTv
                 it.supportsOnlineAlternatives = supportsOnlineAlternatives
                 it.supportsAlternativeTasks = supportsAlternativeTasks
                 it.supportsLocalWatchlist = supportsLocalWatchlist
@@ -139,6 +142,14 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
     fun withViewingSession(session: ViewingSession): JzApi = copyConnection(session)
     fun withViewingToken(credential: String): JzApi = copyConnection(null, credential)
     fun cancelRequests() { client.dispatcher.cancelAll(); playbackClient.dispatcher.cancelAll(); onlineClient.dispatcher.cancelAll() }
+    internal suspend fun requestLive(method: String, path: String, body: JSONObject? = null): JSONObject {
+        require(path.startsWith("/api/live/"))
+        if (!supportsLiveTv) throw ApiException(404, "请升级服务端以使用电视直播")
+        if (viewing?.mode == "children") throw ApiException(403, "儿童模式不提供电视直播")
+        val create = method == "POST" && path == "/api/live/sessions"
+        return json(method, path, body, requestClient = if (create) onlineWriteClient else client,
+            retryConnectionFailure = !create)
+    }
     internal suspend fun requestOnline(method: String, path: String, body: JSONObject? = null,
                                        scopeToken: String? = null, retryConnectionFailure: Boolean = true,
                                        cacheOnly: Boolean = false, recommendation: String? = null): JSONObject {
@@ -240,8 +251,8 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
                             if (source.request(maxBytes.toLong() + 1)) throw ApiException(0, "服务器响应过大")
                             source.readByteArray()
                         }
-                        if (method == "POST" && path in setOf("/api/online/sessions", "/api/online/playback/alternative-tasks")) {
-                            continuation.resume(bytes) { _, body, _ -> releaseUndeliveredOnlineResult(path, body) }
+                        if (method == "POST" && path in setOf("/api/online/sessions", "/api/online/playback/alternative-tasks", "/api/live/sessions")) {
+                            continuation.resume(bytes) { _, body, _ -> releaseUndeliveredResult(path, body) }
                         } else if (continuation.isActive) continuation.resume(bytes)
                     } catch (e: Exception) {
                         if (continuation.isActive) continuation.resumeWithException(
@@ -253,8 +264,8 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
             })
         }
 
-    private fun releaseUndeliveredOnlineResult(path: String, payload: ByteArray) {
-        val session = path == "/api/online/sessions"
+    private fun releaseUndeliveredResult(path: String, payload: ByteArray) {
+        val session = path.endsWith("/sessions")
         val id = runCatching { JSONObject(payload.toString(Charsets.UTF_8)).getString(if (session) "session_id" else "task_id") }
             .getOrNull() ?: return
         if ((session && !ONLINE_OPAQUE.matches(id)) || (!session && runCatching { checkedRecommendation(id) }.isFailure)) return
@@ -273,6 +284,7 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
         val check = post("/api/stream/client-check", JSONObject().put("client", "android_tv").put("protocol_version", 1))
         if (check.optInt("protocol_version") != 1) throw ApiException(0, "服务器版本不兼容，请更新 jzmedia 服务端")
         supportsOnlineVod = org.jzmedia.tv.data.supportsOnlineVod(info)
+        supportsLiveTv = supportsServerFeature(info, "live_tv")
         supportsOnlineAlternatives = supportsServerFeature(info, "online_alternatives")
         supportsAlternativeTasks = supportsServerFeature(info, "online_alternatives_v2")
         supportsAiDiscovery = supportsAiDiscovery(info)

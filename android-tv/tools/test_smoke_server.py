@@ -10,6 +10,7 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlencode
 
 from smoke_server import Fixtures, Handler, poster_bytes
@@ -57,6 +58,47 @@ class BrowseFixtureTests(unittest.TestCase):
         headers = dict(line.split(": ", 1) for line in lines[1:])
         self.assertEqual(int(headers["Content-Length"]), len(body))
         return int(lines[0].split()[1]), headers, body
+
+    def test_live_window_advances_and_session_close_only_stops_its_owner(self):
+        self.assertNotIn("live_tv", self.request("/api/stream/client-info")["features"])
+        self.fixtures = Fixtures(Path(self.temp.name), hls=True)
+        self.assertIn("live_tv", self.request("/api/stream/client-info")["features"])
+        live = self.fixtures.live
+        session = live("POST", "/api/live/sessions", {"channel_id": "demo_1"})
+        path = session["media_url"]
+        with patch("smoke_server.time.monotonic", return_value=self.fixtures.live_start):
+            code, headers, body = self.http_get(path)
+        self.assertEqual(code, 200)
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertEqual(body.count(b"#EXTINF:"), 6)
+        self.assertIn(b"#EXT-X-MEDIA-SEQUENCE:0", body)
+        self.assertNotIn(b"#EXT-X-ENDLIST", body)
+        (Path(self.temp.name) / "segment0000.m4s").write_bytes(b"fragment")
+        segment = next(row for row in body.decode().splitlines() if row.startswith("/"))
+        self.assertEqual(self.http_get(segment)[2], b"fragment")
+        with patch("smoke_server.time.monotonic", return_value=self.fixtures.live_start + 636):
+            shifted = self.http_get(path)[2]
+        self.assertIn(b"#EXT-X-MEDIA-SEQUENCE:159", shifted)
+        self.assertIn(b"#EXT-X-DISCONTINUITY\n", shifted)
+        self.assertNotIn(segment.encode(), shifted)
+        live("PUT", "/api/live/channels/demo_1/favorite", {"enabled": True})
+        live("POST", path.replace("/media", "/feedback"), {"event": "playing"})
+        saved = self.request("/api/live/channels")["channels"][0]
+        self.assertTrue(saved["favorite"])
+        self.assertGreater(saved["last_played"], 0)
+        other = live("POST", "/api/live/sessions", {"channel_id": "demo_1"})
+        live("DELETE", path.removesuffix("/media"), {})
+        self.assertEqual(self.http_get(segment)[0], 404)
+        self.assertEqual(self.http_get(other["media_url"])[0], 200)
+
+    def test_third_live_channel_requires_backup(self):
+        self.fixtures = Fixtures(Path(self.temp.name), hls=True)
+        live = self.fixtures.live
+        dead = live("POST", "/api/live/sessions", {"channel_id": "demo_3"})
+        self.assertEqual(self.http_get(dead["media_url"])[0], 404)
+        backup = live("POST", "/api/live/sessions", {"channel_id": "demo_3", "exclude_line_ids": [dead["line_id"]]})
+        self.assertEqual(backup["line_id"], "backup")
+        self.assertEqual(self.http_get(backup["media_url"])[0], 200)
 
     def test_search_chinese_initials_full_pinyin_and_partial_query(self):
         for query in ("SQ", "sqhs", "ＳＱ", "沙丘", "shaqiuhuisheng"):

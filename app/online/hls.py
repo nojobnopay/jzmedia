@@ -1,4 +1,4 @@
-"""Parse and rewrite a bounded, unencrypted HLS VOD manifest without I/O.
+"""Parse and rewrite bounded, unencrypted HLS manifests without I/O.
 
 Every external reference is handed to the session's resource registrar only
 after the whole manifest is structurally valid. The registrar owns public
@@ -207,7 +207,7 @@ def _reference(value, base, kind, byte_range=None):
     return _Reference(_absolute_uri(value, base), kind, byte_range)
 
 
-def _plan(body, base_url, *, cached=False):
+def _plan(body, base_url, *, cached=False, live=False):
     if not isinstance(body, bytes) or not body or len(body) > (OUTPUT_BYTES if cached else MANIFEST_BYTES):
         raise ManifestError("hls_manifest_size_limit")
     try:
@@ -237,6 +237,10 @@ def _plan(body, base_url, *, cached=False):
 
     for raw in lines[1:]:
         line = raw.removesuffix("\r")
+        # Some live encoders pad an empty EXTINF title or omit its comma.
+        # Never trim a media URI, a duration or an attribute-bearing tag.
+        if live and line.startswith("#EXTINF:") and "," in line:
+            line = line.rstrip(" \t")
         if "\r" in line or len(line) > LINE_LIMIT or line.strip() != line:
             raise ManifestError("invalid_hls_lines")
         if not line:
@@ -296,7 +300,7 @@ def _plan(body, base_url, *, cached=False):
             elif tag == "#EXTINF":
                 classify("media")
                 duration, comma, _title = value.partition(",")
-                if not separator or not comma or pending_segment or ended:
+                if not separator or (not live and not comma) or pending_segment or ended:
                     raise ManifestError("invalid_hls_structure")
                 _decimal(duration, positive=True)
                 pending_segment = True
@@ -309,10 +313,16 @@ def _plan(body, base_url, *, cached=False):
                 result.append(line)
             elif tag == "#EXT-X-PLAYLIST-TYPE":
                 classify("media")
-                if not separator or value != "VOD" or tag in singleton:
+                if not separator or value != ("EVENT" if live else "VOD") or tag in singleton:
                     raise ManifestError("unsupported_hls_playlist")
                 singleton.add(tag)
                 result.append(line)
+            elif live and tag == "#EXT-X-ALLOW-CACHE":
+                # Obsolete on-air metadata. It cannot override no-store.
+                classify("media")
+                if not separator or value not in {"YES", "NO"} or tag in singleton:
+                    raise ManifestError("invalid_hls_structure")
+                singleton.add(tag)
             elif tag == "#EXT-X-PROGRAM-DATE-TIME":
                 classify("media")
                 # This tag is metadata; keep only its restricted timestamp syntax.
@@ -381,15 +391,19 @@ def _plan(body, base_url, *, cached=False):
             raise ManifestError("hls_reference_limit")
     if pending_variant or pending_segment or pending_range is not None:
         raise ManifestError("invalid_hls_structure")
-    if mode == "media" and (not ended or not target_duration or not segments):
+    if mode == "media" and ((ended if live else not ended) or not target_duration or not segments):
         raise ManifestError("unsupported_hls_playlist")
     if mode == "master" and not variants or mode is None:
         raise ManifestError("invalid_hls_structure")
     return result
 
 
-def rewrite_manifest(body: bytes, base_url: str, register, *, on_media=None, on_master=None, cached=False) -> bytes:
-    """Rewrite validated VOD references via ``register(url, kind=, byte_range=)``.
+def rewrite_manifest(body: bytes, base_url: str, register, *, on_media=None, on_master=None,
+                     cached=False, live=False) -> bytes:
+    """Rewrite validated references via ``register(url, kind=, byte_range=)``.
+
+    Default callers require finished VOD. Only a live caller may opt into
+    active media playlists, which must have no ENDLIST or VOD declaration.
 
     ``byte_range`` is an inclusive ``(start, end)`` pair. The callback must return
     an opaque same-origin absolute path. It must enforce source target policy;
@@ -402,7 +416,7 @@ def rewrite_manifest(body: bytes, base_url: str, register, *, on_media=None, on_
     I-frame-only playlists do not publish a media timeline. Registration alone
     must not start prefetch work: later references can still fail validation.
     """
-    plan = _plan(body, base_url, cached=cached)
+    plan = _plan(body, base_url, cached=cached, live=live)
     if not callable(register):
         raise ManifestError("invalid_hls_registrar")
     if on_media is not None and not callable(on_media):

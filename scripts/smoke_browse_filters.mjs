@@ -44,7 +44,7 @@ async function checkPhoneBrowseLayout(page) {
     }
   })
   assert.ok(Math.max(...layout.firstRowCenters) - Math.min(...layout.firstRowCenters) <= 2, 'Brand, library and viewing mode share the first row')
-  assert.equal(layout.channelTops.length, 5)
+  assert.equal(layout.channelTops.length, 6)
   assert.ok(layout.channelTops.every(top => top === layout.channelTops[0] && top >= layout.firstRowBottom - 1), 'Channels and More share the next row')
   assert.ok(layout.targetsFit, 'Navigation retains 44px touch targets')
   assert.ok(layout.nextArtworkVisible >= 31 && layout.nextArtworkVisible <= 48, 'A second resume card is visible without scrolling')

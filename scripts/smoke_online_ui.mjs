@@ -681,7 +681,7 @@ try {
       const mode = await nav.locator('.nav-viewing button').first().boundingBox()
       const tops = await nav.locator('.nav-channels a, .nav-secondary summary').evaluateAll(elements => elements.map(el => el.getBoundingClientRect().top))
       assert.ok(Math.abs(brand.y + brand.height / 2 - mode.y - mode.height / 2) <= 2, 'Online brand and viewing mode share a row')
-      assert.equal(tops.length, 5)
+      assert.equal(tops.length, 6)
       assert.ok(tops.every(top => top === tops[0] && top >= mode.y + mode.height - 1), 'Online channels and More share the next row')
     }
     await capture(page, 'home', width)

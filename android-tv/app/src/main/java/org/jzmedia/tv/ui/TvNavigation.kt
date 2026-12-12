@@ -45,12 +45,13 @@ private val ChannelItems = listOf(
 
 @Composable
 internal fun TvNavigation(section: String, libraryName: String, memory: FocusMemory, viewingLabel: String? = null,
-                          showOnline: Boolean = false, showWatchlist: Boolean = false, homeDown: FocusRequester? = null,
+                          showOnline: Boolean = false, showLive: Boolean = false, showWatchlist: Boolean = false, homeDown: FocusRequester? = null,
                           modifier: Modifier = Modifier,
                           open: (String) -> Unit) {
     val channels = ChannelItems + listOfNotNull(
         NavigationItem("watchlist", "想看").takeIf { showWatchlist },
         NavigationItem("online", "在线").takeIf { showOnline },
+        NavigationItem("live", "直播").takeIf { showLive },
     )
     val tools = listOf(NavigationItem("libraries", libraryName)) +
         listOfNotNull(viewingLabel?.let { NavigationItem("viewing", it) }) + NavigationItem("settings", "设置")

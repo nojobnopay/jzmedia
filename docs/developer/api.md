@@ -73,6 +73,22 @@ outline: 2
 
 保护密码错误另以 `protection_password_invalid` 返回，不能当成写令牌错误。敏感响应、日志和诊断不得泄露保护密码、会话凭据、写令牌或 SMB 密码。
 
+## 电视直播
+
+`GET /api/stream/client-info` 的 `features` 包含 `live_tv` 表示支持直播协议。沿用协议 1、设备观看会话及写令牌。以下接口前缀为 `/api/live`，管理接口遵循内容保护的管理验证。
+
+| 接口 | 用途 |
+| --- | --- |
+| `GET /sources`、`PATCH /settings` | 管理员读取来源、更新总开关 `enabled` |
+| `POST /sources/builtin` | 启用国内目录和总开关 |
+| `POST /sources/preview`、`POST /sources` | 提交名称 `name` 及 `url` 或 `content`。核对频道和主机后，用同一观看身份提交一次性 `ticket` |
+| `PATCH /sources/{id}`、`POST /sources/{id}/refresh`、`DELETE /sources/{id}` | 修改 `enabled`、批准待审的 `allow_hosts`、立即刷新或移除来源 |
+| `GET /channels` | 返回总开关及获准频道，包含分组、台号、别名、收藏、最近观看和线路。线路的 `available` 表示未处于冷却期 |
+| `PUT /channels/{id}/favorite`、`POST /channels/{id}/probe` | 更新收藏 `enabled` 或启动有限的后台测速 |
+| `POST /sessions` | 用 `channel_id`、可选 `line_id`、`quality`（auto、hd、smooth）和 `exclude_line_ids` 创建会话。返回频道、线路、会话标识及同源 HLS 地址 |
+| `GET/HEAD /sessions/{id}/media`、`GET/HEAD /sessions/{id}/resources/{rid}` | 读取主清单以及会话专属子清单或分片 |
+| `POST /sessions/{id}/feedback`、`DELETE /sessions/{id}` | 上报 `event`（playing、stall、failed），可带 `height` 及 `startup_ms`。退出时删除本机会话 |
+
 ## 在线来源配置
 
 读取模板与保存开关、来源配置均在本地完成。`host-check` 会通过上游目录检查指定节目或首页样本，[播放诊断](#online-diagnosis)会根据上下文读取目录、运营方帮助页或媒体样本。总开关默认关闭；创建来源的 API 省略 `enabled` 时仍默认关闭，网页新增表单会默认提交 `enabled:true`。关闭时仍可管理来源，以便先完成配置。正式网页入口为“在线”，管理入口为“设置 → 在线视频源”；目录与播放分别使用下述独立接口。

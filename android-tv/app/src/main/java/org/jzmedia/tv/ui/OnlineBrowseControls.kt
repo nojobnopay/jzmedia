@@ -229,7 +229,7 @@ internal fun OnlineSourceDialog(sources: List<OnlineSource>, selected: String, h
 
 @Composable
 internal fun OnlineSearchKeyboardDialog(query: String, onQuery: (String) -> Unit, onSubmit: () -> Unit, onClose: () -> Unit,
-                                        allowEmpty: Boolean = false) {
+                                        allowEmpty: Boolean = false, title: String = "搜索当前来源", fieldName: String = "片名") {
     val requester = remember { FocusRequester() }
     val keyboardRequester = remember { FocusRequester() }
     val editRequester = remember { FocusRequester() }
@@ -255,7 +255,7 @@ internal fun OnlineSearchKeyboardDialog(query: String, onQuery: (String) -> Unit
     }
     fun appendLiteral(value: String) {
         val next = query + value
-        if (onlineSearchInput(next) == next) { onQuery(next); hint = "" } else hint = "片名最多输入 100 个字符。"
+        if (onlineSearchInput(next) == next) { onQuery(next); hint = "" } else hint = "${fieldName}最多输入 100 个字符。"
     }
     fun focusEditing() {
         if (!runCatching { keyboardRequester.requestFocus() }.getOrDefault(false))
@@ -264,8 +264,8 @@ internal fun OnlineSearchKeyboardDialog(query: String, onQuery: (String) -> Unit
     Dialog(onDismissRequest = { if (!cannotLeave()) onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxWidth(.7f).heightIn(max = height).background(Panel, RoundedCornerShape(DesignTokens.DialogRadius))
             .verticalScroll(rememberScrollState()).padding(32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            key("title") { Text("搜索当前来源", style = MaterialTheme.typography.headlineSmall) }
-            key("input") { TvInput("片名（确定可使用系统输入法）", query, onQuery, Modifier.fillMaxWidth()) }
+            key("title") { Text(title, style = MaterialTheme.typography.headlineSmall) }
+            key("input") { TvInput("${fieldName}（确定可使用系统输入法）", query, onQuery, Modifier.fillMaxWidth()) }
             key("mode-actions") {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TvAction("拼音", { if (!pinyinMode && !cannotLeave()) { pinyinMode = true; hint = "" } }, Modifier.focusRequester(requester), selected = pinyinMode)
@@ -287,7 +287,7 @@ internal fun OnlineSearchKeyboardDialog(query: String, onQuery: (String) -> Unit
                         TvAction("保留字母", {
                             val next = query + composition
                             if (onlineSearchInput(next) == next) { focusEditing(); onQuery(next); composition = ""; page = 0; hint = "" }
-                            else hint = "片名最多输入 100 个字符。"
+                            else hint = "${fieldName}最多输入 100 个字符。"
                         })
                         TvAction("清空拼音", { focusEditing(); composition = ""; page = 0; hint = "" })
                     }
@@ -315,7 +315,7 @@ internal fun OnlineSearchKeyboardDialog(query: String, onQuery: (String) -> Unit
                                         if (dictionary?.candidates(remaining).isNullOrEmpty()) focusEditing()
                                         else if (!runCatching { firstCandidateRequester.requestFocus() }.getOrDefault(false)) focusEditing()
                                         onQuery(next); composition = remaining; page = 0; hint = ""
-                                    } else hint = "片名最多输入 100 个字符。"
+                                    } else hint = "${fieldName}最多输入 100 个字符。"
                                 }, if (index == 0) Modifier.focusRequester(firstCandidateRequester) else Modifier)
                             } }
                             if (pageCount > 1) {
@@ -336,7 +336,7 @@ internal fun OnlineSearchKeyboardDialog(query: String, onQuery: (String) -> Unit
                                 if (pinyinMode && value.singleOrNull()?.isLetter() == true) {
                                     if (composition.length >= OnlinePinyinDictionary.MAX_COMPOSITION) hint = "请先选择候选，再继续输入。"
                                     else if (query.length + composition.length < 100) { composition += value.lowercase(); page = 0; hint = "" }
-                                    else hint = "片名最多输入 100 个字符。"
+                                    else hint = "${fieldName}最多输入 100 个字符。"
                                 } else if (!cannotLeave()) appendLiteral(value)
                             }, (if (rowIndex == 0 && columnIndex == 0) Modifier.focusRequester(keyboardRequester) else Modifier).weight(1f), centerLabel = true)
                         }

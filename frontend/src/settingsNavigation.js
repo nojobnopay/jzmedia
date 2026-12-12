@@ -10,6 +10,7 @@ export const SETTINGS_PAGES = [
   { id: 'sec-libtools', icon: 'organize', label: '扫描与整理', group: '媒体与文件', description: '选择视频库，扫描新文件、核对匹配或整理目录。' },
   { id: 'sec-files', icon: 'folder', label: '文件管理', group: '媒体与文件', description: '浏览文件，预览内容或管理勾选项。' },
   { id: 'sec-online', icon: 'play', label: '在线视频源', group: '媒体与文件', description: '管理在线点播开关、视频源及其网络连接。' },
+  { id: 'sec-live', icon: 'tv', label: '电视直播', group: '媒体与文件', description: '启用国内频道目录或导入自己的 M3U 订阅。直播与在线点播分别管理。' },
   { id: 'sec-tmdb', icon: 'link', label: '在线资料服务', group: '资料与智能', description: '配置 TMDB 连接，查看资料服务运行状态。配置对全部视频库生效。' },
   { id: 'sec-matching', icon: 'match', label: '匹配规则', group: '资料与智能', description: '为每个视频库选择资料来源、调整优先级并测试已保存规则。' },
   { id: 'sec-ai', icon: 'ai', label: '智能辅助', group: '资料与智能', description: '配置智能搜索、匹配建议和设置助手共用的模型服务。' },
@@ -26,7 +27,7 @@ export const SETTINGS_TASK_PAGES = [
 ]
 
 export function settingsBrowseTarget(value, media) {
-  if (typeof value === 'string' && /^\/(?:\?|$|m\/\d+(?:\?|$)|p\/\d+(?:\?|$)|tv(?:\/\d+(?:\/s\/\d+(?:\/e\/\d+)?)?)?(?:\?|$)|collections(?:\?|$)|c\/\d+(?:\?|$)|online(?:\?|$))/.test(value)) return value
+  if (typeof value === 'string' && /^\/(?:\?|$|m\/\d+(?:\?|$)|p\/\d+(?:\?|$)|tv(?:\/\d+(?:\/s\/\d+(?:\/e\/\d+)?)?)?(?:\?|$)|collections(?:\?|$)|c\/\d+(?:\?|$)|(?:online|live)(?:\?|$))/.test(value)) return value
   const id = positiveId(media)
   return id ? '/?media=' + id : '/'
 }

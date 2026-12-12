@@ -40,7 +40,7 @@ export async function measureOnlineCatalogLayout(page, width) {
     assert.deepEqual(state.buttons.filter(button => button.width < 43.5 || button.height < 43.5), [],
       'Every visible phone control retains a 44px touch target')
     if (state.visibleNav) {
-      assert.deepEqual(state.navTargets.map(target => target.label), ['电影', '剧集', '合集', '在线', '更多'])
+      assert.deepEqual(state.navTargets.map(target => target.label), ['电影', '剧集', '合集', '在线', '直播', '更多'])
       assert.deepEqual(state.navTargets.filter(target => target.width < 43.5 || target.height < 43.5), [],
         'Channels and the More disclosure retain 44px phone targets')
     } else {

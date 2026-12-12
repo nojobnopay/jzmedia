@@ -36,7 +36,7 @@
               <option v-for="m in libs" :key="m.id" :value="m.id">{{ optionLabel(m) }}</option>
             </select>
           </label>
-          <span v-else-if="route.path !== '/online' && libs.length === 1" class="nav-single-library" :title="optionLabel(libs[0])">
+          <span v-else-if="!independentPage && libs.length === 1" class="nav-single-library" :title="optionLabel(libs[0])">
             <AppIcon name="library" /><span>{{ optionLabel(libs[0]) }}</span>
           </span>
           <ViewingModeControls />
@@ -130,8 +130,9 @@ let usageTimer = null
 let stopViewing = null
 const managementBlocked = computed(() => isManagementRoute(route) &&
   (isChildren.value || viewing.enabled && !viewing.management_unlocked))
+const independentPage = computed(() => ['/online', '/live'].includes(route.path))
 const assistantBlocked = computed(() => !viewingReady.value || viewing.locallyLocked || viewing.suspended ||
-  !!viewing.prompt || authAsk.value || managementBlocked.value || (isChildren.value && route.path === '/online'))
+  !!viewing.prompt || authAsk.value || managementBlocked.value || route.path === '/live' || (isChildren.value && route.path === '/online'))
 const assistant = ref(null)
 const assistantScope = computed(() => JSON.stringify([viewing.mode, viewing.revision, viewing.generation, viewing.management_unlocked, currentId.value]))
 provide(assistantAccess, {
@@ -157,25 +158,26 @@ const channels = computed(() => [
   { key: 'movie', path: '/', label: '电影' },
   { key: 'tv', path: '/tv', label: '剧集' },
   { key: 'collections', path: '/collections', label: '合集' },
-  ...(!isChildren.value ? [{ key: 'online', path: '/online', label: '在线' }] : []),
+  ...(!isChildren.value ? [{ key: 'online', path: '/online', label: '在线' }, { key: 'live', path: '/live', label: '直播' }] : []),
 ])
 const activeSection = computed(() => {
   const path = route.path
   if (path === '/tv' || path.startsWith('/tv/')) return 'tv'
   if (path === '/collections' || path.startsWith('/c/')) return 'collections'
   if (path === '/online') return 'online'
+  if (path === '/live') return 'live'
   if (path === '/search') return 'search'
   if (path === '/settings' || path === '/setup') return 'settings'
   if (path === '/' || path.startsWith('/m/') || path.startsWith('/p/')) return 'movie'
   return ''
 })
 function navTarget(path) {
-  if (path === '/online') return { path }
+  if (path === '/online' || path === '/live') return { path }
   if (path === '/settings') return { path, query: { sec: 'sec-status', ...(currentId.value ? { media: currentId.value } : {}) } }
   return currentId.value ? { path, query: { media: currentId.value } } : { path }
 }
 
-const showSwitch = computed(() => route.path !== '/online' && libs.value.length > 1)
+const showSwitch = computed(() => !independentPage.value && libs.value.length > 1)
 function optionLabel(m) {
   return m.name + (m.read_only ? ' · 只读' : '')
 }
@@ -225,7 +227,7 @@ onMounted(() => {
   stopViewing = startViewingLifecycle()
   setViewingChangeHandler(({ modeChanged }) => {
     dataUsage.value = null
-    const path = route.path === '/online' && !isChildren.value ? '/online'
+    const path = independentPage.value && !isChildren.value ? route.path
       : route.path.startsWith('/tv') ? '/tv'
       : route.path.startsWith('/c/') || route.path === '/collections' ? '/collections' : '/'
     if (modeChanged && (!['/settings', '/setup'].includes(route.path) || isChildren.value)) {

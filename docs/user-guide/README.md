@@ -27,6 +27,7 @@ next:
 | 找到电影 | [搜索、筛选和排序](find-movies.md) |
 | 选对文件版本 | [电影版本与相关文件](movie-versions.md) |
 | 继续追剧 | [选集、版本与连播](watch-tv.md) |
+| 选台、换台或导入 M3U | [电视直播](watch-live.md) |
 | 观看 NAS 中没有的内容 | [配置视频源与在线点播](watch-online.md) |
 | 在 Android TV 上观看 | [Android TV 安装与连接（GitHub）](https://github.com/nojobnopay/jzmedia/blob/main/android-tv/README.md#已有-apk安装并连接) |
 | 让孩子观看或收起隐私内容 | [儿童模式与隐私模式](settings.md#儿童模式与隐私模式) |

@@ -259,6 +259,6 @@ def test_v40_upgrade_adds_watchlist_without_changing_existing_progress(catalogue
         store.init_db()
         assert item_request(api, "GET", media, "movie", film).json() == {"saved": True}
     with sqlite3.connect(_base.DB_PATH) as c:
-        assert c.execute("PRAGMA user_version").fetchone()[0] == 41
+        assert c.execute("PRAGMA user_version").fetchone()[0] == _base.SCHEMA_VERSION
         assert c.execute("SELECT position FROM playback_progress WHERE kind='movie' AND item_id=?",
                          (film,)).fetchone()[0] == 100

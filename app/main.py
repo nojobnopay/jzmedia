@@ -15,7 +15,7 @@ from .db import POSTER_DIR, ensure_dirs
 from .log import get_logger, setup_logging
 from .help_site import HelpFiles
 from .version import VERSION
-from .routers import (ai, ai_settings, cast, collections, extras, files, fs, health, jobs, libraries,
+from .routers import (live, ai, ai_settings, cast, collections, extras, files, fs, health, jobs, libraries,
                       media_libraries, metadata, movies, onboarding, online, online_catalog, online_discovery, online_health,
                       online_network, online_playback, online_state, online_cache,
                       persons, stream, tv,
@@ -30,6 +30,7 @@ async def _lifespan(_app: FastAPI):
     # 启动初始化（评审 R01-Q1）：此前在模块导入期执行，测试无法隔离/导入即写盘
     ensure_dirs()
     store.init_db()
+    from .live import playback as live_playback
     from .online import runtime as online_runtime
     from . import tv_airing
     tv_airing.start()
@@ -72,9 +73,11 @@ async def _lifespan(_app: FastAPI):
     _logger.info("jzmedia %s 启动：media=[%s] DATA_DIR=%s ENV=%s",
                  app.version, lib_desc, settings.data_dir, settings.env)
     await online_runtime.start()
+    live_playback.start()
     try:
         yield
     finally:
+        await live_playback.shutdown()
         await online_runtime.shutdown()
         stream.stop_session_maintenance()
         tv_airing.shutdown()
@@ -136,13 +139,14 @@ async def _auth_write(request, call_next):
             return JSONResponse(
                 {"detail": "unauthorized: 需要访问令牌（设置页 → 访问控制）"},
                 status_code=401,
-                headers={"Cache-Control": "no-store"} if request.url.path.startswith("/api/online/") else None)
+                headers={"Cache-Control": "no-store"} if request.url.path.startswith(("/api/online/", "/api/live/")) else None)
     return await call_next(request)
 
 app.include_router(health.router)
 app.include_router(ai_settings.router)
 app.include_router(ai.router)
 app.include_router(onboarding.router)
+app.include_router(live.router)
 app.include_router(online.router)
 app.include_router(online_discovery.router)
 app.include_router(online_catalog.router)

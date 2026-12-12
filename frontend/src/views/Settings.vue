@@ -89,6 +89,7 @@
       </div>
 
       <div v-if="visited.has('sec-online')" v-show="active === 'sec-online'" id="sec-online" :inert="assistantSourceSaving"><OnlineSourcesPanel ref="onlinePanel" /></div>
+      <div v-if="active === 'sec-live'" id="sec-live"><LiveSourcesPanel /></div>
 
       <div v-if="visited.has('sec-tmdb')" v-show="active === 'sec-tmdb'" id="sec-tmdb">
         <TmdbSettingsPanel :settings="s" @saved="s = $event" />
@@ -223,6 +224,7 @@ import TvAiringMaintenance from '../components/TvAiringMaintenance.vue'
 import AiSettingsPanel from '../components/AiSettingsPanel.vue'
 import LibrariesPanel from '../components/LibrariesPanel.vue'
 import OnlineSourcesPanel from '../components/OnlineSourcesPanel.vue'
+import LiveSourcesPanel from '../components/LiveSourcesPanel.vue'
 import LibraryToolsPanel from '../components/LibraryToolsPanel.vue'
 import { fmtBytes } from '../format.js'
 import { api, setToken } from '../api.js'
@@ -525,6 +527,7 @@ const settingsScope = computed(() => {
   if (active.value === 'sec-display') return '当前浏览器 · 自动保存'
   if (active.value === 'sec-auth') return '全部媒体库'
   if (active.value === 'sec-online') return '此服务的在线点播'
+  if (active.value === 'sec-live') return '此服务的全部设备'
   if (['sec-libtools', 'sec-files', 'sec-matching'].includes(active.value)) return '选中的视频库'
   if (active.value === 'sec-status') return '全部媒体库'
   return '此服务的全部媒体库'

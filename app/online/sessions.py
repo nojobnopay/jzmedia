@@ -249,26 +249,37 @@ class SessionRegistry:
     def create(self, identity, owner, client, entry_url, transport, *, seekable=True,
                duration_seconds=None, context=None, playback_match=None, playback_configuration=None):
         """Take ownership of a newly created server-side client, even on failure."""
+        def build(session_id, now, expires_at):
+            checked = OnlinePlaybackIdentity.model_validate(identity)
+            if transport not in {"mp4", "hls"} or type(seekable) is not bool:
+                raise SessionError("invalid_session_configuration")
+            OnlinePlaybackDescriptor(identity=checked, session_id=session_id, transport=transport,
+                                     seekable=seekable, duration_seconds=duration_seconds, expires_at=expires_at)
+            return OnlineSession(session_id, checked, transport, owner, client, None, now,
+                                 now + self.limits.ttl_seconds, expires_at, now, self.limits.idle_seconds,
+                                 seekable, duration_seconds, context, playback_match=playback_match,
+                                 playback_configuration=playback_configuration)
+
+        return self._create_remote(client, entry_url, build)
+
+    def _create_remote(self, client, entry_url, build):
+        """Share admission, target checks and client ownership across remote gateways.
+
+        The builder validates the caller's identity contract before DNS. Only
+        a complete session with a checked entry can reach the registry.
+        """
         pending_id = None
         published = False
         duplicate_client = False
         try:
-            try:
-                identity = OnlinePlaybackIdentity.model_validate(identity)
-            except (ValueError, TypeError):
-                raise SessionError("invalid_session_configuration") from None
-            if (not _owner(owner) or transport not in {"mp4", "hls"} or type(seekable) is not bool
-                    or getattr(getattr(client, "snapshot", None), "source_id", None) != identity.source_id
-                    or getattr(getattr(client, "targets", None), "source_id", None) != identity.source_id
+            expires_at = max(1, math.ceil(self._wall_clock() + self.limits.ttl_seconds))
+            session = build(secrets.token_urlsafe(32), self._clock(), expires_at)
+            if (not _owner(session.owner)
+                    or getattr(getattr(client, "snapshot", None), "source_id", None) != session.source_id
+                    or getattr(getattr(client, "targets", None), "source_id", None) != session.source_id
                     or not callable(getattr(client.targets, "resolve", None))
                     or not callable(getattr(client, "close", None))):
                 raise SessionError("invalid_session_configuration")
-            # Validate descriptor fields before DNS; it never stores the URL.
-            session_id = secrets.token_urlsafe(32)
-            now = self._clock()
-            expires_at = max(1, math.ceil(self._wall_clock() + self.limits.ttl_seconds))
-            OnlinePlaybackDescriptor(identity=identity, session_id=session_id, transport=transport,
-                                     seekable=seekable, duration_seconds=duration_seconds, expires_at=expires_at)
             self.sweep()
             with self._lock:
                 if id(client) in self._clients:
@@ -276,11 +287,11 @@ class SessionRegistry:
                     raise SessionError("session_client_already_bound")
                 records = [(s.owner, s.source_id) for s in self._sessions.values()] + list(self._pending.values())
                 if (len(records) >= self.limits.max_sessions
-                        or sum(o == owner for o, _s in records) >= self.limits.max_owner_sessions
-                        or sum(s == identity.source_id for _o, s in records) >= self.limits.max_source_sessions):
+                        or sum(o == session.owner for o, _s in records) >= self.limits.max_owner_sessions
+                        or sum(s == session.source_id for _o, s in records) >= self.limits.max_source_sessions):
                     raise SessionError("session_limit")
                 pending_id = object()
-                self._pending[pending_id] = (owner, identity.source_id)
+                self._pending[pending_id] = (session.owner, session.source_id)
                 self._clients.add(id(client))
             # DNS may block for its bounded timeout. The pending reservation
             # already occupies session/owner/source slots, outside this lock.
@@ -288,18 +299,16 @@ class SessionRegistry:
                 target = client.targets.resolve(entry_url)
             except TargetPolicyError as error:
                 raise SessionError(str(error)) from None
-            entry = Resource(secrets.token_urlsafe(24), "mp4" if transport == "mp4" else "manifest", target.url)
+            session.entry = Resource(secrets.token_urlsafe(24),
+                                     "mp4" if session.transport == "mp4" else "manifest", target.url)
             current = self._clock()
-            session = OnlineSession(session_id, identity, transport, owner, client, entry, now,
-                                    now + self.limits.ttl_seconds, expires_at, current, self.limits.idle_seconds,
-                                    seekable, duration_seconds, context, playback_match=playback_match,
-                                    playback_configuration=playback_configuration)
+            session.last_activity = current
             with self._lock:
                 if pending_id in self._cancelled_pending:
                     raise SessionError("session_closed")
                 if current >= session.expires_monotonic:
                     raise SessionError("session_expired")
-                self._add_resource_locked(session, entry)
+                self._add_resource_locked(session, session.entry)
                 self._sessions[session.id] = session
                 self._pending.pop(pending_id)
                 self._cancelled_pending.discard(pending_id)

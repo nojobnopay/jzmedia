@@ -93,6 +93,7 @@ import org.jzmedia.tv.playback.TvPlayer
 import org.jzmedia.tv.playback.OnlinePlaybackController
 import org.jzmedia.tv.playback.OnlinePlaybackRequest
 import org.jzmedia.tv.playback.TvOnlinePlayer
+import org.jzmedia.tv.playback.LivePlaybackController
 import org.json.JSONObject
 import java.util.UUID
 
@@ -131,6 +132,7 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
     var playback by remember { mutableStateOf<PlaybackRequest?>(null) }
     var onlinePlayback by remember { mutableStateOf<OnlinePlaybackRequest?>(null) }
     var onlineController by remember { mutableStateOf<OnlinePlaybackController?>(null) }
+    var liveController by remember { mutableStateOf<LivePlaybackController?>(null) }
     var onlineState by remember(api) { mutableStateOf(OnlineScreenState()) }
     val discoveryPages = remember(api, library) { mutableMapOf<String, AiDiscoveryScreenState>() }
     val discoveryOnlinePages = remember(api, library) { mutableMapOf<String, OnlineScreenState>() }
@@ -160,7 +162,13 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
     val scope = rememberCoroutineScope()
     val latestPlaying by rememberUpdatedState(playing)
 
-    fun closeOnlinePlayback() {
+    fun closeLive() {
+        liveController?.close()
+        liveController = null
+        playing = false
+    }
+    fun closeNetworkPlayback() {
+        closeLive()
         onlinePlayback?.preparedSession?.discard()
         onlineController?.close()
         onlineController = null
@@ -177,7 +185,7 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
     }
     fun clearPages() {
         completeManagement(false)
-        closeOnlinePlayback()
+        closeNetworkPlayback()
         onlineState = OnlineScreenState()
         discoveryPages.clear()
         discoveryOnlinePages.clear()
@@ -231,12 +239,12 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
     val latestLock by rememberUpdatedState(::lockViewing)
     val latestApi by rememberUpdatedState(api)
     val latestBlocked by rememberUpdatedState(viewingBlocked)
-    val latestCloseOnline by rememberUpdatedState(::closeOnlinePlayback)
+    val latestCloseNetwork by rememberUpdatedState(::closeNetworkPlayback)
     DisposableEffect(context) {
         val lifecycle = (context as? ComponentActivity)?.lifecycle
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
-                latestCloseOnline()
+                latestCloseNetwork()
                 receiverEpoch++
                 foreground = false
                 if (latestApi?.viewing?.protected == true) latestLock()
@@ -248,7 +256,7 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
             }
         }
         lifecycle?.addObserver(observer)
-        onDispose { lifecycle?.removeObserver(observer); latestCloseOnline() }
+        onDispose { lifecycle?.removeObserver(observer); latestCloseNetwork() }
     }
 
     LaunchedEffect(Unit) {
@@ -303,7 +311,7 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
         if (!foreground || viewingBlocked || api !== server || !command.isValid()) return false
         if (command.startsMedia) {
             // Replacing a player releases its local output before acknowledging the new command.
-            closeOnlinePlayback()
+            closeNetworkPlayback()
             playbackController?.close(); playbackController = null
             remoteSessionId = command.sessionId
             remoteSnapshot = TvCastSnapshot(command.sessionId, "LOADING")
@@ -453,10 +461,15 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
         obsolete.forEach(holder::removeState)
         if (server.viewing?.mode != "private") savedPageKeys = ((savedPageKeys - obsolete.toSet()) + pageKey).distinct()
     }
+    liveController?.let { live ->
+        TvLivePlayer(live, onClose = { if (liveController === live) closeLive() },
+            onPlayingChanged = { if (liveController === live) playing = it })
+        return
+    }
     if (onlinePlayback != null) {
         val selected = onlinePlayback!!
         TvOnlinePlayer(server, selected,
-            onClose = { if (onlinePlayback === selected) closeOnlinePlayback() },
+            onClose = { if (onlinePlayback === selected) closeNetworkPlayback() },
             onPlayNext = { next ->
                 if (onlinePlayback === selected && api === server && foreground && !viewingBlocked && server.viewing?.mode != "children") {
                     onlineController?.close(); onlineController = null
@@ -504,7 +517,7 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
         }
         fun play(request: PlaybackRequest) {
             memory.leaving = true
-            closeOnlinePlayback()
+            closeNetworkPlayback()
             remoteSessionId = null; remoteSnapshot = TvCastSnapshot()
             playback = request
         }
@@ -523,9 +536,19 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             TvNavigation(navigationSection(routes), libraryName, memory, server.viewing?.label,
                 showOnline = server.supportsOnlineVod && server.viewing?.mode != "children",
+                showLive = server.supportsLiveTv && server.viewing?.mode != "children",
                 showWatchlist = server.supportsLocalWatchlist, homeDown = homeDiscoveryFocus,
                 modifier = if (route.kind == "home") Modifier.onFocusChanged { navigationFocused = it.hasFocus } else Modifier) { kind ->
                 when (kind) {
+                    "live" -> if (foreground && !viewingBlocked && api === server && server.supportsLiveTv &&
+                        server.viewing?.mode != "children" && playback == null && onlinePlayback == null && liveController == null) {
+                        // Keep the current page and its nav focus underneath full-screen TV.
+                        memory.focused("nav:live")
+                        memory.leaving = true
+                        remoteSessionId = null
+                        remoteSnapshot = TvCastSnapshot()
+                        liveController = LivePlaybackController(context, server)
+                    }
                     "viewing" -> viewingDialog = ViewingDialogRequest()
                     "search", "libraries", "settings" -> if (route.kind != kind) open(TvRoute(kind))
                     else -> {

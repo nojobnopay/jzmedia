@@ -27,6 +27,7 @@ export default createRouter({
     { path: '/p/:tmdb_id', component: Person },
     { path: '/collections', component: Collections },
     { path: '/online', component: () => import('./views/Online.vue') },
+    { path: '/live', component: () => import('./views/Live.vue') },
     { path: '/search', component: () => import('./views/UnifiedSearch.vue') },
     { path: '/c/:id', component: CollectionDetail },
     { path: '/tv', component: Tv },

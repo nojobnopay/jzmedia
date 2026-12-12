@@ -1,0 +1,112 @@
+package org.jzmedia.tv.data
+
+import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class LiveApiTest {
+    private val sid = "s".repeat(43)
+    private val media = "/api/live/sessions/$sid/media"
+    private val session = """{"session_id":"$sid","channel_id":"cctv_1","line_id":"line2","transport":"hls","media_url":"$media"}"""
+
+    private suspend fun connect(server: MockWebServer, feature: Boolean = true): JzApi {
+        val api = JzApi(server.url("/jz/").toString(), "token")
+        val features = if (feature) """["live_tv"]""" else """["online_vod"]"""
+        server.enqueue(MockResponse().setBody("""{"protocol_version":1,"features":$features}"""))
+        server.enqueue(MockResponse().setBody("""{"protocol_version":1}"""))
+        api.checkConnection()
+        repeat(2) { server.takeRequest() }
+        return api.withViewingSession(ViewingSession("normal", token = "device"))
+    }
+
+    @Test fun liveIsIndependentFromOnlineVodAndProtectedByViewingMode() = runBlocking {
+        MockWebServer().use { server ->
+            val legacy = connect(server, false)
+            assertFalse(legacy.supportsLiveTv)
+            assertTrue(legacy.supportsOnlineVod)
+            val api = connect(server)
+            assertTrue(api.supportsLiveTv)
+            assertFalse(api.supportsOnlineVod)
+            val child = api.withViewingSession(ViewingSession("children", token = "child"))
+            for (client in listOf(legacy, child)) {
+                try { LiveApi(client).catalog(); fail("Expected unavailable feature") }
+                catch (e: ApiException) { assertEquals(if (client === legacy) 404 else 403, e.status) }
+            }
+            assertEquals(4, server.requestCount)
+        }
+    }
+
+    @Test fun listFavoritePlaybackFeedbackAndReleaseKeepTheDeviceAndProxyPrefix() = runBlocking {
+        MockWebServer().use { server ->
+            val live = LiveApi(connect(server))
+            fun expect(method: String, path: String): JSONObject {
+                val request = server.takeRequest()
+                assertEquals(method, request.method)
+                assertEquals("/jz/api/live/$path", request.path)
+                assertEquals("token", request.getHeader("X-Api-Token"))
+                assertEquals("device", request.getHeader("X-Viewing-Session"))
+                assertNull(request.getHeader("X-Online-State-Scope"))
+                return JSONObject(request.body.readUtf8().ifEmpty { "{}" })
+            }
+            server.enqueue(MockResponse().setBody("""{"enabled":true,"channels":[
+                {"id":"local","number":20,"name":"本地台","group":"地方台","favorite":false,"lines":[]},
+                {"id":"cctv_1","number":1,"name":"CCTV-1","group":"央视","aliases":["央视一套"],"favorite":true,
+                 "last_played":1700000010,"lines":[{"id":"line2","name":"主线","height":null,"available":true}]}]}"""))
+            val catalog = live.catalog()
+            expect("GET", "channels")
+            assertTrue(catalog.enabled)
+            assertEquals(listOf(1, 20), catalog.channels.map { it.number })
+            val channel = catalog.channels.first()
+            assertEquals(listOf("央视一套"), channel.aliases)
+            assertTrue(channel.available)
+            assertNull(channel.lines.single().height)
+            assertFalse(catalog.channels.last().available)
+            server.enqueue(MockResponse().setBody("""{"favorite":false}"""))
+            assertFalse(live.favorite(channel.id, false))
+            assertFalse(expect("PUT", "channels/cctv_1/favorite").getBoolean("enabled"))
+            server.enqueue(MockResponse().setBody(session))
+            val active = live.create(channel.id, LiveQuality.HD, null, setOf("line1"))
+            val body = expect("POST", "sessions")
+            assertEquals("cctv_1", body.getString("channel_id"))
+            assertEquals("hd", body.getString("quality"))
+            assertEquals("line1", body.getJSONArray("exclude_line_ids").getString(0))
+            assertFalse(body.has("line_id"))
+            assertEquals(media, active.media)
+            server.enqueue(MockResponse().setBody("{}"))
+            live.feedback(active.id, "playing", 1080, 2150)
+            val event = expect("POST", "sessions/$sid/feedback")
+            assertEquals("playing", event.getString("event"))
+            assertEquals(2150, event.getInt("startup_ms"))
+            assertEquals(1080, event.getInt("height"))
+            server.enqueue(MockResponse().setBody("{}"))
+            live.probe(channel.id)
+            expect("POST", "channels/cctv_1/probe")
+            server.enqueue(MockResponse().setBody("{}"))
+            live.release(active.id)
+            expect("DELETE", "sessions/$sid")
+            Unit
+        }
+    }
+
+    @Test fun mismatchedSessionIsDiscardedWithoutFollowingItsMediaUrl() = runBlocking {
+        MockWebServer().use { server ->
+            val live = LiveApi(connect(server))
+            for (invalid in listOf(session.replace(media, "https://other.example/media"),
+                session.replace("line2", "lineX"), session.replace("cctv_1", "cctv_2"), session.replace("hls", "mp4"))) {
+                server.enqueue(MockResponse().setBody(invalid))
+                server.enqueue(MockResponse().setBody("{}"))
+                try { live.create("cctv_1", LiveQuality.AUTO, "line2", emptySet()); fail("Accepted invalid session") }
+                catch (e: ApiException) { assertFalse(e.message.orEmpty().contains("other.example")) }
+                assertEquals("POST", server.takeRequest().method)
+                val deletion = server.takeRequest()
+                assertEquals("DELETE", deletion.method)
+                assertEquals("/jz/api/live/sessions/$sid", deletion.path)
+            }
+            try { live.probe("../key"); fail("Path traversal") }
+            catch (_: IllegalArgumentException) { assertEquals(10, server.requestCount) }
+        }
+    }
+}

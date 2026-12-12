@@ -298,8 +298,8 @@ try {
       }
       const targets = await nav.locator('.nav-channels a, .nav-secondary > summary').evaluateAll(links =>
         links.map(link => { const { x, y, width, height } = link.getBoundingClientRect(); return { x, y, width, height } }))
-      assert.equal(targets.length, 5)
-      assert.ok(targets.every(box => box.y === targets[0].y && box.width >= 44 && box.height >= 44), 'Four channels and More share one reachable row')
+      assert.equal(targets.length, 6)
+      assert.ok(targets.every(box => box.y === targets[0].y && box.width >= 44 && box.height >= 44), 'Five channels and More share one reachable row')
       assert.equal(await nav.getByRole('link', { name: '设置', exact: true }).isVisible(), false)
       await more.focus()
       await page.keyboard.press('Enter')

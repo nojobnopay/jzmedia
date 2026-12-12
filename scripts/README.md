@@ -34,6 +34,8 @@
 | [smoke_ai_ui.mjs](smoke_ai_ui.mjs) | 智能设置、搜索和匹配，模型及 API 均为模拟。 |
 | [smoke_assistant_player_diagnosis.mjs](smoke_assistant_player_diagnosis.mjs) | 小映在线播放故障诊断、临时直连比对与确认复测。 |
 | [smoke_assistant_source_migration.mjs](smoke_assistant_source_migration.mjs) | 小映在线视频源换址预览、镜像沿用与换片库流程。 |
+| [smoke_live_ui.mjs](smoke_live_ui.mjs) | 网页直播与来源管理，使用隔离 API 和媒体事件。先运行 `npm --prefix frontend run build`，再运行 `node scripts/smoke_live_ui.mjs`。 |
+| [smoke_live_playback.mjs](smoke_live_playback.mjs) | 构建网页后运行 `node scripts/smoke_live_playback.mjs`。用 FFmpeg、临时目录和回环端口验证 HLS 解码、双窗口观看、故障切线与释放。加 `--adaptive` 可测 1080p 与 360p 间的限速降档和恢复。报告分别在 `output/playwright/live-playback/` 和 `output/playwright/live-adaptive/`。 |
 | [smoke_online_ui.mjs](smoke_online_ui.mjs) | 在线视频源配置、浏览、详情、长剧选集、记录与主机授权界面；`--capture-docs` 更新教程图。 |
 | [smoke_online_catalog.mjs](smoke_online_catalog.mjs) | 隔离 MacCMS 目录、详情、播放、海报、来源恢复与主机确认，按 `--case` 选择场景。[场景说明](../docs/developer/playback.md#在线播放描述) |
 | [smoke_online_search.mjs](smoke_online_search.mjs) | 在线渐进搜索会话、组合筛选与续查。 |

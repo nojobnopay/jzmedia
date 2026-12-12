@@ -260,6 +260,7 @@
         "lock",
         "settings",
         "play",
+        "tv",
         "refresh"
       ],
       "reason": "settingsNavigation.js SETTINGS_PAGES维护固定页面导航",
@@ -379,6 +380,7 @@
         "libraries",
         "settings",
         "online",
+        "live",
         "watchlist"
       ],
       "reason": "导航类型别名映射"
@@ -396,6 +398,7 @@
         "settings",
         "eye",
         "online",
+        "live",
         "watchlist"
       ],
       "reason": "固定导航类型，观看模式入口复用eye图标"
@@ -433,6 +436,7 @@
         "lock",
         "settings",
         "play",
+        "tv",
         "refresh"
       ],
       "reason": "手机设置目录复用settingsNavigation.js的页面导航语义",

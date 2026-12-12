@@ -401,9 +401,10 @@ async def _cached_response(request, registry, session, resource, selected, *, de
 
 
 class _Transfer:
-    def __init__(self, registry, session, resource, method, headers, selected, lease):
+    def __init__(self, registry, session, resource, method, headers, selected, lease, *, rewrite_live=None):
         self.registry, self.session, self.resource = registry, session, resource
         self.method, self.headers, self.selected, self.lease = method, headers, selected, lease
+        self.rewrite_live = rewrite_live
         self.loop = asyncio.get_running_loop()
         self.messages = asyncio.Queue(maxsize=2)
         self.ready = Future()
@@ -464,6 +465,29 @@ class _Transfer:
         except RuntimeError:
             pass
 
+    def _rewrite(self, content, url):
+        if self.rewrite_live is not None:
+            return self.rewrite_live(content, url, self.lease)
+
+        def register(url, *, kind, byte_range=None):
+            self.lease.check()
+            return self.registry.register(self.session, url, kind, byte_range=byte_range).path(self.session.id)
+
+        try:
+            return rewrite_manifest(content, url, register,
+                                    on_media=lambda segments: _media_cache(self.registry).remember(
+                                        self.session, self.resource.id, segments),
+                                    on_master=lambda paths: _media_cache(self.registry).remember_master(
+                                        self.session, self.resource.id, paths))
+        except Exception:
+            # A later URI may fail after earlier references were registered.
+            # Revoke the VOD session so no partial list remains addressable.
+            try:
+                self.registry.close(self.session.id, self.session.owner)
+            except SessionError:
+                pass
+            raise
+
     def run(self):
         operation = NetworkOperation(self.lease.deadline, self.lease.cancelled, attach=self.lease.attach)
         observation = (None if self.method == "HEAD" else health.begin_media(
@@ -488,26 +512,7 @@ class _Transfer:
                     if length is not None and len(content) != length:
                         raise GatewayError("upstream_length_mismatch")
 
-                    def register(url, *, kind, byte_range=None):
-                        self.lease.check()
-                        return self.registry.register(self.session, url, kind, byte_range=byte_range).path(self.session.id)
-
-                    try:
-                        body = rewrite_manifest(bytes(content), str(response.url), register,
-                                                on_media=lambda segments: _media_cache(self.registry).remember(
-                                                    self.session, self.resource.id, segments),
-                                                on_master=lambda paths: _media_cache(self.registry).remember_master(
-                                                    self.session, self.resource.id, paths))
-                    except Exception:
-                        # A later URI may fail target or resource validation
-                        # after earlier references were registered. Revoke the
-                        # whole session so none of that partial manifest stays
-                        # addressable and all reserved resources are reclaimed.
-                        try:
-                            self.registry.close(self.session.id, self.session.owner)
-                        except SessionError:
-                            pass
-                        raise
+                    body = self._rewrite(bytes(content), str(response.url))
                     headers["Content-Length"] = str(len(body))
                     self.ready.set_result((status, headers))
                     for start in range(0, len(body), CHUNK_BYTES):
@@ -546,10 +551,10 @@ class _Transfer:
         completed = False
         try:
             while True:
-                self.lease.check()
                 try:
                     message = await asyncio.wait_for(self.messages.get(), timeout=.1)
                 except asyncio.TimeoutError:
+                    self.lease.check()
                     continue
                 if message is None:
                     completed = True
@@ -558,6 +563,10 @@ class _Transfer:
                     # Headers may already be sent. Abort the HTTP body with a
                     # fixed error; never turn an incomplete file into success.
                     raise message
+                # A tune can revoke this session while the queue is empty.
+                # Check immediately before sending bytes, not after the final
+                # chunk when the worker has already signalled a complete body.
+                self.lease.check()
                 yield message
         finally:
             self.finish_consumer(abort=not completed)
@@ -580,8 +589,12 @@ class _TransferResponse(StreamingResponse):
                 self.transfer.finish_consumer(abort=not self.transfer._consumer_done)
 
 
-async def stream_response(request, registry, session, resource):
-    """Relay one registered resource, with no caller-supplied upstream URL."""
+async def stream_response(request, registry, session, resource, *, rewrite_live=None, submit=None):
+    """Relay one registered resource, with no caller-supplied upstream URL.
+
+    A live gateway supplies its own atomic playlist publisher. The VOD cache
+    and speculative lookahead must never process its sliding resources.
+    """
     transfer = None
     lease = None
     deadline = time.monotonic() + registry.limits.request_seconds
@@ -611,7 +624,8 @@ async def stream_response(request, registry, session, resource):
                 raise GatewayError("invalid_if_range", 416)
             if not manifest:
                 headers["If-Range"] = value
-        if request.method == "GET" and resource.kind in {"segment", "map"} and "if-range" not in request.headers:
+        if (rewrite_live is None and request.method == "GET" and resource.kind in {"segment", "map"}
+                and "if-range" not in request.headers):
             try:
                 return await _cached_response(request, registry, session, resource, selected, deadline=deadline)
             except CacheUnavailable:
@@ -630,9 +644,10 @@ async def stream_response(request, registry, session, resource):
         lease = await _foreground(request, registry, session, lambda: registry.acquire(
             session, 0 if request.method == "HEAD" else reserve, kind=resource.kind), deadline=deadline)
         lease.deadline = min(lease.deadline, deadline)
-        transfer = _Transfer(registry, session, resource, request.method, headers, selected, lease)
+        transfer = _Transfer(registry, session, resource, request.method, headers, selected, lease,
+                             rewrite_live=rewrite_live)
         try:
-            _submit(transfer.run)
+            (submit or _submit)(transfer.run)
         except Exception:
             transfer._finish_worker()
             raise

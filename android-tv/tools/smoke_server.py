@@ -24,6 +24,7 @@ import tempfile
 import threading
 import time
 import unicodedata
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 import zlib
@@ -130,6 +131,15 @@ class Fixtures:
                                     for number in range(1, watched + 1))
             self.progress[("episode", 15003)] = {"position": 90, "duration": 660}
         self.sessions = 0
+        self.live_start = time.monotonic()
+        self.live_sessions = {}
+        self.live_channels = {
+            f"demo_{i}": {"id": f"demo_{i}", "number": i, "name": f"合成测试台 {i}", "group": group,
+                          "aliases": [f"DEMO{i}"], "favorite": False, "last_played": 0,
+                          "lines": [{"id": key, "name": name, "height": 360, "available": True}
+                                    for key, name in (("primary", "测试主线"), ("backup", "测试备线"))]}
+            for i, group in enumerate(("央视", "卫视", "地方台"), start=1)
+        }
         self.trace = directory / "requests.jsonl"
 
     def movie(self, mid):
@@ -306,11 +316,70 @@ class Fixtures:
                 "audio": [{"index": 0, "ff_index": 1, "codec": "aac", "lang": "zho", "title": "合成测试音", "channels": 1, "sample_rate": 48000, "default": 1, "caps": ['audio/mp4; codecs="mp4a.40.2"']}],
                 "subs": [{"index": 0, "ff_index": None, "codec": "webvtt", "lang": "zho", "title": "演示字幕", "default": 1, "image": 0}]}
 
+    def live(self, method, path, body):
+        if path == "/api/live/channels" and method == "GET":
+            return {"enabled": True, "channels": list(self.live_channels.values())}
+        match = re.fullmatch(r"/api/live/channels/(demo_[1-3])/(favorite|probe)", path)
+        if match:
+            channel = self.live_channels[match[1]]
+            if method == "PUT" and match[2] == "favorite":
+                channel["favorite"] = bool(body["enabled"])
+                return {"favorite": channel["favorite"]}
+            if method == "POST" and match[2] == "probe":
+                return {"started": True}
+        if path == "/api/live/sessions" and method == "POST":
+            channel = self.live_channels[body["channel_id"]]
+            line = next((row["id"] for row in channel["lines"]
+                         if row["id"] not in body.get("exclude_line_ids", [])
+                         and body.get("line_id") in (None, row["id"])), None)
+            if line is None:
+                raise KeyError(path)
+            sid = uuid.uuid4().hex
+            self.live_sessions[sid] = (channel, line)
+            return {"channel_id": channel["id"], "line_id": line, "session_id": sid, "transport": "hls",
+                    "media_url": f"/api/live/sessions/{sid}/media"}
+        match = re.fullmatch(r"/api/live/sessions/([a-f0-9]{32})(/feedback)?", path)
+        if match:
+            channel, _ = self.live_sessions[match[1]]
+            if match[2] and method == "POST":
+                if body.get("event") == "playing":
+                    channel["last_played"] = int(time.time())
+                return {"ok": True}
+            if not match[2] and method == "DELETE":
+                del self.live_sessions[match[1]]
+                return {"ok": True}
+        raise KeyError(path)
+
+    def live_media(self, path):
+        match = re.fullmatch(r"/api/live/sessions/([a-f0-9]{32})/(media|resources/([0-9]{32}))", path)
+        if not match or match[1] not in self.live_sessions:
+            return None
+        channel, line = self.live_sessions[match[1]]
+        if channel["number"] == 3 and line == "primary":
+            return None  # Intentional dead line for failover exercises.
+        if match[3]:
+            index = int(match[3])
+            return self.directory / ("init.mp4" if not index else f"segment{(index - 1) % 160:04d}.m4s")
+        # Roll a six-fragment window over the first 640 seconds of the synthetic fMP4.
+        base = f"/api/live/sessions/{match[1]}/resources/"
+        first = int((time.monotonic() - self.live_start) // 4)
+        rows = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-TARGETDURATION:4",
+                f"#EXT-X-MEDIA-SEQUENCE:{first}", f"#EXT-X-DISCONTINUITY-SEQUENCE:{first // 160}",
+                f'#EXT-X-MAP:URI="{base}{0:032}"']
+        for i in range(first, first + 6):
+            if i > first and i % 160 == 0:
+                rows.append("#EXT-X-DISCONTINUITY")
+            rows.extend(("#EXTINF:4.000,", f"{base}{i + 1:032}"))
+        return ("\n".join(rows) + "\n").encode("ascii")
+
     def handle(self, method, path, query, body):
         q = lambda name, default="": query.get(name, [default])[0]
         if path in ("/api/stream/client-info", "/api/stream/client-check"):
             return {"protocol_version": 1, "auth_required": self.require_token,
-                    "features": ["android_tv", "independent_sessions", "tv_search", "tv_actor_search"]}
+                    "features": ["android_tv", "independent_sessions", "tv_search", "tv_actor_search"]
+                                + (["live_tv"] if self.hls else [])}
+        if self.hls and path.startswith("/api/live/"):
+            return self.live(method, path, body)
         if path == "/api/media-libraries":
             return {"items": [{"id": key, "name": name, "enabled": True}
                               for key, name in self.media_libraries.items()], "default_id": 1}
@@ -423,6 +492,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_DELETE(self):
         self.serve("DELETE")
 
+    def do_PUT(self):
+        self.serve("PUT")
+
     def serve(self, method):
         parsed = urlparse(self.path)
         fixtures = self.server.fixtures
@@ -431,6 +503,19 @@ class Handler(BaseHTTPRequestHandler):
         if method != "GET" and fixtures.require_token and self.headers.get("X-Api-Token") != "demo-tv-token":
             return self.send_json(401, {"detail": "Unauthorized"})
         if method == "GET":
+            if fixtures.hls and parsed.path.startswith("/api/live/sessions/"):
+                with fixtures.lock:
+                    media = fixtures.live_media(parsed.path)
+                if isinstance(media, Path):
+                    return self.send_file(media, "video/mp4")
+                if media is None:
+                    return self.send_json(404, {"detail": "Unavailable fixture line"})
+                self.send_response(200)
+                self.send_header("Content-Type", "application/vnd.apple.mpegurl")
+                self.send_header("Content-Length", str(len(media)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return self.wfile.write(media)
             file = None
             content_type = "application/octet-stream"
             if fixtures.season_stress and parsed.path == "/posters/tv/invalid-season.png":

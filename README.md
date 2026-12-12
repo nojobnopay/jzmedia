@@ -84,6 +84,10 @@ docker run -d --name jzmedia \
 
 电脑、手机网页与 Android TV 共享观看进度，各设备可独立选择儿童或隐私模式；也可向支持 DLNA 视频接收的电视投屏，兼容性取决于接收设备。[安装电视端](android-tv/README.md#已有-apk安装并连接) · [观看模式](docs/user-guide/settings.md#儿童模式与隐私模式) · [DLNA 投屏](docs/user-guide/playback-controls.md#投屏到电视)
 
+### 电视直播
+
+在网页设置里启用国内公开目录或导入自己的公网 M3U 订阅。网页和 Android TV 可按分类、收藏或台号选台，卡顿时可自动尝试同台备用线路。可用频道和画质取决于来源、网络与设备。[观看电视直播](docs/user-guide/watch-live.md)
+
 ### 在线点播
 
 启用并配置在线视频源后，可在网页和 Android TV 浏览、搜索、收藏与续播来源内容。服务器负责地址解析和有界媒体透传，设备负责解码，不需要将影片先导入本地媒体库；实际可用性取决于来源、服务器网络与设备能力。[观看在线视频](docs/user-guide/watch-online.md)

@@ -1,0 +1,255 @@
+"""Atomic live subscriptions. Only the management projection contains host names."""
+
+from contextlib import closing, contextmanager
+import hashlib
+import json
+import time
+
+from .. import secrets, viewing
+from ..store import _base
+from ..store.online_state import _scope
+from . import LiveError, catalog
+
+
+@contextmanager
+def connection(write=False):
+    with viewing.unrestricted(), _base._lock, closing(_base._conn()) as db, db:
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+        yield db
+
+
+def enabled(db):
+    row = db.execute("SELECT value FROM app_settings WHERE key='live_enabled'").fetchone()
+    return bool(row and row[0] == "true")
+
+
+def set_enabled(db, value):
+    db.execute("INSERT INTO app_settings(key,value,updated_at) VALUES ('live_enabled',?,?) "
+               "ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
+               (json.dumps(value), int(time.time())))
+
+
+def source(db, sid):
+    row = db.execute("SELECT * FROM live_sources WHERE id=?", (sid,)).fetchone()
+    if row is None:
+        raise LiveError("live_source_missing", "直播来源已删除", 404)
+    return dict(row)
+
+
+def sources():
+    with connection() as db:
+        rows = db.execute("""SELECT s.id,s.name,s.kind,s.enabled,s.updated_at,s.error,s.pending,
+            (SELECT count(DISTINCT l.channel_id) FROM live_lines l WHERE l.source_id=s.id
+             AND l.host IN (SELECT value FROM json_each(s.hosts))) AS count
+            FROM live_sources s ORDER BY s.rowid""")
+        items = []
+        for row in rows:
+            item = dict(row)
+            item["enabled"] = bool(row["enabled"])
+            item["pending_hosts"] = json.loads(item.pop("pending"))
+            candidates = {}
+            if item["pending_hosts"]:
+                for host, name in db.execute("""SELECT DISTINCT l.host,c.name FROM live_lines l
+                        JOIN live_channels c ON c.id=l.channel_id
+                        WHERE l.source_id=? AND l.host IN (SELECT value FROM json_each(?))
+                        ORDER BY c.sort_order,c.name""", (item["id"], row["pending"])):
+                    candidates.setdefault(host, []).append(name)
+            item["pending_channels"] = candidates
+            if not item["count"] and item["pending_hosts"] and not item["error"]:
+                item["error"] = "尚无已批准的线路，请先审核候选主机。"
+            items.append(item)
+        return {"enabled": enabled(db), "sources": items}
+
+
+def _prune(db):
+    db.execute("DELETE FROM live_channels WHERE NOT EXISTS "
+               "(SELECT 1 FROM live_lines WHERE channel_id=live_channels.id) "
+               "AND NOT EXISTS (SELECT 1 FROM live_watch WHERE channel_id=live_channels.id)")
+
+
+def publish(sid, name, kind, address, playlist, *, previous=None, activate=False):
+    now = int(time.time())
+    rows, channels = [], {}
+    for i, entry in enumerate(playlist.entries):
+        lid = hashlib.sha256((sid + "\n" + entry.url).encode()).hexdigest()[:32]
+        rows.append((lid, entry.channel_id, sid, secrets.encrypt_str(entry.url), entry.host, entry.height, i))
+        if entry.channel_id not in channels:
+            channels[entry.channel_id] = (entry.name, entry.group, set(), entry.order)
+        channels[entry.channel_id][2].update(entry.aliases)
+    encrypted = secrets.encrypt_str(address)
+    with connection(True) as db:
+        if previous:
+            current = source(db, sid)
+            if current["revision"] != previous["revision"] or not activate and not enabled(db):
+                raise LiveError("live_source_changed", "配置已变化，请重新刷新", 409)
+            allowed = set(json.loads(current["hosts"]))
+            pending = (playlist.hosts | set(json.loads(current["pending"]))) - allowed
+            if not playlist.hosts.intersection(allowed):
+                # Keep all previous working channels until the administrator reviews the change.
+                db.execute("UPDATE live_sources SET pending=?,attempted_at=?,error=? WHERE id=?",
+                           (json.dumps(sorted(pending)[:catalog.MAX_HOSTS]), now,
+                            "新目录的主机尚未批准，保留原频道。批准后请再次刷新。", sid))
+                return
+            db.execute("""UPDATE live_sources SET pending=?,enabled=?,updated_at=?,attempted_at=?,
+                          revision=revision+1,error='' WHERE id=?""",
+                       (json.dumps(sorted(pending)[:catalog.MAX_HOSTS]), activate or current["enabled"], now, now, sid))
+        else:
+            if db.execute("SELECT count(*) FROM live_sources").fetchone()[0] >= 16:
+                raise LiveError("live_source_limit", "最多添加 16 个直播来源")
+            allowed = playlist.hosts if kind != "builtin" else catalog.BUILTIN_HOSTS.intersection(playlist.hosts)
+            db.execute("""INSERT INTO live_sources(id,name,kind,address,hosts,pending,updated_at,attempted_at)
+                          VALUES(?,?,?,?,?,?,?,?)""",
+                       (sid, name, kind, encrypted, json.dumps(sorted(allowed)),
+                        json.dumps(sorted(playlist.hosts - allowed)), now, now))
+        db.executemany("""INSERT INTO live_channels(id,name,category,aliases,sort_order) VALUES(?,?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET name=excluded.name,category=excluded.category,
+            aliases=excluded.aliases,sort_order=excluded.sort_order""",
+            [(key, cn, group, json.dumps(sorted(aliases)[:16], ensure_ascii=False), order)
+             for key, (cn, group, aliases, order) in channels.items()])
+        db.executemany("""INSERT INTO live_lines(id,channel_id,source_id,address,host,height,ordinal)
+            VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET address=excluded.address,
+            channel_id=excluded.channel_id,height=excluded.height,ordinal=excluded.ordinal""", rows)
+        db.execute("DELETE FROM live_lines WHERE source_id=? AND id NOT IN (SELECT value FROM json_each(?))",
+                   (sid, json.dumps([item[0] for item in rows])))
+        _prune(db)
+        if activate:
+            set_enabled(db, True)
+
+
+def patch_source(sid, active, hosts):
+    with connection(True) as db:
+        row = source(db, sid)
+        allowed, pending = set(json.loads(row["hosts"])), set(json.loads(row["pending"]))
+        if not set(hosts) <= pending:
+            raise LiveError("live_pending_changed", "候选主机已变化，请重新核对", 409)
+        allowed.update(hosts)
+        if len(allowed) > catalog.MAX_HOSTS:
+            raise LiveError("live_host_limit", "已达到来源主机上限，请精简订阅")
+        db.execute("UPDATE live_sources SET enabled=?,hosts=?,pending=?,revision=revision+1 WHERE id=?",
+                   (row["enabled"] if active is None else active, json.dumps(sorted(allowed)),
+                    json.dumps(sorted(pending - allowed)), sid))
+
+
+def delete_source(sid):
+    with connection(True) as db:
+        source(db, sid)
+        db.execute("DELETE FROM live_sources WHERE id=?", (sid,))
+        _prune(db)
+
+
+def record_pending(sid, host):
+    with connection(True) as db:
+        row = source(db, sid)
+        pending = set(json.loads(row["pending"]))
+        if host not in json.loads(row["hosts"]) and host not in pending and len(pending) < catalog.MAX_HOSTS:
+            db.execute("UPDATE live_sources SET pending=? WHERE id=?", (json.dumps(sorted(pending | {host})), sid))
+
+
+_ACTIVE = """ FROM live_lines l JOIN live_sources s ON s.id=l.source_id
+    LEFT JOIN live_health h ON h.line_id=l.id
+    WHERE s.enabled=1 AND l.host IN (SELECT value FROM json_each(s.hosts)) """
+
+
+def _require_enabled(db):
+    if not enabled(db):
+        raise LiveError("live_disabled", "电视直播已关闭", 403)
+
+
+def channels(access):
+    with connection() as db:
+        owner, mode, _ = _scope(db, access)
+        if not enabled(db):
+            return {"enabled": False, "channels": []}
+        items = {}
+        for row in db.execute("""SELECT c.*,w.favorite,w.last_played FROM live_channels c
+            LEFT JOIN live_watch w ON w.channel_id=c.id AND w.owner=? AND w.mode=?
+            ORDER BY c.sort_order, c.name, c.id""", (owner, mode)):
+            items[row["id"]] = {"id": row["id"], "name": row["name"], "group": row["category"],
+                                "aliases": json.loads(row["aliases"]), "favorite": bool(row["favorite"]),
+                                "last_played": row["last_played"] or 0, "lines": []}
+        now = time.time()
+        for row in db.execute("""SELECT l.id,l.channel_id,s.name,l.height,h.measured_height,h.cooldown_until"""
+                              + _ACTIVE + " ORDER BY s.rowid,l.ordinal"):
+            lines = items[row["channel_id"]]["lines"]
+            lines.append({"id": row["id"], "name": f"{row['name']} · {len(lines)+1}",
+                          "height": row["measured_height"] or row["height"],
+                          "available": (row["cooldown_until"] or 0) <= now})
+        entries = [item for item in items.values() if item["lines"]]
+        next_number = 18
+        for item in entries:
+            channel = item["id"].removeprefix("cctv_")
+            if item["id"].startswith("cctv_") and channel.isdigit():
+                item["number"] = int(channel)
+            else:
+                item["number"] = next_number
+                next_number += 1
+        return {"enabled": True, "channels": sorted(entries, key=lambda row: row["number"])}
+
+
+def favorite(access, channel, value):
+    with connection(True) as db:
+        _require_enabled(db)
+        owner, mode, _ = _scope(db, access)
+        if not db.execute("SELECT 1" + _ACTIVE + "AND l.channel_id=?", (channel,)).fetchone():
+            raise LiveError("live_channel_missing", "频道已下线", 404)
+        db.execute("""INSERT INTO live_watch(owner,mode,channel_id,favorite) VALUES(?,?,?,?)
+            ON CONFLICT(owner,mode,channel_id) DO UPDATE SET favorite=excluded.favorite""",
+                   (owner, mode, channel, value))
+        return {"favorite": value}
+
+
+def lines(access, channel):
+    with connection() as db:
+        _require_enabled(db)
+        _scope(db, access)
+        return [dict(row) for row in db.execute("""SELECT l.*,s.hosts,s.revision,h.measured_height,
+            h.checked_at,h.cooldown_until,h.failures,h.startup_ms,h.speed""" + _ACTIVE +
+            "AND l.channel_id=? ORDER BY s.rowid,l.ordinal", (channel,))]
+
+
+def validate(session):
+    with connection() as db:
+        _scope(db, session.access)
+        return enabled(db) and bool(db.execute("SELECT 1" + _ACTIVE +
+            "AND l.id=? AND l.channel_id=? AND s.id=?", (session.line_id, session.channel_id,
+                                                        session.source_id)).fetchone())
+
+
+def feedback(session, event, height=None, startup_ms=None):
+    with connection(True) as db:
+        _require_enabled(db)
+        owner, mode, _ = _scope(db, session.access)
+        now = int(time.time())
+        if event == "playing":
+            db.execute("""INSERT INTO live_watch(owner,mode,channel_id,last_played) VALUES(?,?,?,?)
+                ON CONFLICT(owner,mode,channel_id) DO UPDATE SET last_played=excluded.last_played""",
+                       (owner, mode, session.channel_id, now))
+            db.execute("""INSERT INTO live_health(line_id,checked_at,measured_height,startup_ms) VALUES(?,?,?,?)
+                ON CONFLICT(line_id) DO UPDATE SET checked_at=excluded.checked_at,failures=0,cooldown_until=0,
+                measured_height=coalesce(excluded.measured_height,measured_height),
+                startup_ms=coalesce(excluded.startup_ms,startup_ms)""", (session.line_id, now, height, startup_ms))
+        else:
+            _failure(db, session.line_id, now, event == "failed")
+
+
+def _failure(db, lid, now, hard):
+    delay = 60 if hard else 10
+    db.execute("""INSERT INTO live_health(line_id,checked_at,cooldown_until,failures) VALUES(?,?,?,1)
+        ON CONFLICT(line_id) DO UPDATE SET checked_at=excluded.checked_at,
+        cooldown_until=max(cooldown_until, excluded.cooldown_until+min(240,failures*?)),
+        failures=min(10,failures+1)""", (lid, now, now + delay, delay))
+
+
+def sample_result(line, success, speed, started):
+    with connection(True) as db:
+        if not db.execute("SELECT 1" + _ACTIVE + " AND l.id=? AND s.revision=? AND coalesce(h.checked_at,0)<?",
+                          (line["id"], line["revision"], started)).fetchone() or not enabled(db):
+            return
+        now = int(time.time())
+        if success:
+            db.execute("""INSERT INTO live_health(line_id,checked_at,speed) VALUES(?,?,?)
+                ON CONFLICT(line_id) DO UPDATE SET checked_at=excluded.checked_at,speed=excluded.speed,
+                cooldown_until=0,failures=0""", (line["id"], now, speed))
+        else:
+            _failure(db, line["id"], now, True)

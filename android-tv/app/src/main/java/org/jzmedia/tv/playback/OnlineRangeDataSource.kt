@@ -171,7 +171,7 @@ internal class OnlineRangeReader(private val client: OkHttpClient, private val u
 }
 
 /** Resolve only this session's rewritten gateway paths, preserving a reverse-proxy prefix. */
-internal fun onlineSessionMediaUrl(api: JzApi, sessionId: String, value: String): String {
+internal fun onlineSessionMediaUrl(api: JzApi, sessionId: String, value: String, live: Boolean = false): String {
     if (!Regex("[A-Za-z0-9_-]{32,128}").matches(sessionId) || value.startsWith("//") || value.contains('\\'))
         throw IOException("在线媒体身份无效")
     val base = api.baseUrl.toHttpUrlOrNull() ?: throw IOException("在线服务器地址无效")
@@ -179,7 +179,7 @@ internal fun onlineSessionMediaUrl(api: JzApi, sessionId: String, value: String)
     if (target == null || target.scheme != base.scheme || target.host != base.host || target.port != base.port
         || target.username.isNotEmpty() || target.password.isNotEmpty() || target.query != null || target.fragment != null)
         throw IOException("在线地址不属于当前服务器")
-    val root = "/api/online/sessions/$sessionId/"
+    val root = if (live) "/api/live/sessions/$sessionId/" else "/api/online/sessions/$sessionId/"
     val prefixed = api.absoluteUrl(root).toHttpUrlOrNull()!!.encodedPath
     val suffix = when {
         target.encodedPath.startsWith(prefixed) -> target.encodedPath.removePrefix(prefixed)
@@ -193,14 +193,20 @@ internal fun onlineSessionMediaUrl(api: JzApi, sessionId: String, value: String)
 
 @UnstableApi
 private class OnlineSessionDataSource(private val api: JzApi, private val sessionId: String,
-                                      private val delegate: DataSource) : DataSource {
+                                      private val delegate: DataSource, private val live: Boolean = false) : DataSource {
     override fun addTransferListener(transferListener: TransferListener) = delegate.addTransferListener(transferListener)
     override fun open(dataSpec: DataSpec): Long = delegate.open(dataSpec.buildUpon()
-        .setUri(Uri.parse(onlineSessionMediaUrl(api, sessionId, dataSpec.uri.toString()))).build())
+        .setUri(Uri.parse(onlineSessionMediaUrl(api, sessionId, dataSpec.uri.toString(), live))).build())
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int = delegate.read(buffer, offset, length)
     override fun getUri(): Uri? = delegate.uri
     override fun getResponseHeaders(): Map<String, List<String>> = delegate.responseHeaders
     override fun close() = delegate.close()
+}
+
+@UnstableApi
+internal fun liveMediaDataSourceFactory(api: JzApi, http: OkHttpClient, sessionId: String): DataSource.Factory {
+    val factory = OkHttpDataSource.Factory(http)
+    return DataSource.Factory { OnlineSessionDataSource(api, sessionId, factory.createDataSource(), live = true) }
 }
 
 @UnstableApi

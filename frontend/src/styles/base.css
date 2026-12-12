@@ -131,7 +131,7 @@ input[type="range"] { padding: 0; }
 }
 @media (max-width: 700px) {
  .app-nav { display: grid; grid-template-columns: repeat(4, minmax(44px, 1fr)); gap: 0; padding: 0 max(var(--jz-mobile-gutter), env(safe-area-inset-right)) 0 max(var(--jz-mobile-gutter), env(safe-area-inset-left)); }
- .app-nav--online { grid-template-columns: repeat(5, minmax(44px, 1fr)); }
+ .app-nav--online { grid-template-columns: repeat(6, minmax(44px, 1fr)); }
  .nav-identity { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; border-bottom: 1px solid var(--jz-border); }
  .app-nav .brand { flex: none; font-size: 1.1rem; gap: 6px; }
  #phone-nav-context { flex: 1; min-width: 0; }

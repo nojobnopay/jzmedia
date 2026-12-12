@@ -414,6 +414,17 @@ def management_path(path, method):
         return False
     if method in {"PUT", "DELETE"} and re.fullmatch(r"/api/tv-client/watchlist/(movie|show)/[0-9]+", path):
         return False
+    if path.startswith("/api/live/"):
+        channel = r"/api/live/channels/[A-Za-z0-9_-]{1,128}"
+        session = r"/api/live/sessions/[A-Za-z0-9_-]{32,128}"
+        return not (
+            method == "GET" and path == "/api/live/channels"
+            or method == "PUT" and re.fullmatch(channel + "/favorite", path)
+            or method == "POST" and (path == "/api/live/sessions" or re.fullmatch(channel + "/probe", path)
+                                      or re.fullmatch(session + "/feedback", path))
+            or method == "DELETE" and re.fullmatch(session, path)
+            or method in {"GET", "HEAD"} and re.fullmatch(session + r"/(?:media|resources/[A-Za-z0-9_-]{32,128})", path)
+        )
     if path.startswith("/api/online/cache/"):
         return not (method == "GET" and (
             path in {"/api/online/cache/items", "/api/online/cache/lookup", "/api/online/cache/storage"}
