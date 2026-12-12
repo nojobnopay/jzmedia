@@ -28,6 +28,7 @@ const topics = [
   ['online-host-check', 'sec-online', 'watch-online', '在网页确认', '检查海报或视频主机', '海报加载不出来 海报为空 检查海报主机 检查媒体主机 允许列表 域名授权 视频源主机'],
   ['online-network', 'sec-online', 'watch-online', 'step-3-选择网络方式', '配置视频源网络', '视频源 网络 直连 代理'],
   ['live', 'sec-live', 'watch-live', '第一次启用', '启用国内电视直播', '电视直播 国内频道 直播源 央视 卫视 直播主机'],
+  ['live-official', 'sec-live', 'watch-live', '打开电视台官网', '打开电视台官网', '官网直播 电视台官网 临安综合 杭州综合 西湖明珠 杭州生活 杭州影视 青少体育'],
   ['live-import', 'sec-live', 'watch-live', '添加自己的订阅', '添加直播订阅', 'M3U 直播订阅 频道表 文件导入'],
   ['live-playback', 'sec-live', 'watch-live', '无法播放或反复缓冲', '检查直播线路', '无法看直播 直播卡顿 频道出错 换线 重新测速'],
   ['tmdb', 'sec-tmdb', 'settings', '在线资料服务', '配置和测试 TMDB 连接', 'tmdb 在线资料 海报 语言 代理 api key read token'],

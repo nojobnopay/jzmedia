@@ -20,8 +20,32 @@ internal data class LiveChannel(
 }
 
 internal data class LiveSummary(val ready: Int, val pending: Int, val failed: Int)
-internal data class LiveCatalog(val enabled: Boolean, val channels: List<LiveChannel>, val summary: LiveSummary? = null)
+internal data class LiveOfficialPage(val name: String, val url: String, val aliases: List<String>)
+internal data class LiveCatalog(
+    val enabled: Boolean, val channels: List<LiveChannel>, val summary: LiveSummary? = null,
+    val officialPages: List<LiveOfficialPage> = emptyList(),
+)
 internal data class LiveSession(val id: String, val line: String, val media: String)
+
+// External browser navigation is separate from authenticated media requests. Only
+// these public landing pages are eligible, never a subscription or signed stream.
+private val officialUrls = setOf(
+    "https://web.guangdianyun.tv/tv/2747?uin=3568",
+    "https://tv.hoolo.tv/", "https://tv.hoolo.tv/xhmz/", "https://tv.hoolo.tv/hzsh/",
+    "https://tv.hoolo.tv/utv/", "https://tv.hoolo.tv/hzse/",
+)
+
+private fun officialPages(rows: JSONArray?): List<LiveOfficialPage> {
+    if (rows == null) return emptyList()
+    return (0 until rows.length()).mapNotNull { i ->
+        val page = rows.optJSONObject(i) ?: return@mapNotNull null
+        val name = (page.opt("name") as? String)?.trim().orEmpty()
+        val url = page.opt("url") as? String ?: return@mapNotNull null
+        if (name.isEmpty() || url !in officialUrls) return@mapNotNull null
+        val aliases = page.optJSONArray("aliases") ?: JSONArray()
+        LiveOfficialPage(name, url, (0 until aliases.length()).mapNotNull { aliases.opt(it) as? String })
+    }.distinctBy { it.url }
+}
 
 private val liveId = Regex("[A-Za-z0-9_-]{1,128}")
 private fun checkedId(id: String): String = id.also { require(liveId.matches(it)) }
@@ -46,7 +70,9 @@ internal fun parseLiveCatalog(json: JSONObject): LiveCatalog {
     val summary = json.optJSONObject("summary")?.let {
         LiveSummary(it.getInt("ready"), it.getInt("pending"), it.getInt("failed"))
     }
-    return LiveCatalog(json.getBoolean("enabled"), channels.filter { it.available }.sortedBy { it.number }, summary)
+    val enabled = json.getBoolean("enabled")
+    return LiveCatalog(enabled, channels.filter { it.available }.sortedBy { it.number }, summary,
+        if (enabled) officialPages(json.optJSONArray("official_pages")) else emptyList())
 }
 
 internal fun liveErrorMessage(error: Exception, fallback: String): String = when ((error as? ApiException)?.code) {

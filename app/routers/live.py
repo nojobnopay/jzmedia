@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from .. import secrets
 from ..live import LiveError, catalog, checks, gateway, playback, sources, storage
+from ..live.domestic import OFFICIAL_PAGES
 from ..online import gateway as relay, service
 from ..store.online_state import OnlineStateError
 
@@ -147,7 +148,10 @@ def delete_source(source_id: Identifier):
 
 @router.get("/channels")
 def channels(request: Request, include_unavailable: bool = False):
-    return storage.channels(service.capture_access(request), include_unavailable)
+    result = storage.channels(service.capture_access(request), include_unavailable)
+    if result["enabled"]:
+        result["official_pages"] = OFFICIAL_PAGES
+    return result
 
 
 @router.put("/channels/{channel_id}/favorite")

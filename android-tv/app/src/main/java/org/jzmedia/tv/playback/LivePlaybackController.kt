@@ -73,21 +73,23 @@ internal class LivePlaybackController(context: Context, private val api: JzApi) 
         state = LivePlaybackState(quality = state.quality)
         working = scope.launch {
             try {
-                val catalog = awaitLiveCatalog(live::catalog, onChecking = { pending ->
-                    state = state.copy(checking = true,
+                val catalog = awaitLiveCatalog(live::catalog, onChecking = { checking ->
+                    val pending = checking.summary?.pending ?: 0
+                    state = state.copy(checking = true, officialPages = checking.officialPages,
                         message = "服务器正在后台检测 $pending 条直播线路，首个频道可用后将自动播放。")
                 })
                 if (disposed || generation != ticket) return@launch
                 val channel = initialLiveChannel(catalog.channels).takeIf { catalog.enabled }
                 if (channel == null) {
-                    state = state.copy(loading = false, checking = false, error = catalog.emptyMessage())
+                    state = state.copy(loading = false, checking = false, officialPages = catalog.officialPages,
+                        error = catalog.emptyMessage())
                 } else {
                     state = state.withCatalog(catalog)
                     tune(channel)
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
-                if (ticket == generation) state = state.copy(loading = false, checking = false,
+                if (ticket == generation) state = state.copy(loading = false, checking = false, officialPages = emptyList(),
                     error = liveErrorMessage(e, "频道读取失败，请刷新重试。"))
             }
         }

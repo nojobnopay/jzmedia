@@ -5,6 +5,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import org.jzmedia.tv.data.LiveCatalog
 import org.jzmedia.tv.data.LiveChannel
+import org.jzmedia.tv.data.LiveOfficialPage
 import org.jzmedia.tv.data.LiveQuality
 
 internal val LiveQuality.preferredMaxSize: Pair<Int, Int>?
@@ -32,6 +33,7 @@ internal data class LivePlaybackState(
     val refreshing: Boolean = false,
     val catalogNote: String = "",
     val retained: LiveChannel? = null,
+    val officialPages: List<LiveOfficialPage> = emptyList(),
 ) {
     val channel get() = channels.firstOrNull { it.id == selected } ?: retained?.takeIf { it.id == selected }
     val resolution get() = if (width > 0 && height > 0) "$width × $height" else ""
@@ -46,26 +48,27 @@ internal data class LivePlaybackState(
             else -> "当前有 ${catalog.channels.size} 个可用频道。"
         }
         val keep = channel?.takeUnless { old -> catalog.channels.any { it.id == old.id } }
-        return copy(channels = catalog.channels, retained = keep?.copy(lines = emptyList()),
+        return copy(channels = catalog.channels, retained = keep?.copy(lines = emptyList()), officialPages = catalog.officialPages,
             checking = false, refreshing = false, catalogNote = note)
     }
 }
 
 internal fun LiveCatalog.emptyMessage(): String = when {
     !enabled -> "直播未开启，请先在网页设置的“电视直播”中开启。"
+    officialPages.isNotEmpty() -> "当前没有可直接播放的线路。选择“官网直播”，用浏览器观看电视台节目。"
     (summary?.failed ?: 0) > 0 -> "目前没有通过检测的线路，请在网页设置的“电视直播”检查失败原因。"
     else -> "暂无可用频道，请在网页设置的“电视直播”中添加或检查直播源。"
 }
 
 /** Only poll before first tune. A ready channel always wins over pending checks for other lines. */
-internal suspend fun awaitLiveCatalog(fetch: suspend () -> LiveCatalog, onChecking: (Int) -> Unit,
+internal suspend fun awaitLiveCatalog(fetch: suspend () -> LiveCatalog, onChecking: (LiveCatalog) -> Unit,
                                       wait: suspend () -> Unit = { delay(5000) }): LiveCatalog {
     while (true) {
         val catalog = fetch()
         currentCoroutineContext().ensureActive()
         val pending = catalog.summary?.pending ?: 0
         if (!catalog.enabled || catalog.channels.isNotEmpty() || pending <= 0) return catalog
-        onChecking(pending)
+        onChecking(catalog)
         wait()
     }
 }
@@ -83,10 +86,24 @@ internal fun initialLiveChannel(channels: List<LiveChannel>): LiveChannel? {
         } ?: playable.firstOrNull()
 }
 
+internal const val OFFICIAL_GROUP = "官网直播"
 internal val liveGroups = listOf("全部", "收藏", "最近", "央视", "卫视", "地方台", "搜索")
+
+internal fun liveGroupPages(pages: List<LiveOfficialPage>, group: String, query: String): List<LiveOfficialPage> =
+    when (group) {
+        OFFICIAL_GROUP, "地方台" -> pages
+        "搜索" -> {
+            val term = normalizedName(query)
+            pages.filter { page ->
+                term.isNotEmpty() && (page.aliases + page.name).any { term in normalizedName(it) }
+            }
+        }
+        else -> emptyList()
+    }
 
 internal fun liveGroupChannels(channels: List<LiveChannel>, group: String, query: String): List<LiveChannel> = when (group) {
     "全部" -> channels
+    OFFICIAL_GROUP -> emptyList()
     "收藏" -> channels.filter { it.favorite }
     "最近" -> channels.filter { it.lastPlayed > 0 }.sortedByDescending { it.lastPlayed }
     "搜索" -> {

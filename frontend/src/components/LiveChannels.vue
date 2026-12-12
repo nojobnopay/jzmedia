@@ -1,15 +1,19 @@
 <template>
   <section class="live-guide" aria-label="频道列表">
-    <label class="live-search">
-      <AppIcon name="search" />
-      <input v-model="term" type="search" aria-label="搜索频道" placeholder="搜索频道名称或台号" maxlength="100" />
-    </label>
+    <div class="live-actions">
+      <label class="live-search">
+        <AppIcon name="search" />
+        <input v-model="term" type="search" aria-label="搜索频道" placeholder="搜索频道或台号" maxlength="100" />
+      </label>
+      <JzButton v-if="pages.length" size="compact" :aria-pressed="group === '官网直播'"
+        @click="group = group === '官网直播' ? '全部' : '官网直播'">官网直播</JzButton>
+    </div>
     <div class="live-groups" role="group" aria-label="频道分类">
       <JzButton v-for="name in groups" :key="name" size="compact" variant="ghost"
         :aria-pressed="group === name" @click="group = name">{{ name }}</JzButton>
     </div>
     <div ref="list" class="live-list">
-      <EmptyState v-if="!rows.length" state="no-results" :title="term ? '没有匹配的频道' : group === '收藏' ? '还没有收藏频道' : group === '最近' ? '暂无观看记录' : '此分类暂无频道'"
+      <EmptyState v-if="!rows.length && !visiblePages.length" state="no-results" :title="term ? '没有匹配的频道' : group === '收藏' ? '还没有收藏频道' : group === '最近' ? '暂无观看记录' : '此分类暂无频道'"
         :text="term ? '试试别的关键词或分类。' : '可以在全部频道中选台。'">
         <JzButton @click="term = ''; group = '全部'">查看全部</JzButton>
       </EmptyState>
@@ -30,23 +34,32 @@
           <JzButton size="compact" :disabled="!!probing" :loading="probing === row.id" @click="$emit('probe', row)">重新检测</JzButton>
         </div>
       </div>
+      <section v-if="visiblePages.length" class="live-pages" aria-label="官网直播">
+        <p>官网将在新标签页打开，当前直播会停止。</p>
+        <a v-for="page in visiblePages" :key="page.url" :href="page.url" target="_blank" rel="noopener noreferrer"
+          @click="$emit('external')" @auxclick.middle="$emit('external')">
+          <span class="live-name">{{ page.name }}</span>
+          <span>前往官网</span>
+        </a>
+      </section>
     </div>
   </section>
 </template>
 
 <script setup>
-import { onMounted, ref, watch } from 'vue'
-import { groups } from '../livePlayback.js'
+import { computed, onMounted, ref, watch } from 'vue'
+import { groups, pagesIn } from '../livePlayback.js'
 import { lineResult } from '../liveCatalog.js'
 import AppIcon from './AppIcon.vue'
 import JzButton from './JzButton.vue'
 import EmptyState from './EmptyState.vue'
 
-const props = defineProps({ active: String, rows: Array, showAll: Boolean, probing: String })
-defineEmits(['select', 'probe'])
+const props = defineProps({ active: String, rows: Array, pages: Array, showAll: Boolean, probing: String })
+defineEmits(['select', 'probe', 'external'])
 const group = defineModel('group')
 const term = defineModel('term')
 const list = ref(null)
+const visiblePages = computed(() => pagesIn(props.pages, group.value, term.value))
 function reveal() {
   const container = list.value
   const current = container?.querySelector('[aria-current]')

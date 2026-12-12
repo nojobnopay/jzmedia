@@ -24,11 +24,28 @@ export function missingCctv(channels) {
   return official.filter(station => !channels.some(row => row.id === station.id && row.lines.some(line => line.available)))
 }
 
+// Only these public viewing pages can leave the application. A subscription
+// cannot supply a link, a redirect parameter or a temporary media URL.
+const pageUrls = new Set([
+  'https://web.guangdianyun.tv/tv/2747?uin=3568',
+  ...['', 'xhmz/', 'hzsh/', 'utv/', 'hzse/'].map(path => 'https://tv.hoolo.tv/' + path),
+])
+function officialPages(data) {
+  if (!data.enabled || !Array.isArray(data.official_pages)) return []
+  const pages = new Map()
+  for (const page of data.official_pages) {
+    if (!pageUrls.has(page?.url) || typeof page.name !== 'string' || !page.name.trim()) continue
+    const aliases = Array.isArray(page.aliases) ? page.aliases.filter(alias => typeof alias === 'string') : []
+    pages.set(page.url, { name: page.name, url: page.url, aliases })
+  }
+  return [...pages.values()]
+}
+
 // Older servers omit rechecking. Allow 60s between samples plus reads and queueing.
 const pollMs = 5000
 const manualProbeReads = 90000 / pollMs
 export function useLiveCatalog({ request = api, onUpdate, all = false } = {}) {
-  const channels = ref([]), summary = ref(lineCounts([])), enabled = ref(false), showAll = ref(all)
+  const channels = ref([]), pages = ref([]), summary = ref(lineCounts([])), enabled = ref(false), showAll = ref(all)
   const loading = ref(true), refreshing = ref(false), error = ref('')
   let controller, timer, extraReads = 0, rechecking = false
   function cancel() {
@@ -41,6 +58,7 @@ export function useLiveCatalog({ request = api, onUpdate, all = false } = {}) {
     loading.value = true
     error.value = ''
     channels.value = []
+    pages.value = []
     summary.value = lineCounts([])
     enabled.value = false
     showAll.value = all
@@ -68,6 +86,7 @@ export function useLiveCatalog({ request = api, onUpdate, all = false } = {}) {
       showAll.value = include
       enabled.value = data.enabled
       channels.value = data.channels
+      pages.value = officialPages(data)
       summary.value = data.summary || lineCounts(data.channels)
       rechecking = !!data.rechecking
       if (typeof data.rechecking === 'boolean') extraReads = 0
@@ -85,5 +104,5 @@ export function useLiveCatalog({ request = api, onUpdate, all = false } = {}) {
     extraReads = manualProbeReads
     return refresh(showAll.value, true)
   }
-  return { channels, summary, enabled, showAll, loading, refreshing, error, refresh, afterProbe, cancel, clear }
+  return { channels, pages, summary, enabled, showAll, loading, refreshing, error, refresh, afterProbe, cancel, clear }
 }

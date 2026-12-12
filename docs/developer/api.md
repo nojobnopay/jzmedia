@@ -94,6 +94,7 @@ outline: 2
 
 ### 直播来源和线路状态
 
+- 直播开启时，`GET /channels` 可另带 `official_pages`。每项包含 `name`、`url` 和搜索别名数组 `aliases`。这些入口来自随版本提供的固定目录，与订阅、频道编号、线路统计和播放会话独立。客户端只允许用户主动在浏览器打开已知的 HTTPS 观看页面。缺少该字段时按空列表处理。
 - `GET /sources` 的每个来源有 `directory`，精选为 `domestic`，社区目录为 `iptv-org`，自定义订阅和文件为 `null`。`count` 按获准主机上的频道去重计数。`pending_hosts` 和 `pending_channels` 用于审核新主机。
 - 每个来源的 `summary` 及直播开启时 `GET /channels` 顶层的 `summary` 均按线路统计 `ready`、`pending`、`failed`。后者统计所有已启用来源中获准的线路，在列表过滤前计数。手动复检仍在排队或执行时，顶层 `rechecking` 为真。直播关闭时 `enabled` 和 `rechecking` 为假，列表为空，三项计数为零。
 - `GET /channels?include_unavailable=true` 另列待检和失败线路，不放宽主机审批。线路包含 `state`、`reason`、`checked_at`（Unix 秒，未检测为 0），只有 `state=ready` 时 `available` 为真。旧服务端可能只提供 `available`，客户端需兼容缺少检测字段和汇总的响应。

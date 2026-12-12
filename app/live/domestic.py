@@ -1,6 +1,24 @@
-"""Opt-in, versioned public HLS candidates. See docs/roadmap/live-tv.md for provenance."""
+"""Domestic HLS candidates and external broadcaster pages for the live guide."""
 
 from . import catalog
+
+
+# Opened by the viewer's browser only. Never turn a web page or its temporary
+# media URLs into a playlist entry, a network permission or a playback session.
+OFFICIAL_PAGES = (
+    {"name": "临安综合", "url": "https://web.guangdianyun.tv/tv/2747?uin=3568",
+     "aliases": ["浙江杭州临安综合", "临安电视台"]},
+    {"name": "杭州综合", "url": "https://tv.hoolo.tv/",
+     "aliases": ["浙江杭州综合", "杭州一套", "HTV-1"]},
+    {"name": "杭州西湖明珠", "url": "https://tv.hoolo.tv/xhmz/",
+     "aliases": ["浙江杭州西湖明珠", "杭州二套", "HTV-2"]},
+    {"name": "杭州生活", "url": "https://tv.hoolo.tv/hzsh/",
+     "aliases": ["浙江杭州生活", "杭州三套", "HTV-3"]},
+    {"name": "杭州影视", "url": "https://tv.hoolo.tv/utv/",
+     "aliases": ["浙江杭州影视", "杭州四套", "HTV-4"]},
+    {"name": "杭州青少·体育", "url": "https://tv.hoolo.tv/hzse/",
+     "aliases": ["浙江杭州青少体育", "杭州五套", "杭州少儿", "HTV-5"]},
+)
 
 
 # Never derive extra hosts or channel codes from the network. The first set

@@ -7,13 +7,13 @@
         <div class="live-source-actions">
           <HelpLink page="user-guide/watch-live" label="直播使用指南" />
           <router-link v-if="settings.enabled" to="/live">前往直播</router-link>
-          <JzButton v-if="settings.enabled || settings.sources.length" :disabled="locked" :loading="busy === 'service'"
+          <JzButton :disabled="locked" :loading="busy === 'service'"
             @click="settings.enabled ? confirm('close') : change('service', '/settings', 'PATCH', { enabled: true })">
             {{ settings.enabled ? '关闭直播' : '开启直播' }}
           </JzButton>
         </div>
       </div>
-      <p class="hint">关闭直播会停止所有设备的直播播放，保留来源和收藏。儿童模式无法观看直播。</p>
+      <p class="hint">开启后可在频道列表中打开电视台官网，无需导入订阅。关闭直播会停止所有设备在 JZMedia 内的直播播放，保留来源和收藏。儿童模式无法观看直播。</p>
       <div v-if="!domestic?.enabled || !settings.enabled" class="live-source-row">
         <div><strong>国内电视台精选</strong><p class="hint">从已核对的电视台公开线路中检测可用台，目录随版本更新。请先确认你有权访问这些频道。</p></div>
         <JzButton variant="primary" icon="tv" :disabled="locked" :loading="busy === 'domestic'"
@@ -113,7 +113,7 @@
           </li>
         </ul>
       </template>
-      <p v-else-if="dialog === 'close'">所有设备当前的直播都会停止。已保存的来源和收藏会保留。</p>
+      <p v-else-if="dialog === 'close'">所有设备在 JZMedia 内的直播都会停止。已保存的来源和收藏会保留。已打开的官网需在浏览器中单独关闭。</p>
       <p v-else>{{ dialog === 'remove' ? '删除' : '停用' }}「{{ selected.name }}」将中断正在使用此来源的直播。{{ dialog === 'remove' ? '重新添加需要再次导入来源。' : '之后可以重新启用。' }}</p>
       <p v-if="error" class="live-source-error" role="alert">{{ error }}</p>
       <template #footer>

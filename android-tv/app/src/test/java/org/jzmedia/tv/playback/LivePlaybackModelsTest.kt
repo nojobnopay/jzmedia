@@ -9,6 +9,7 @@ import org.jzmedia.tv.data.JzApi
 import org.jzmedia.tv.data.LiveCatalog
 import org.jzmedia.tv.data.LiveChannel
 import org.jzmedia.tv.data.LiveLine
+import org.jzmedia.tv.data.LiveOfficialPage
 import org.jzmedia.tv.data.LiveQuality
 import org.jzmedia.tv.data.LiveSummary
 import org.jzmedia.tv.playback.LiveWatchdog.Action
@@ -35,7 +36,7 @@ class LivePlaybackModelsTest {
         val results = listOf(checking, ready).iterator()
         val pending = mutableListOf<Int>()
         var waits = 0
-        val result = awaitLiveCatalog({ results.next() }, { pending.add(it) }, { waits++ })
+        val result = awaitLiveCatalog({ results.next() }, { pending.add(it.summary!!.pending) }, { waits++ })
         assertEquals(listOf(3), pending)
         assertEquals(1, waits)
         assertEquals(main, initialLiveChannel(result.channels))
@@ -89,6 +90,33 @@ class LivePlaybackModelsTest {
         assertEquals(first, adjacentLiveChannel(channels, local.id, 1))
         assertEquals(local, adjacentLiveChannel(channels, first.id, -1))
         assertNull(adjacentLiveChannel(listOf(offline), null, 1))
+    }
+
+    @Test fun officialPagesCanBeBrowsedWhileCheckingAndNeverEnterTheTuningOrder() = runBlocking {
+        val page = LiveOfficialPage("临安综合", "https://web.guangdianyun.tv/tv/2747?uin=3568", listOf("杭州临安"))
+        val pages = listOf(page)
+        val onlyPages = LiveCatalog(true, emptyList(), officialPages = pages)
+        assertTrue(onlyPages.emptyMessage().contains("官网直播"))
+        assertFalse(onlyPages.emptyMessage().contains("设置"))
+        val checking = LiveCatalog(true, emptyList(), LiveSummary(0, 2, 1), pages)
+        val ready = checking.copy(channels = listOf(local), summary = LiveSummary(1, 1, 1))
+        val results = listOf(checking, ready).iterator()
+        val catalog = awaitLiveCatalog({ results.next() }, {
+            assertEquals(pages, it.officialPages)
+            assertNull(initialLiveChannel(it.channels))
+        }, {})
+        val state = LivePlaybackState().withCatalog(catalog)
+        assertEquals(pages, state.officialPages)
+        assertEquals(listOf(local), state.channels)
+        assertEquals(pages, liveGroupPages(pages, OFFICIAL_GROUP, ""))
+        assertTrue(liveGroupChannels(state.channels, OFFICIAL_GROUP, "").isEmpty())
+        assertEquals(pages, liveGroupPages(pages, "地方台", ""))
+        assertEquals(pages, liveGroupPages(pages, "搜索", "杭 州"))
+        assertEquals(pages, liveGroupPages(pages, "搜索", "临安综合"))
+        assertTrue(liveGroupPages(pages, "搜索", "305").isEmpty())
+        assertTrue(liveGroupPages(pages, "收藏", "").isEmpty())
+        assertTrue(liveGroupPages(pages, "最近", "").isEmpty())
+        assertTrue(state.withCatalog(ready.copy(officialPages = emptyList())).officialPages.isEmpty())
     }
 
     @Test fun liveRequestsCannotLeaveTheSessionOrOpenAnOnlineVodResource() {

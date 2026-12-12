@@ -75,6 +75,30 @@ def play(api, **body):
     return check(api.post("/api/live/sessions", json={"channel_id": "cctv_1", **body}))
 
 
+def test_official_pages_are_separate_from_streams_and_require_live_access(api):
+    path = "/api/live/channels"
+    assert not check(api.get(path)).get("official_pages")
+    check(api.patch("/api/live/settings", json={"enabled": True}))
+    listing = check(api.get(path))
+    pages = listing["official_pages"]
+    assert not listing["channels"] and not any(listing["summary"].values())
+    assert {page["name"]: page["url"] for page in pages} == {
+        "临安综合": "https://web.guangdianyun.tv/tv/2747?uin=3568",
+        "杭州综合": "https://tv.hoolo.tv/",
+        "杭州西湖明珠": "https://tv.hoolo.tv/xhmz/",
+        "杭州生活": "https://tv.hoolo.tv/hzsh/",
+        "杭州影视": "https://tv.hoolo.tv/utv/",
+        "杭州青少·体育": "https://tv.hoolo.tv/hzse/",
+    }
+    assert len(pages) == 6 and all(any("杭州" in alias for alias in page["aliases"]) for page in pages)
+    publish(api)
+    all_lines = check(api.get(path + "?include_unavailable=true"))
+    assert all_lines["official_pages"] == pages
+    assert len(all_lines["channels"]) == 2 and all_lines["summary"]["pending"] == 3
+    check(api.patch("/api/live/settings", json={"enabled": False}))
+    assert not check(api.get(path)).get("official_pages")
+
+
 def test_import_and_ownership(api):
     assert not channels(api)
     data = preview(api, content=LIST)

@@ -30,10 +30,18 @@ async function check(width) {
   }))
   let mode = 'normal', serial = 0, phase = 'regular'
   const settings = { enabled: false, sources: [] }
+  const linan = 'https://web.guangdianyun.tv/tv/2747?uin=3568'
+  const pages = [{ name: '临安综合', url: linan, aliases: ['杭州临安综合'] },
+    ...['杭州综合', '杭州西湖明珠', '杭州生活', '杭州影视', '杭州青少·体育'].map((name, i) => ({
+      name, url: 'https://tv.hoolo.tv/' + ['', 'xhmz/', 'hzsh/', 'utv/', 'hzse/'][i],
+    }))]
+  // Popups start outside the opener's route handler. Never hit an external site.
+  await page.context().route('**/*', route => route.request().url() === linan
+    ? route.fulfill({ contentType: 'text/html', body: '<title>演示官网</title>' }) : route.abort())
   const network = { mode: 'inherit', profile_id: null, profiles: [{ id: 'test_proxy', name: '演示网络' }], effective: 'direct' }
   function listing(all) {
     const summary = { ready: 0, pending: 0, failed: 0 }
-    const items = channels.map((row, index) => {
+    const items = (settings.sources.length ? channels : []).map((row, index) => {
       const lines = row.lines.map(line => {
         const blocked = index === 3 && line.id === 'b' || index === channels.length - 2
         const state = phase === 'regular' ? (blocked ? 'failed' : 'ready') : phase
@@ -43,7 +51,7 @@ async function check(width) {
       }).filter(line => all || line.available)
       return { ...row, lines }
     }).filter(row => row.lines.length)
-    return { enabled: settings.enabled, channels: items, summary }
+    return { enabled: settings.enabled, channels: items, summary, official_pages: pages }
   }
   await page.addInitScript(() => {
     // Native HLS events only. Real decoding is covered separately.
@@ -71,6 +79,7 @@ async function check(width) {
     calls.push({ key, method, data })
     let result = settings
     if (key === '/api/live/channels') result = listing(url.searchParams.get('include_unavailable') === 'true')
+    else if (key === '/api/live/settings') settings.enabled = data.enabled
     else if (key === '/api/live/network') {
       if (method === 'PATCH') Object.assign(network, data, { effective: data.mode === 'profile' ? 'proxy' : 'direct' })
       result = network
@@ -102,16 +111,38 @@ async function check(width) {
     return route.fulfill({ json: result })
   })
   const click = name => page.getByRole('button', { name, exact: true }).click()
+  async function openPage() {
+    const link = page.getByRole('link', { name: '临安综合 前往官网' })
+    assert.equal(await link.getAttribute('href'), linan)
+    const opened = page.context().waitForEvent('page', { timeout: 5000 })
+    await link.focus()
+    await link.press('Enter')
+    const popup = await opened
+    await popup.waitForLoadState()
+    assert.equal(popup.url(), linan)
+    assert.ok(await popup.evaluate(() => window.opener === null && !document.referrer))
+    await popup.close()
+    await page.bringToFront()
+  }
   async function capture(state) {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     assert.ok(overflow <= 1, state + ' overflows ' + overflow + 'px on ' + width)
-    await page.screenshot({ path: path.join(output, state + '-' + width + '.png') })
+    await page.screenshot({ path: path.join(output, state + '-' + width + '.png'), animations: 'disabled' })
   }
   try {
     await page.goto(root + '/live')
     await page.getByText('电视直播尚未启用').waitFor()
     assert.equal(await page.locator('.live-official a').count(), 0)
+    assert.equal(await page.locator('.live-pages a').count(), 0)
     await page.getByRole('link', { name: '打开电视直播设置' }).click()
+    await click('开启直播')
+    await page.getByRole('link', { name: '前往直播' }).click()
+    await page.getByText('选择频道前往官网').waitFor()
+    assert.equal(await page.locator('.live-pages a').count(), 6)
+    await openPage()
+    await page.getByText('已暂停自动播放').waitFor()
+    assert.equal(serial, 0)
+    await page.getByRole('link', { name: '管理直播源' }).click()
     await click('启用精选频道')
     const domestic = page.locator('article.live-source-row').filter({ hasText: '精选测试目录' })
     await domestic.waitFor()
@@ -190,6 +221,27 @@ async function check(width) {
     await click('收藏')
     await page.getByText('CCTV-1 综合', { exact: true }).first().waitFor()
     assert.equal(await page.locator('.live-row').count(), 1)
+    assert.equal(await page.locator('.live-pages a').count(), 0)
+    await click('官网直播')
+    assert.equal(await page.locator('.live-row').count(), 0)
+    assert.equal(await page.locator('.live-pages a').count(), 6)
+    await capture('official')
+    await click('地方台')
+    const search = page.getByLabel('搜索频道', { exact: true })
+    await search.fill('杭州')
+    assert.equal(await page.locator('.live-pages a').count(), 6)
+    await search.fill('临安')
+    assert.equal(await page.locator('.live-pages a').count(), 1)
+    const sessionCount = serial
+    const released = page.waitForResponse(r => r.request().method() === 'DELETE' && r.url().includes('/live/sessions/'))
+    await openPage()
+    await released
+    await click('刷新频道')
+    await page.getByText('播放直播').waitFor()
+    assert.equal(serial, sessionCount)
+    await search.fill('')
+    await click('播放直播')
+    await page.locator('.live-on').waitFor()
     await click('全部')
     await page.getByLabel('搜索频道', { exact: true }).fill('不存在')
     await page.getByText('没有匹配的频道').waitFor()
@@ -207,6 +259,9 @@ async function check(width) {
     assert.equal(calls.filter(c => c.key === '/api/live/sessions').at(-1).data.quality, 'smooth')
     await click('全屏')
     await click('频道列表')
+    await click('官网直播')
+    assert.equal(await page.getByRole('dialog').locator('.live-pages a').count(), 6)
+    await click('全部')
     await page.getByRole('dialog').getByText('江苏卫视').click()
     await page.locator('.live-heading').getByText('江苏卫视').waitFor()
     await click('退出全屏')
@@ -218,6 +273,13 @@ async function check(width) {
     const sessionsBefore = serial
     await page.reload()
     await page.getByText('暂无通过检测的频道').waitFor()
+    await openPage()
+    phase = 'regular'
+    await click('刷新频道')
+    await page.getByText('江苏卫视', { exact: true }).waitFor()
+    await page.getByText('已暂停自动播放').waitFor()
+    assert.equal(serial, sessionsBefore)
+    phase = 'failed'
     await click('显示全部线路')
     await page.getByText('地方测试台 17', { exact: true }).waitFor()
     assert.equal(serial, sessionsBefore)
@@ -229,6 +291,7 @@ async function check(width) {
     const before = calls.length
     await page.reload()
     await page.getByText('儿童模式暂不支持直播').waitFor()
+    assert.equal(await page.locator('.live-pages a').count(), 0)
     assert.equal(await nav.count(), 3)
     assert.equal(calls.length, before)
     assert.deepEqual(errors, [])

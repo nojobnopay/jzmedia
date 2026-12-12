@@ -60,6 +60,7 @@ class LiveApiTest {
             expect("GET", "channels")
             assertTrue(catalog.enabled)
             assertNull(catalog.summary)
+            assertTrue(catalog.officialPages.isEmpty())
             assertEquals(listOf(1), catalog.channels.map { it.number })
             val channel = catalog.channels.first()
             assertEquals(listOf("央视一套"), channel.aliases)
@@ -103,6 +104,23 @@ class LiveApiTest {
             assertEquals(LiveSummary(0, 4, 2), catalog.summary)
             assertTrue(catalog.channels.isEmpty())
         }
+    }
+
+    @Test fun onlyEnabledReviewedOfficialPagesCanOpenOutsideTheApp() {
+        val linan = "https://web.guangdianyun.tv/tv/2747?uin=3568"
+        val hangzhou = "https://tv.hoolo.tv/"
+        val urls = listOf(linan, hangzhou, hangzhou + "xhmz/", hangzhou + "hzsh/", hangzhou + "utv/", hangzhou + "hzse/")
+        val others = listOf("http://tv.hoolo.tv/", "https://tv.hoolo.tv@example.org/", "intent://tv.hoolo.tv/",
+            hangzhou + "?target=evil", hangzhou + "live.m3u8", linan + "&token=private", "https://tv.hoolo.tv.evil/")
+        val pages = (urls + others + linan).joinToString(",") {
+            """{"name":"测试频道","url":"$it","aliases":["测试别名",null]}"""
+        }
+        val json = JSONObject("""{"enabled":true,"channels":[],"official_pages":[$pages,null,{},3]}""")
+        val catalog = parseLiveCatalog(json)
+        assertEquals(urls, catalog.officialPages.map { it.url })
+        assertEquals(listOf("测试别名"), catalog.officialPages.first().aliases)
+        assertTrue(catalog.channels.isEmpty())
+        assertTrue(parseLiveCatalog(json.put("enabled", false)).officialPages.isEmpty())
     }
 
     @Test fun mismatchedSessionIsDiscardedWithoutFollowingItsMediaUrl() = runBlocking {

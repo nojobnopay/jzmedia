@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as Vue from 'vue'
-import { initialChannel } from '../src/livePlayback.js'
+import { initialChannel, pagesIn } from '../src/livePlayback.js'
 import { lineCounts, lineResult, missingCctv, summaryText, useLiveCatalog } from '../src/liveCatalog.js'
 import { loadSfc } from './helpers/loadSfc.js'
 import { deferred, flush, nodeText, renderHarness } from './helpers/renderHarness.js'
@@ -9,6 +9,34 @@ import { deferred, flush, nodeText, renderHarness } from './helpers/renderHarnes
 const line = state => ({ id: state, name: '线路', available: state === 'ready', state, reason: state === 'failed' ? '连接超时' : '' })
 const channel = (id, state) => ({ id, name: '测试一台', aliases: [], lines: [line(state)] })
 const feed = (channels, summary = lineCounts(channels)) => ({ enabled: true, channels, summary })
+test('official guide only accepts public viewing pages, never streams, credentials or redirects', async () => {
+  const linan = { name: '临安综合', url: 'https://web.guangdianyun.tv/tv/2747?uin=3568', aliases: ['杭州临安综合'] }
+  const main = { name: '杭州综合', url: 'https://tv.hoolo.tv/', aliases: ['HTV-1'] }
+  const other = ['xhmz/', 'hzsh/', 'utv/', 'hzse/'].map(path => ({ name: path, url: main.url + path }))
+  const bad = ['http://tv.hoolo.tv/', main.url + '?next=other', linan.url + '&auth_key=test',
+    'https://tv.hoolo.tv@other.test/', 'https://tv.hoolo.tv.other.test/', 'javascript:alert(1)']
+  const listing = { ...feed([]), official_pages: [null, linan, main, linan, ...other, ...bad.map(url => ({ ...main, url }))] }
+  const catalog = useLiveCatalog({ request: async () => listing })
+  await catalog.refresh()
+  const pages = catalog.pages.value
+  assert.deepEqual(pages.map(row => row.url), [linan, main, ...other].map(row => row.url))
+  assert.deepEqual(pagesIn(pages, '全部', '杭州'), [linan, main])
+  assert.deepEqual(pagesIn(pages, '地方台', '临安'), [linan])
+  assert.deepEqual(pagesIn(pages, '官网直播', 'htv 1'), [main])
+  for (const group of ['最近', '收藏', '央视', '卫视']) assert.deepEqual(pagesIn(pages, group, ''), [])
+  assert.equal(initialChannel(catalog.channels.value), undefined)
+  assert.deepEqual(catalog.summary.value, lineCounts([]))
+  catalog.clear()
+  assert.deepEqual(catalog.pages.value, [])
+  listing.enabled = false
+  await catalog.refresh()
+  assert.deepEqual(catalog.pages.value, [])
+  listing.enabled = true
+  delete listing.official_pages
+  await catalog.refresh()
+  assert.deepEqual(catalog.pages.value, [])
+})
+
 test('pending and failed lines are manual only and never hide external CCTV options', () => {
   const channels = [channel('cctv_1', 'pending'), channel('cctv_13', 'failed')]
   assert.equal(initialChannel(channels), undefined)

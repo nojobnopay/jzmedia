@@ -15,6 +15,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.jzmedia.tv.data.LiveChannel
 import org.jzmedia.tv.data.LiveLine
+import org.jzmedia.tv.data.LiveOfficialPage
 import org.jzmedia.tv.playback.LivePlaybackState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -29,6 +30,9 @@ class LivePlayerInteractionTest {
     private val state = mutableStateOf(LivePlaybackState(channels, "tv1", loading = false, playing = true))
     private val tunes = mutableListOf<Int>()
     private val favorites = mutableListOf<Int>()
+    private val page = LiveOfficialPage("临安综合", "https://web.guangdianyun.tv/tv/2747?uin=3568", listOf("杭州临安"))
+    private val opened = mutableListOf<LiveOfficialPage>()
+    private var browserAvailable = true
     private var exits = 0
     private lateinit var scenario: ActivityScenario<ComponentActivity>
 
@@ -41,7 +45,7 @@ class LivePlayerInteractionTest {
                         LivePlayerContent(state.value, { channel, quality, line ->
                             tunes.add(channel.number)
                             state.value = state.value.copy(selected = channel.id, quality = quality, line = line)
-                        }, { favorites.add(it.number) }, {}, { exits++ })
+                        }, { favorites.add(it.number) }, {}, { exits++ }, { opened.add(it); browserAvailable })
                     }
                 }
             }
@@ -106,5 +110,46 @@ class LivePlayerInteractionTest {
         assertEquals(listOf(2, 3), tunes)
         back()
         assertEquals(1, exits)
+    }
+
+    @Test fun officialPageNeedsConfirmationAndMissingBrowserKeepsPlaybackOpen() {
+        state.value = state.value.copy(officialPages = listOf(page))
+        browserAvailable = false
+        mounted {
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            press(KeyEvent.KEYCODE_DPAD_LEFT)
+            assertTrue(opened.isEmpty())
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            assertEquals(listOf(page), opened)
+            assertTrue(tunes.isEmpty())
+            assertEquals(0, exits)
+            back()
+            assertEquals(0, exits)
+        }
+    }
+
+    @Test fun officialPageWorksWithoutAnHlsChannelAndClosesLiveOnLaunch() {
+        state.value = LivePlaybackState(loading = false, error = "暂无可用频道", officialPages = listOf(page))
+        mounted {
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            assertTrue(opened.isEmpty())
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            assertEquals(listOf(page), opened)
+            assertTrue(tunes.isEmpty())
+            assertEquals(1, exits)
+        }
+    }
+
+    @Test fun manualChannelChangeKeepsTheOfficialPagesShortcut() {
+        state.value = state.value.copy(officialPages = listOf(page))
+        mounted {
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            assertEquals(listOf(2), tunes)
+            press(KeyEvent.KEYCODE_DPAD_LEFT)
+            press(KeyEvent.KEYCODE_DPAD_LEFT)
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            assertEquals(listOf(page), opened)
+            assertEquals(listOf(2), tunes)
+        }
     }
 }

@@ -14,22 +14,29 @@
     <p v-if="safe && enabled && loadError" role="alert" class="live-refresh-error">刷新失败，已保留上次结果。{{ loadError }}</p>
     <div v-if="safe && enabled && officialLinks.length" class="live-official">
       <span>央视网直播（外部打开）</span>
-      <a v-for="station in officialLinks" :key="station.id" :href="station.href" target="_blank" rel="noreferrer noopener">{{ station.name }}</a>
+      <a v-for="station in officialLinks" :key="station.id" :href="station.href" target="_blank"
+        rel="noreferrer noopener" @click="leaveForPage" @auxclick.middle="leaveForPage">{{ station.name }}</a>
     </div>
     <EmptyState v-if="isChildren" state="empty" title="儿童模式暂不支持直播" text="切换观看模式后再浏览。" />
     <EmptyState v-else-if="!safe || loading" state="loading" text="正在加载频道…" />
     <EmptyState v-else-if="!enabled && loadError" state="error" title="频道加载失败" :text="loadError" retry @retry="refresh()" />
-    <EmptyState v-else-if="!enabled || (!channels.length && !current && !summary.failed && !summary.pending)" state="empty"
+    <EmptyState v-else-if="!enabled || (!hasGuide && !summary.failed && !summary.pending)" state="empty"
       :title="enabled ? '暂无已授权的频道' : '电视直播尚未启用'"
-      :text="enabled ? '请检查直播来源是否已启用，或在设置中审核新增主机。' : '在设置中启用国内频道目录，也可导入自己的 M3U 订阅。'">
+      :text="enabled ? '请检查直播来源是否已启用，或在设置中审核新增主机。' : '在设置中开启直播即可浏览官网直播，也可以启用频道目录或导入 M3U 订阅。'">
       <router-link to="/settings?sec=sec-live">打开电视直播设置</router-link>
     </EmptyState>
-    <div v-else :class="{ 'live-layout': channels.length || current }">
-      <LiveChannels v-if="!fullscreen && (channels.length || current)" :rows="rows" :active="current?.id" :show-all="showAll"
-        v-model:group="group" v-model:term="term" @select="choose" @probe="probeChannel" :probing="probing" />
-      <EmptyState v-if="!current" :state="summary.pending ? 'loading' : 'empty'"
+    <div v-else :class="{ 'live-layout': hasGuide }">
+      <LiveChannels v-if="!fullscreen && hasGuide" :rows="rows" :pages="pages" :active="current?.id" :show-all="showAll"
+        v-model:group="group" v-model:term="term" @select="choose" @external="leaveForPage" @probe="probeChannel" :probing="probing" />
+      <EmptyState v-if="!current && leftForPage" state="empty" title="已暂停自动播放"
+        text="返回后，可在频道列表中选择频道播放。" />
+      <EmptyState v-else-if="!current && pages.length && !summary.pending && !summary.failed" state="plain"
+        title="选择频道前往官网" text="如需在 JZMedia 内播放，可启用频道目录或导入 M3U 订阅。">
+        <router-link to="/settings?sec=sec-live">管理直播源</router-link>
+      </EmptyState>
+      <EmptyState v-else-if="!current" :state="summary.pending ? 'loading' : 'empty'"
         :title="summary.pending ? '正在检测直播线路' : '暂无通过检测的频道'"
-        :text="summary.pending ? '首个频道通过检测后将自动尝试播放。' : '可以检查失败原因、重新检测，或在设置中调整直播网络和来源。'">
+        :text="pages.length ? '可以先在频道列表里选择官网直播。' : summary.pending ? '首个频道通过检测后将自动尝试播放。' : '可以检查失败原因、重新检测，或在设置中调整直播网络和来源。'">
         <router-link to="/settings?sec=sec-live">检查直播设置</router-link>
       </EmptyState>
       <section v-else ref="stage" class="live-stage" :class="{ 'is-full': fullscreen, 'hide-controls': hideControls }"
@@ -76,8 +83,8 @@
         <p v-if="notice" role="status" class="live-notice">{{ notice }}</p>
         <JzDialog v-if="panel === 'guide'" title="频道列表" presentation="drawer" :assistant-entry="false"
           teleport-disabled @close="panel = ''">
-          <LiveChannels :rows="rows" :active="current.id" v-model:group="group" v-model:term="term" @select="choose"
-            :show-all="showAll" :probing="probing" @probe="probeChannel" />
+          <LiveChannels :rows="rows" :pages="pages" :active="current.id" v-model:group="group" v-model:term="term" @select="choose"
+            :show-all="showAll" :probing="probing" @probe="probeChannel" @external="leaveForPage" />
         </JzDialog>
         <JzDialog v-if="panel === 'settings'" title="画质与线路" size="small" :assistant-entry="false"
           :teleport-disabled="fullscreen" @close="panel = ''">
@@ -121,13 +128,15 @@ import '../styles/live.css'
 
 const safe = computed(() => !isChildren.value && !viewing.locallyLocked && !viewing.suspended && viewing.ready)
 const catalog = useLiveCatalog({ onUpdate: syncChannel })
-const { channels, enabled, loading, refreshing, showAll, summary, error: loadError, refresh } = catalog
+const { channels, pages, enabled, loading, refreshing, showAll, summary, error: loadError, refresh } = catalog
 const officialLinks = computed(() => missingCctv(channels.value))
 const group = ref('全部'), term = ref(''), panel = ref('')
 const rows = computed(() => channelsIn(channels.value, group.value, term.value))
 const stage = ref(null), video = ref(null)
 const { current, quality, selectedLine, line, status, error, generation, height, muted,
   tune, stop, probe, resume, toggleMute, diagnostics } = useLivePlayback(video)
+const hasGuide = computed(() => !!(channels.value.length || pages.value.length || current.value))
+const leftForPage = ref(false)
 const stats = ref(null)
 const messages = { starting: '正在连接直播…', switching: '正在尝试备用线路…', reconnecting: '正在重新连接…', buffering: '正在缓冲…' }
 const activeLine = computed(() => current.value?.lines.find(item => item.id === line.value))
@@ -141,14 +150,16 @@ function notify(message) {
   noticeTimer = setTimeout(() => { notice.value = '' }, 3500)
 }
 function syncChannel() {
+  if (!pages.value.length && group.value === '官网直播') group.value = '全部'
   if (!enabled.value) {
     panel.value = ''
     current.value = null
+    leftForPage.value = false
     stop()
     return
   }
   if (!current.value) {
-    tune(initialChannel(channels.value))
+    if (!leftForPage.value) tune(initialChannel(channels.value))
     return
   }
   // Keep the player and its session intact while the guide is updated.
@@ -188,7 +199,13 @@ async function probeChannel(row) {
   notify(message)
   catalog.afterProbe()
 }
+function leaveForPage() {
+  // Also suppress late auto-tuning if checks finish while the other tab is open.
+  leftForPage.value = true
+  stop()
+}
 function choose(row, requestedLine) {
+  leftForPage.value = false
   panel.value = ''
   notice.value = ''
   const trial = !row.lines.some(item => item.available) && row.lines[0]?.id
@@ -246,6 +263,7 @@ async function toggleFullscreen() {
 function clear() {
   request.abort()
   catalog.clear()
+  leftForPage.value = false
   notice.value = probing.value = ''
   panel.value = ''
   current.value = null
