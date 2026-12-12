@@ -14,7 +14,7 @@
         <div v-show="browseVisible" ref="browseTools" class="online-browse-tools" data-online-browse-tools>
         <form class="online-search" data-online-search aria-label="搜索在线视频" @submit.prevent="(!searching || searchProgress) && search(1)">
           <JzField id="online-source" label="视频源"><template #default="field"><select ref="sourceSelect" :id="field.id" v-model="sourceId" data-online-source :disabled="loadingSources" @change="sourceChanged"><option v-for="source in sources" :key="source.id" :value="source.id">{{ source.name }}</option></select></template></JzField>
-          <BrowseToolbar id="online-search" input-id="online-query" :maxlength="100" embedded v-model="query" label="搜索在线视频" placeholder="搜索电影或剧集" :suggestions-enabled="false" :ai-enabled="false" :disabled="loadingSources || !sourceId" :search-disabled="!canSearch" :loading="searching && !searchProgress" @search="search(1)"><template #filters><span /></template></BrowseToolbar>
+          <BrowseToolbar id="online-search" input-id="online-query" :maxlength="100" embedded v-model="query" label="搜索在线视频" placeholder="搜索电影或剧集" :suggestions-enabled="false" :ai-enabled="false" :clearable="canBrowse" :submitted="loadedQuery" @clear="clearSearch" :disabled="loadingSources || !sourceId" :search-disabled="!canSearch" :loading="searching && !searchProgress" @search="search(1)"><template #filters><span /></template></BrowseToolbar>
           <details class="online-connection"><summary>连接状态</summary><div class="online-health" data-online-health><span>目录：{{ healthLoading ? '读取中' : health ? onlineHealthLabel(health.purposes?.api) : healthError || '尚未使用' }}</span><span>播放：{{ healthLoading ? '读取中' : health ? onlineHealthLabel(health.purposes?.media) : healthError || '尚未使用' }}</span><JzButton variant="ghost" :loading="healthLoading" @click="loadHealth">刷新状态</JzButton><small>卡顿时可在来源网络设置中尝试代理。</small></div></details>
         </form>
         <OnlineContinueRow v-if="!loadedQuery" :rows="continueRows" :loading="continueLoading" :error="continueError" :disabled="loadingSources || !!sourcesError" :starting="starting" :reason-label="availabilityReason" @detail="openSaved($event, false)" @resume="openSaved($event, true)" @retry="loadContinue" @all="showRecords('continue')" />
@@ -84,15 +84,14 @@
             <JzButton v-if="lastEntry.identity.line_id !== lineId" variant="ghost" data-online-detail-locate-last :disabled="starting || itemStateLoading || nextLoading" @click="locateLastEntry">定位上次观看</JzButton>
           </p>
           <p v-else-if="itemStateLoading" class="online-scope online-loading-label" data-online-detail-state-loading role="status"><Spinner :size="16" />正在读取观看记录…</p>
-          <p v-if="!primaryEntry && !itemStateLoading" class="online-scope" data-online-no-playable>当前线路暂无可直接播放的内容，请选择其他线路。</p>
+          <p v-if="selectedLine && !primaryEntry && !itemStateLoading" class="online-scope" data-online-no-playable role="status">当前线路暂无可直接播放的内容，请选择其他{{ detail.lines.length > 1 ? '线路' : '视频源' }}。</p>
           <div v-if="needsHostUpdate || detailPosterBlocked" class="online-host-help" data-online-host-help role="status">
             <p>{{ needsHostUpdate ? (detailPosterBlocked ? '部分分集和海报使用的主机尚未获准访问。' : '此来源使用了尚未允许的播放主机。') : '这张海报使用的图片主机尚未获准访问。' }}</p>
             <JzButton data-online-host-repair @click="openHostDialog(false)">{{ needsHostUpdate ? '检查媒体主机' : '检查海报主机' }}</JzButton>
           </div>
           <section class="online-play-selection" aria-label="线路与选集">
-            <h3>播放线路</h3>
-            <div class="online-lines" role="group" aria-label="播放线路"><JzButton v-for="line in detail.lines" :key="line.id" :data-online-line="line.id" :aria-pressed="line.id === lineId" @click="selectLine(line.id)">{{ line.label }}</JzButton></div>
-            <p class="online-scope">{{ selectedLine?.label || '暂无线路' }}<span v-if="selectedLine"> · {{ selectedLine.entries.length }} {{ detail.item.kind === 'tv' ? '集' : '个播放版本' }}</span></p>
+            <h3 v-if="detail.lines.length">播放线路</h3>
+            <div v-if="detail.lines.length" class="online-lines" role="group" aria-label="播放线路"><JzButton v-for="line in detail.lines" :key="line.id" :data-online-line="line.id" :aria-pressed="line.id === lineId" @click="selectLine(line.id)">{{ line.label }}</JzButton></div>
             <OnlineEpisodes v-if="selectedLine" ref="episodePicker" :item-key="detail.item.id" :line-id="lineId" :kind="detail.item.kind" :entries="selectedLine.entries" :cache-entries="detailCacheEntries" :playback-disabled="cacheContext && !enabled" :busy="starting || itemStateLoading || nextLoading" :current-identity="playing?.identity || null" :last-identity="lastEntry?.identity || null" :reason-label="unsupportedReason" @play="play($event)" />
             <EmptyState v-else state="empty" title="此来源暂无可播放线路" text="选择其他来源或稍后重新查询。" />
             <label v-if="detail.item.kind === 'tv'" class="online-autoplay"><input v-model="autoplay" type="checkbox" data-online-autoplay @change="autoplayChanged" />自动播放下一集（当前浏览器）</label>
@@ -1120,6 +1119,11 @@ async function progressiveSearch(text, requested, turn, navigation, options, cha
     await restoreBrowse(browsePosition, { top: changingView && !options.filter && !options.more && !options.position && !options.force })
   } finally { if (valid()) stopProgressPolling() }
 }
+function clearSearch() {
+  query.value = ''
+  if (committedQuery.value || loadedQuery.value) void search(1, '')
+}
+
 async function search(nextPage = 1, text = query.value, options = {}) {
   const navigation = options.navigationTicket ?? ++navigationGeneration
   if (!navigationCurrent(navigation)) return

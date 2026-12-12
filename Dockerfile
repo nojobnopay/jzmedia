@@ -23,6 +23,7 @@ COPY docs/ ./
 COPY frontend/package.json /frontend/package.json
 COPY frontend/src/ /frontend/src/
 COPY design/doc-storyboards.json /design/doc-storyboards.json
+COPY design/icons/ /design/icons/
 COPY version.properties /version.properties
 RUN npm run build && npm run check
 

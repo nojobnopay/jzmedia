@@ -49,6 +49,14 @@ def test_local_manual_without_ai_or_credentials(client):
     assert settings.usage()["requests"] == 0
 
 
+def test_live_resolution_question_opens_the_switching_guide(client):
+    result = ask(client, "4K/720p现在如何切换？", section="sec-live").json()
+    assert result["mode"] == "local"
+    assert result["topics"][0]["page"] == "user-guide/watch-live"
+    assert result["topics"][0]["anchor"] == "在网页切换-720p-和-4k"
+    assert "画质与线路" in result["answer"] and "2160p" in result["answer"]
+
+
 def test_local_history_and_topic_switch(client):
     history = [{"question": "在哪里调整匹配规则？", "answer": "可以先选好视频库。"},
                {"question": "然后呢？", "answer": "可以继续。"}]

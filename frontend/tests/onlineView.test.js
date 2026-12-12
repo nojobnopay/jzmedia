@@ -2075,6 +2075,12 @@ test('progressive search preserves the submitted keyword and filters while draft
   conditions = progressiveConditions(calls.at(-1).path, calls.at(-1).options)
   assert.equal(conditions.category_id, ''); assert.equal(conditions.year, '2026')
   assert.ok(calls.length > before)
+  ui.find(node => node.props['aria-label'] === '清除搜索').props.onClick(); await flush()
+  assert.equal(ui.find(node => node.props.id === 'online-query').props.value, '')
+  assert.equal(ui.find(node => node.props['data-online-search-term'] !== undefined), undefined)
+  const browse = new URL(calls.findLast(call => call.path.includes('/browse?')).path, 'https://jzmedia.invalid')
+  assert.equal(browse.searchParams.get('year'), '2026')
+  assert.equal(browse.searchParams.has('q'), false)
 })
 
 test('load more reuses cached matching rows and a partial empty filter requests only one bounded batch', async t => {
@@ -2148,7 +2154,8 @@ test('an expired progressive session rebuilds once without losing keyword, categ
   const rebuild = JSON.parse(calls.findLast(call => call.path.endsWith('/search-sessions')).options.body)
   assert.equal(rebuild.q, '原片名'); assert.equal(rebuild.category_id, '58')
   assert.equal(rebuild.category_scope, 'descendants'); assert.equal(rebuild.year, '2026')
-  assert.ok(ui.text().includes('搜索：原片名'))
+  assert.equal(ui.find(node => node.props.id === 'online-query').props.value, '原片名')
+  assert.ok(!ui.text().includes('搜索：原片名'))
 })
 
 test('an explicit progressive retry resumes a timed-out batch without dropping known matches', async t => {
@@ -2199,7 +2206,8 @@ test('progressive detail return and warm reentry retain appended results and the
   const second = await setup(t, request)
   assert.equal(calls.length, before + 1, 'warm reentry only revalidates sources')
   assert.equal(second.ui.all().filter(node => node.props['data-online-result'] !== undefined).length, 40)
-  assert.ok(second.ui.text().includes('搜索：原片名'))
+  assert.equal(second.ui.find(node => node.props.id === 'online-query').props.value, '原片名')
+  assert.ok(!second.ui.text().includes('搜索：原片名'))
 })
 
 test('unverified sources cannot turn a keyword search into a category browse', async t => {

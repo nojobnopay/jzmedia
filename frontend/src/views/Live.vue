@@ -1,42 +1,44 @@
 <template>
   <main class="browse-page live-page">
-    <header class="browse-heading">
-      <h1>直播</h1>
-      <div v-if="safe" class="live-actions">
-        <JzButton variant="ghost" icon="refresh" size="compact" :loading="refreshing" @click="refresh()">刷新频道</JzButton>
-        <router-link class="manage-link" to="/settings?sec=sec-live">管理直播源</router-link>
-      </div>
-    </header>
-    <div v-if="safe && enabled && (showAll || summary.pending || summary.failed)" class="live-check-summary">
-      <span>线路检测 · {{ summaryText(summary) }}</span>
-      <JzButton size="compact" :disabled="refreshing" :aria-pressed="showAll" @click="refresh(!showAll)">{{ showAll ? '只看已通过' : '显示全部线路' }}</JzButton>
-    </div>
-    <p v-if="safe && enabled && loadError" role="alert" class="live-refresh-error">刷新失败，已保留上次结果。{{ loadError }}</p>
-    <div v-if="safe && enabled && officialLinks.length" class="live-official">
-      <span>央视网直播（外部打开）</span>
-      <a v-for="station in officialLinks" :key="station.id" :href="station.href" target="_blank"
-        rel="noreferrer noopener" @click="leaveForPage" @auxclick.middle="leaveForPage">{{ station.name }}</a>
-    </div>
+    <h1 class="sr-only">直播</h1>
     <EmptyState v-if="isChildren" state="empty" title="儿童模式暂不支持直播" text="切换观看模式后再浏览。" />
     <EmptyState v-else-if="!safe || loading" state="loading" text="正在加载频道…" />
     <EmptyState v-else-if="!enabled && loadError" state="error" title="频道加载失败" :text="loadError" retry @retry="refresh()" />
-    <EmptyState v-else-if="!enabled || (!hasGuide && !summary.failed && !summary.pending)" state="empty"
-      :title="enabled ? '暂无已授权的频道' : '电视直播尚未启用'"
-      :text="enabled ? '请检查直播来源是否已启用，或在设置中审核新增主机。' : '在设置中开启直播即可浏览官网直播，也可以启用频道目录或导入 M3U 订阅。'">
+    <EmptyState v-else-if="!enabled" state="empty" title="电视直播尚未启用"
+      text="在设置中开启直播即可浏览官网直播，也可以启用频道目录或导入 M3U 订阅。">
       <router-link to="/settings?sec=sec-live">打开电视直播设置</router-link>
+      <JzButton icon="refresh" :loading="refreshing" @click="refresh()">刷新频道</JzButton>
     </EmptyState>
-    <div v-else :class="{ 'live-layout': hasGuide }">
-      <LiveChannels v-if="!fullscreen && hasGuide" :rows="rows" :pages="pages" :active="current?.id" :show-all="showAll"
-        v-model:group="group" v-model:term="term" @select="choose" @external="leaveForPage" @probe="probeChannel" :probing="probing" />
+    <div v-else class="live-layout">
+      <LiveChannels v-if="!fullscreen" :rows="rows" :pages="pages" :active="current?.id" :playing="status === 'playing'" :show-all="showAll"
+        v-model:group="group" v-model:term="term" @select="choose" @external="leaveForPage" @probe="probeChannel" :probing="probing">
+        <template #tools>
+          <JzButton variant="ghost" icon="more" icon-only aria-label="频道工具" title="频道工具" aria-haspopup="dialog" @click="panel = 'tools'" />
+        </template>
+        <template #feedback>
+          <div v-if="loadError" role="alert" class="live-refresh-error">
+            <span>刷新失败，已保留上次结果。{{ loadError }}</span>
+            <JzButton size="compact" :loading="refreshing" @click="refresh()">重试</JzButton>
+          </div>
+          <div v-if="showAll" class="live-check-summary">
+            <span>正在显示全部线路</span>
+            <JzButton size="compact" :disabled="refreshing" @click="refresh(false)">只看已通过</JzButton>
+          </div>
+        </template>
+      </LiveChannels>
       <EmptyState v-if="!current && leftForPage" state="empty" title="已暂停自动播放"
-        text="返回后，可在频道列表中选择频道播放。" />
-      <EmptyState v-else-if="!current && pages.length && !summary.pending && !summary.failed" state="plain"
-        title="选择频道前往官网" text="如需在 JZMedia 内播放，可启用频道目录或导入 M3U 订阅。">
+        text="返回后，可在频道列表中选择频道播放。">
+        <router-link to="/settings?sec=sec-live">管理直播源</router-link>
+      </EmptyState>
+      <EmptyState v-else-if="!current && !summary.pending && !summary.failed" state="plain"
+        :title="configuredPages.length ? '选择频道前往官网' : '暂无已授权的频道'"
+        :text="configuredPages.length ? '如需在 JZMedia 内播放，可启用频道目录或导入 M3U 订阅。' : '请检查直播来源是否已启用，或在设置中审核新增主机。'">
         <router-link to="/settings?sec=sec-live">管理直播源</router-link>
       </EmptyState>
       <EmptyState v-else-if="!current" :state="summary.pending ? 'loading' : 'empty'"
         :title="summary.pending ? '正在检测直播线路' : '暂无通过检测的频道'"
-        :text="pages.length ? '可以先在频道列表里选择官网直播。' : summary.pending ? '首个频道通过检测后将自动尝试播放。' : '可以检查失败原因、重新检测，或在设置中调整直播网络和来源。'">
+        :text="summary.pending ? '首个频道通过检测后会尝试播放。也可以先看官网直播。' : '可以显示全部线路查看原因、重新检测，或先看官网直播。'">
+        <JzButton v-if="!showAll" :disabled="refreshing" @click="refresh(true)">显示全部线路</JzButton>
         <router-link to="/settings?sec=sec-live">检查直播设置</router-link>
       </EmptyState>
       <section v-else ref="stage" class="live-stage" :class="{ 'is-full': fullscreen, 'hide-controls': hideControls }"
@@ -56,9 +58,13 @@
             <JzButton v-else-if="['gesture', 'stopped'].includes(status)" icon="play" variant="primary" @click="resume">播放直播</JzButton>
             <template v-else><Spinner :size="24" />{{ messages[status] }}</template>
           </div>
-          <div class="live-corner" :inert="hideControls">
+          <div class="live-overlay" :inert="hideControls">
+            <JzButton variant="ghost" icon="skip-previous" icon-only aria-label="上一台" title="上一台（上方向键）" @click="step(-1)" />
+            <JzButton v-if="['stopped', 'gesture', 'error'].includes(status)" variant="ghost" icon="play" icon-only aria-label="播放" @click="resume" />
+            <JzButton v-else variant="ghost" icon="stop" icon-only aria-label="停止播放" @click="stop" />
+            <JzButton variant="ghost" icon="skip-next" icon-only aria-label="下一台" title="下一台（下方向键）" @click="step(1)" />
+            <JzButton class="live-mute" variant="ghost" :icon="muted ? 'mute' : 'volume'" icon-only :aria-label="muted ? '取消静音' : '静音'" @click="toggleMute" />
             <JzButton v-if="fullscreen" variant="ghost" icon="list" icon-only aria-label="频道列表" @click="panel = 'guide'" />
-            <JzButton variant="ghost" icon="settings" icon-only aria-label="画质与线路" title="画质与线路" @click="panel = 'settings'" />
             <JzButton variant="ghost" :icon="fullscreen ? 'exit-fullscreen' : 'fullscreen'" icon-only
               :aria-label="fullscreen ? '退出全屏' : '全屏'" @click="toggleFullscreen" />
           </div>
@@ -66,46 +72,68 @@
         <footer class="live-controls" :inert="fullscreen && hideControls">
           <div class="live-heading">
             <span v-if="status === 'playing'" class="live-on">直播中</span>
-            <strong>{{ current.name }}</strong>
-            <span v-if="height" class="live-resolution">{{ height }}p</span>
-            <span class="live-line">{{ activeLine?.name }}</span>
+            <strong :title="current.name">{{ current.name }}</strong>
           </div>
-          <div class="live-actions">
-            <JzButton variant="ghost" icon="skip-previous" icon-only aria-label="上一台" title="上一台（上方向键）" @click="step(-1)" />
-            <JzButton v-if="['stopped', 'gesture', 'error'].includes(status)" variant="ghost" icon="play" icon-only aria-label="播放" @click="resume" />
-            <JzButton v-else variant="ghost" icon="stop" icon-only aria-label="停止播放" @click="stop" />
-            <JzButton variant="ghost" icon="skip-next" icon-only aria-label="下一台" title="下一台（下方向键）" @click="step(1)" />
-            <JzButton variant="ghost" :icon="muted ? 'mute' : 'volume'" icon-only :aria-label="muted ? '取消静音' : '静音'" @click="toggleMute" />
-            <JzButton variant="ghost" :icon="current.favorite ? 'heart-filled' : 'heart'" icon-only :aria-label="current.favorite ? '取消收藏' : '收藏频道'"
-              :loading="favoriteBusy" :aria-pressed="current.favorite" @click="favorite(current)" />
-          </div>
+          <JzButton class="live-resolution" aria-label="画质与线路" aria-describedby="live-playing-quality" title="画质与线路" aria-haspopup="dialog" @click="panel = 'settings'">
+            <span id="live-playing-quality"><template v-if="height">{{ preference }} · {{ height }}p</template><template v-else>画质与线路</template></span>
+            <AppIcon name="chevron-down" :size="16" />
+          </JzButton>
+          <JzButton variant="ghost" :icon="current.favorite ? 'heart-filled' : 'heart'" icon-only :aria-label="current.favorite ? '取消收藏' : '收藏频道'"
+            :loading="favoriteBusy" :aria-pressed="current.favorite" @click="favorite(current)" />
         </footer>
         <p v-if="notice" role="status" class="live-notice">{{ notice }}</p>
         <JzDialog v-if="panel === 'guide'" title="频道列表" presentation="drawer" :assistant-entry="false"
           teleport-disabled @close="panel = ''">
-          <LiveChannels :rows="rows" :pages="pages" :active="current.id" v-model:group="group" v-model:term="term" @select="choose"
+          <LiveChannels :rows="rows" :pages="pages" :active="current.id" :playing="status === 'playing'" v-model:group="group" v-model:term="term" @select="choose"
             :show-all="showAll" :probing="probing" @probe="probeChannel" @external="leaveForPage" />
         </JzDialog>
-        <JzDialog v-if="panel === 'settings'" title="画质与线路" size="small" :assistant-entry="false"
+        <JzDialog v-if="panel === 'settings'" title="画质与线路" size="small" class="live-quality-dialog" mask-class="live-sheet" :assistant-entry="false"
           :teleport-disabled="fullscreen" @close="panel = ''">
           <strong>{{ current.name }}</strong>
-          <p v-if="stats?.startup != null" class="jz-dim jz-small">本次首帧 {{ (stats.startup / 1000).toFixed(1) }} 秒 · 累计缓冲 {{ (stats.buffered / 1000).toFixed(1) }} 秒<template v-if="stats.total > 0"> · 掉帧 {{ stats.dropped }} / {{ stats.total }}</template></p>
-          <JzField id="live-quality" label="播放偏好" hint="自动模式优先保持流畅。实际画质取决于上游线路和设备能力。">
+          <p v-if="height" class="live-actual">实际画质 {{ height }}p<template v-if="activeLine"> · {{ activeLine.name }}</template></p>
+          <div v-if="current.lines.length <= 5" role="group" aria-label="播放线路">
+            <JzButton class="live-choice" variant="ghost" :aria-pressed="!selectedLine" @click="chooseLine('')">
+              <span><strong>自动选线</strong><small>按播放偏好选择线路，播放失败时尝试其他可用线路。</small></span>
+              <AppIcon v-if="!selectedLine" name="check" />
+            </JzButton>
+            <JzButton v-for="item in current.lines" :key="item.id" class="live-choice" variant="ghost"
+              :aria-pressed="selectedLine === item.id" @click="chooseLine(item.id)">
+              <span>
+                <strong>{{ lineQuality(item) || item.name }}</strong>
+                <small v-if="item.height">{{ item.name }}</small>
+                <small v-if="!item.available">{{ lineResult(item) }}</small>
+              </span>
+              <AppIcon v-if="selectedLine === item.id" name="check" />
+            </JzButton>
+          </div>
+          <JzField v-else id="live-line" label="播放线路" hint="播放失败时会尝试其他可用线路。">
+            <select id="live-line" aria-describedby="live-line-description" :value="selectedLine" @change="chooseLine($event.target.value)">
+              <option value="">自动选线</option>
+              <option v-for="item in current.lines" :key="item.id" :value="item.id">{{ [lineQuality(item), item.name, !item.available && lineResult(item)].filter(Boolean).join(' · ') }}</option>
+            </select>
+          </JzField>
+          <JzField id="live-quality" label="播放偏好" hint="更改偏好会重新自动选线。线路标注仅供参考，实际画质以播放时显示的分辨率为准。">
             <select id="live-quality" aria-describedby="live-quality-description" :value="quality" @change="chooseQuality($event.target.value)">
               <option v-for="(name, key) in qualities" :key="key" :value="key">{{ name }}</option>
             </select>
           </JzField>
-          <JzField id="live-line" label="播放线路" hint="优先尝试指定线路。播放失败时自动尝试同台的其他线路。">
-            <select id="live-line" aria-describedby="live-line-description" :value="selectedLine" @change="chooseLine($event.target.value)">
-              <option value="">自动选线</option>
-              <option v-for="item in current.lines" :key="item.id" :value="item.id">{{ item.name }}{{ item.height ? ' · ' + item.height + 'p' : '' }}{{ item.available ? '' : ' · ' + lineResult(item) }}</option>
-            </select>
-          </JzField>
-          <template #footer><JzButton @click="panel = ''">关闭</JzButton></template>
+          <details v-if="stats?.startup != null" class="live-stats">
+            <summary>查看播放数据</summary>
+            本次首帧 {{ (stats.startup / 1000).toFixed(1) }} 秒 · 累计缓冲 {{ (stats.buffered / 1000).toFixed(1) }} 秒<template v-if="stats.total > 0"> · 掉帧 {{ stats.dropped }} / {{ stats.total }}</template>
+          </details>
         </JzDialog>
       </section>
       <p v-if="!current && notice" role="status" class="jz-dim">{{ notice }}</p>
     </div>
+    <JzDialog v-if="panel === 'tools'" title="频道工具" size="small" mask-class="live-sheet" :assistant-entry="false" @close="panel = ''">
+      <div class="live-tools">
+        <strong>线路检测</strong>
+        <span>{{ summaryText(summary) }}</span>
+        <JzButton v-if="summary.failed || summary.pending || showAll" :disabled="refreshing" @click="updateGuide(!showAll)">{{ showAll ? '只看已通过' : '显示全部线路' }}</JzButton>
+        <JzButton icon="refresh" :loading="refreshing" @click="updateGuide()">刷新频道</JzButton>
+        <router-link to="/settings?sec=sec-live">管理直播源<AppIcon name="arrow-right" :size="16" /></router-link>
+      </div>
+    </JzDialog>
   </main>
 </template>
 
@@ -117,8 +145,9 @@ import { createPlaybackPageLifecycle } from '../playbackLifecycle.js'
 import { landscapeLockWanted, lockLandscape, orientationEnv, unlockOrientation } from '../screenOrientation.js'
 import { activeFocusTraps } from '../useFocusTrap.js'
 import { adjacentChannel, channelsIn, initialChannel, qualities, useLivePlayback } from '../livePlayback.js'
-import { lineResult, missingCctv, summaryText, useLiveCatalog } from '../liveCatalog.js'
+import { guidePages, lineResult, summaryText, useLiveCatalog } from '../liveCatalog.js'
 import LiveChannels from '../components/LiveChannels.vue'
+import AppIcon from '../components/AppIcon.vue'
 import EmptyState from '../components/EmptyState.vue'
 import JzButton from '../components/JzButton.vue'
 import JzDialog from '../components/JzDialog.vue'
@@ -128,14 +157,14 @@ import '../styles/live.css'
 
 const safe = computed(() => !isChildren.value && !viewing.locallyLocked && !viewing.suspended && viewing.ready)
 const catalog = useLiveCatalog({ onUpdate: syncChannel })
-const { channels, pages, enabled, loading, refreshing, showAll, summary, error: loadError, refresh } = catalog
-const officialLinks = computed(() => missingCctv(channels.value))
+const { channels, pages: configuredPages, enabled, loading, refreshing, showAll, summary, error: loadError, refresh } = catalog
+const pages = computed(() => enabled.value ? guidePages(channels.value, configuredPages.value) : [])
 const group = ref('全部'), term = ref(''), panel = ref('')
 const rows = computed(() => channelsIn(channels.value, group.value, term.value))
 const stage = ref(null), video = ref(null)
 const { current, quality, selectedLine, line, status, error, generation, height, muted,
   tune, stop, probe, resume, toggleMute, diagnostics } = useLivePlayback(video)
-const hasGuide = computed(() => !!(channels.value.length || pages.value.length || current.value))
+const preference = computed(() => selectedLine.value ? '手动' : qualities[quality.value].replace('优先', ''))
 const leftForPage = ref(false)
 const stats = ref(null)
 const messages = { starting: '正在连接直播…', switching: '正在尝试备用线路…', reconnecting: '正在重新连接…', buffering: '正在缓冲…' }
@@ -174,6 +203,10 @@ function load() {
   if (!safe.value || lifecycle.isAway()) return
   if (request.signal.aborted) request = new AbortController()
   refresh()
+}
+function updateGuide(include = showAll.value) {
+  panel.value = ''
+  refresh(include)
 }
 async function favorite(row) {
   if (favoriteBusy.value) return
@@ -222,13 +255,18 @@ function chooseQuality(value) {
   quality.value = value
   choose(current.value)
 }
+function lineQuality(item) {
+  if (!item.height) return ''
+  return item.height === 2160 ? '4K · 2160p' : item.height + 'p'
+}
 function chooseLine(id) {
   panel.value = ''
+  if (status.value === 'playing' && selectedLine.value === id) return
   tune(current.value, id)
 }
 function keydown(event) {
   if (event.key === 'Tab' && stage.value) reveal()
-  if (!current.value || !safe.value || loading.value || loadError.value || !stage.value ||
+  if (!current.value || !safe.value || loading.value || !stage.value ||
     event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || activeFocusTraps.value ||
     event.target.closest?.('input,select,textarea,[contenteditable],nav')) return
   if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return

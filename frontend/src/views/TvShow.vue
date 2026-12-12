@@ -40,12 +40,13 @@
             <span class="dim">{{ show.watched_count }}/{{ show.episode_count }} 已看</span>
             <span v-if="busy" class="dim">处理中…</span>
           </div>
+          <p v-if="playbackNotice" class="page-feedback" role="status">{{ playbackNotice }}</p>
+          <p v-else-if="nextEp && !nextEp.exists" class="page-feedback" role="status">{{ epNo(nextEp) }} 的文件不可用，请检查媒体库连接或选择其他集。</p>
           <MediaOverview :text="show.overview || ''" />
           <TvCollectionStatus v-if="show.tmdb_id" :key="show.id" :snapshot="collection" :matched="!!show.tmdb_id && !show.needs_review"
             :loading="collectionLoading" :checking="collectionChecking" :error="collectionError" :notice="collectionNotice"
             :scope-label="show.media_name" @check="checkCollection" @retry="reloadCollection" />
           <EmptyState v-if="loadError" state="error" title="剧集刷新失败" :text="loadError" retry @retry="load()" />
-          <p v-if="playbackNotice" class="page-feedback" role="status">{{ playbackNotice }}</p>
           <div v-if="msg || ingestMessage" class="page-feedback page-feedback-actions" role="status">
             <span>{{ msg || ingestMessage }}</span>
             <JzButton v-if="matchConflict && msg === matchConflict && !isChildren" :disabled="busy"

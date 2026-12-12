@@ -33,6 +33,7 @@ const topics = [
   ['live-pages', 'sec-live', 'watch-live', '管理官网入口', '管理官网入口', '管理官网 添加官网 直播网页 恢复默认官网'],
   ['live-official', 'sec-live', 'watch-live', '打开电视台官网', '打开电视台官网', '官网直播 电视台官网 临安综合 杭州综合 西湖明珠 杭州生活 杭州影视 青少体育'],
   ['live-import', 'sec-live', 'watch-live', '添加自己的订阅', '添加直播订阅', 'M3U 直播订阅 频道表 文件导入'],
+  ['live-quality', 'sec-live', 'watch-live', '在网页切换-720p-和-4k', '切换直播画质与线路', '直播画质 画质与线路 720p 2160p 4K 自动选线 手动换线 播放偏好'],
   ['live-playback', 'sec-live', 'watch-live', '无法播放或反复缓冲', '检查直播线路', '无法看直播 直播卡顿 频道出错 换线 重新测速'],
   ['tmdb', 'sec-tmdb', 'settings', '在线资料服务', '配置和测试 TMDB 连接', 'tmdb 在线资料 海报 语言 代理 api key read token'],
   ['matching', 'sec-matching', 'settings', '匹配规则', '调整视频库的匹配规则', '匹配 匹配规则 来源顺序 优先级 资料来源 本地索引 TMDB 维基数据 豆瓣 Bangumi TVmaze Wikidata NFO 优先 首位 排第一 放在第一 排在前面'],

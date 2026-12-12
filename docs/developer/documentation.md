@@ -321,6 +321,13 @@ node scripts/smoke_online_ui.mjs --capture-docs
 
 在线脚本使用 `--capture-preview` 可预览新图，正式素材和清单保持原样。
 
+直播指南中的“内置频道”和“画质与线路”各有电脑和手机图。先构建网页，再用隔离频道和模拟播放事件检查操作、拍摄截图并更新素材清单。图中的分辨率用于演示界面，不能用来判断实际频道的画质。
+
+```bash
+npm --prefix frontend run build
+node scripts/smoke_live_ui.mjs --capture-docs
+```
+
 电视在线图使用原生应用与 `scripts.online_fixture.tv_docs`。依电视工程 `android-tv/docs/testing.md` 的“验证在线点播”预生成媒体、启动隔离服务并配置 ADB 反向转发，把命令中的模块换为 `scripts.online_fixture.tv_docs`。在隔离设备或用户中连接，使用 ADB 采集画面并转换为 WebP，再登记设备型号、系统、应用版本和像素尺寸。结束时退出服务并撤销本次转发。
 
 ```bash

@@ -5,17 +5,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 object DesignTokens {
-    val Background = Color(0xFF141414)
-    val Surface = Color(0xFF1C1C1C)
-    val SurfaceRaised = Color(0xFF262626)
-    val Text = Color(0xFFEEEEEE)
-    val TextDim = Color(0xFFAAAAAA)
+    val Background = Color(0xFF101317)
+    val Surface = Color(0xFF191E24)
+    val SurfaceRaised = Color(0xFF252D37)
+    val Text = Color(0xFFF3F5F7)
+    val TextDim = Color(0xFFB6BFCA)
     val TextStrong = Color(0xFFFFFFFF)
     val Accent = Color(0xFFE50914)
     val FocusBackground = Color(0xFFFFFFFF)
-    val FocusForeground = Color(0xFF141414)
+    val FocusForeground = Color(0xFF101317)
     val Error = Color(0xFFFF6B6B)
-    val Border = Color(0xFF444444)
+    val Border = Color(0xFF4C5969)
     val ControlHeight = 40.dp
     val IconSize = 24.dp
     val TouchTarget = 44.dp

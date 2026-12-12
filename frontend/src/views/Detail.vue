@@ -23,7 +23,7 @@
               <HeroRatings :tmdb="m.tmdb_rating" :douban="m.douban_rating" :custom="m.custom_rating" />
             </div>
             <div class="play-row">
-              <JzButton class="play-main" variant="primary" :disabled="heroBlocked" :title="heroBlockTip" @click="openHeroPlay"><PlayerIcon name="play" :size="20" /> {{ heroResume ? '从 ' + heroResume + ' 继续' : '播放影片' }}</JzButton>
+              <JzButton class="play-main" variant="primary" :disabled="heroBlocked" :title="verErr[heroVid] || heroBlockTip" @click="openHeroPlay"><PlayerIcon name="play" :size="20" /> {{ heroResume ? '从 ' + heroResume + ' 继续' : '播放影片' }}</JzButton>
 
               <div v-if="showVersionSelect" class="play-options version-choice">
                 <label for="movie-play-version" class="version-label">版本</label>
@@ -48,21 +48,17 @@
                 </ActionMenu>
               </div>
             </div>
-            <p v-if="versionNotice" class="resume-hint" role="status">{{ versionNotice }}
+            <p v-if="heroBlockTip" class="resume-hint" role="status">{{ heroBlockTip }}
               <JzButton v-if="!mediaLoading" size="compact" variant="ghost" @click="load()">重新核对版本</JzButton>
             </p>
+            <p v-else-if="mediaLoading" class="resume-hint" role="status">正在读取播放版本…</p>
+            <p v-if="noFfmpeg" class="media-warn" role="status">服务器缺少 FFmpeg，无法转码或重封装。仍可直接播放或在电视端观看。</p>
             <MediaOverview :text="m.overview_display || ''" />
             <div v-if="!isChildren && ((!m.tmdb_id && !m.match_source) || m.needs_review)" class="review-notice">
               <span>{{ !m.tmdb_id && !m.match_source ? '影片资料尚未匹配' : '请确认影片是否匹配正确' }}</span>
               <JzButton v-if="m.tmdb_id || m.match_source" :disabled="!!nrBusy" @click="confirmMatch" type="button" icon="match">匹配正确</JzButton>
               <JzButton :aria-expanded="editing === 'match'" @click="openEdit('match')" type="button" icon="match">{{ !m.tmdb_id && !m.match_source ? '匹配资料' : '重新匹配' }}</JzButton>
             </div>
-            <div v-if="mediaBadge || verBlocked[heroVid] || noFfmpeg" class="media-row">
-              <span v-if="mediaBadge" class="media-badge">{{ mediaBadge }}</span>
-              <span v-if="verBlocked[heroVid]" class="media-warn" :title="verErr[heroVid]">当前版本无法播放</span>
-              <span v-if="noFfmpeg" class="media-warn" title="服务器缺 ffmpeg：转码/重封装不可用，直链与电视播放不受影响">转码不可用（缺 ffmpeg）</span>
-            </div>
-            <div v-else-if="mediaLoading" class="media-row"><span class="media-loading">媒体信息探测中…</span></div>
             <div v-if="repairOpen" class="bar" style="flex-wrap:wrap">
               <label>修复内容 <select v-model="repairMode" :disabled="metaBusy"><option value="both">NFO 与海报</option><option value="nfo">仅 NFO</option><option value="art">仅海报</option></select></label>
               <JzButton icon="refresh" @click="rebuildMeta" :disabled="metaBusy" type="button">{{ metaBusy ? '修复中…' : '确认修复本片资料文件' }}</JzButton>
@@ -137,6 +133,7 @@
             <div v-if="(m.genres || []).length" class="fact"><span>类型</span><span>{{ (m.genres || []).join(' / ') }}</span></div>
             <div v-if="m.region || originName" class="fact"><span>产地</span><span>{{ [m.region, originName].filter(Boolean).join(' · ') }}</span></div>
             <div v-if="m.year" class="fact"><span>年份</span><span>{{ m.year }}</span></div>
+            <div v-if="mediaInfo" class="fact"><span>当前版本</span><span class="fact-val">{{ mediaInfo }}</span></div>
             <div v-if="fmtDate(m.added_at)" class="fact"><span>入库</span><span>{{ fmtDate(m.added_at) }}</span></div>
             <div v-if="!isChildren && (!viewing.enabled || viewing.management_unlocked) && originalMoved" class="fact"><span>原始文件</span><span class="fact-val" :title="m.original_file_path">{{ m.original_file_path }} <JzButton @click="goRestore" type="button" icon="undo">去恢复</JzButton></span></div>
             <div v-if="m.tmdb_id" class="fact"><span>链接</span><span><a :href="`https://www.themoviedb.org/movie/${m.tmdb_id}`" target="_blank" rel="noopener">TMDB</a><a v-if="m.imdb_id" :href="`https://www.imdb.com/title/${m.imdb_id}/`" target="_blank" rel="noopener">IMDb</a></span></div>
@@ -332,9 +329,12 @@ const metaLine = computed(() => {
   if (origin) parts.push(origin)
   const genres = (m.value?.genres || []).slice(0, 3).join('/')
   if (genres) parts.push(genres)
+  const version = currentVersion.value
+  if (version?.duration_text) parts.push(version.duration_text)
+  if (!showVersionSelect.value && !m.value?.spec && version?.height) parts.push(heightLabel(version.height))
   return parts.join(' · ')
 })
-// 在线播放 P0：版本媒体徽章 + 断点提示（播放器弹窗在 P1–P4 接入）
+// 切换版本时，片长、技术参数和续播位置都跟随当前选择。
 const mediaLoading = ref(false)
 const noFfmpeg = ref(false)
 const progressInfo = ref(null)
@@ -342,21 +342,21 @@ function heightLabel(height) {
   if (Number(height) === 2160) return '4K'
   return height > 0 ? height + 'p' : ''
 }
-const mediaBadge = computed(() => {
-  const mi = verList.value.find(v => Number(v.version_id) === Number(heroVid.value))
+const currentVersion = computed(() => verList.value.find(v => Number(v.version_id) === Number(heroVid.value)))
+const mediaInfo = computed(() => {
+  const mi = currentVersion.value
   if (!mi || !mi.playable) return ''
   const parts = []
-  if (mi.duration_text) parts.push(mi.duration_text)
   if (mi.height) parts.push(heightLabel(mi.height))
   if (mi.vcodec) parts.push(String(mi.vcodec).toUpperCase())
   if (Number(mi.bit_depth) > 8) parts.push(mi.bit_depth + 'bit')
   if (Number(mi.dv_profile) > 0) parts.push('DV P' + mi.dv_profile)
   else if (mi.hdr) parts.push(String(mi.hdr).toUpperCase())
   const na = Number(mi.audio_count)
-  if (na > 1) parts.push(`音频${na}轨`)
+  if (na > 1) parts.push(`${na} 条音轨`)
   else if (na === 1 && mi.acodec) parts.push(String(mi.acodec).toUpperCase())
   const ns = Number(mi.sub_count)
-  if (ns) parts.push(`字幕${ns}`)
+  if (ns) parts.push(`${ns} 条字幕`)
   return parts.join(' · ')
 })
 const heroResume = computed(() => {
@@ -404,7 +404,7 @@ async function loadMedia(context = loadContext()) {
       if (!found) {
         const otherPlayable = heroOptions.value.some(v => !verBlocked.value[v.id])
         versionNotice.value = '片单中选择的播放版本已不可用。' + (otherPlayable ? '请选择其他可用版本，或重新核对。' : '请重新核对版本。')
-      } else versionNotice.value = verBlocked.value[requested] ? '选中的版本无法播放：' + verErr.value[requested] : ''
+      } else versionNotice.value = ''
     } else heroVid.value = listedChoice() || agg.best_version_id || Number(context.id)
   } catch {
     if (!current()) return
@@ -460,7 +460,14 @@ function selectHeroVersion(value) {
   refreshProgress(id)
 }
 const heroBlocked = computed(() => !heroVid.value || !!verBlocked.value[heroVid.value])
-const heroBlockTip = computed(() => versionNotice.value || verErr.value[heroVid.value] || '')
+const heroBlockTip = computed(() => {
+  if (versionNotice.value) return versionNotice.value
+  if (!verBlocked.value[heroVid.value]) return ''
+  const missing = verErr.value[heroVid.value] === 'file missing'
+  const reason = missing ? '找不到当前版本的文件。' : '当前版本无法播放。'
+  const otherPlayable = heroOptions.value.some(v => !verBlocked.value[v.id])
+  return reason + (otherPlayable ? '请选择其他可用版本，或重新核对。' : '请检查文件是否可用，再重新核对。')
+})
 // 预缓存入口（P1）：remux/audio_transcode 本不需要转码，但远程库读盘慢——整片缓存到服务端
 // 本地后点播零 NAS 读取。direct 无需缓存；本地库读取快也不必（保持旧按钮仅给转码版）。
 const heroRemux = computed(() => ['remux', 'audio_transcode'].includes(verMethod.value[heroVid.value])
@@ -1134,7 +1141,10 @@ watch(() => currentMovieId(), id => {
 @media (max-width: 700px) {
   .play-row .version-choice { flex-grow: 1; }
 }
-.top-right { display: flex; gap: 8px; align-items: center; }.saved-flash { color: var(--jz-success); font-size: 0.875rem; }.poster.zoomable { cursor: zoom-in; }.poster-big { max-height: 78vh; width: auto; max-width: 100%; margin: 0 auto; display: block; }.poster-dlg { text-align: center; }.poster-dlg .bar { justify-content: center; }.needs-review { color: var(--jz-danger); font-size: 0.875rem; border: 1px solid var(--jz-danger-border); border-radius: 999px; padding: 1px 4px 1px 10px; margin-left: 8px; vertical-align: middle; display: inline-flex; align-items: center; gap: 4px; }.edition-chip { color: var(--jz-blue-chip); font-size: 0.875rem; border: 1px solid var(--jz-info-border); border-radius: 999px; padding: 1px 10px; margin-left: 8px; vertical-align: middle; }.edition-chip.spec { color: var(--jz-success); border-color: var(--jz-success-border); }.media-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }.media-badge { color: var(--jz-link); font-size: 0.875rem; border: 1px solid var(--jz-info-border); border-radius: 999px; padding: 1px 10px; }.media-warn { color: var(--jz-warn); font-size: 0.8125rem; border: 1px dashed var(--jz-warn-border); border-radius: 999px; padding: 1px 10px; }.media-loading { color: var(--jz-text-faint); font-size: 0.8125rem; }.resume-hint { color: var(--jz-text-dim); font-size: 0.8125rem; }.ver-sel { background: var(--jz-surface-3); color: var(--jz-text-dim); border: 1px solid var(--jz-border-strong); border-radius: 8px; padding: 6px 8px; max-width: 320px; }.pre-wrap { display: inline-flex; gap: 6px; align-items: center; }.pre-sel { background: var(--jz-surface-3); color: var(--jz-text-dim); border: 1px solid var(--jz-warn-border); border-radius: 8px; padding: 6px 8px; font-size: 0.8125rem; }.src { color: var(--jz-text-faint); font-weight: normal; }.tag-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }.tag-chip { font-size: 0.8125rem; padding: 3px 12px; border-radius: 999px; border: 1px dashed var(--jz-border-strong); color: var(--jz-text-dim); }.col-chip { font-size: 0.8125rem; padding: 3px 12px; border-radius: 999px; border: 1px solid var(--jz-info-border); color: var(--jz-blue-chip); cursor: pointer; }.watched-chip { color: var(--jz-success); font-size: 0.875rem; border: 1px solid var(--jz-success-border); border-radius: 999px; padding: 1px 10px; margin-left: 8px; vertical-align: middle; }.hint-row { margin-top: 6px; color: var(--jz-text-dim); font-size: 0.875rem; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }.hint-row .fhint { color: var(--jz-text-faint); font-size: 0.75rem; }.crew { margin: 8px 0; font-size: 0.9375rem; }.role { color: var(--jz-text-faint); margin-right: 8px; font-size: 0.875rem; }.actor-chip { display: inline-block; padding: 5px 14px; margin: 2px 4px 2px 0; border-radius: 999px; background: var(--jz-surface-3); border: 1px solid var(--jz-border); cursor: pointer; font-size: 0.9375rem; }.actor-chip:hover { border-color: var(--jz-blue-chip); color: var(--jz-blue-chip); }.cast-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; margin-top: 10px; }.cast-card { cursor: pointer; min-width: 0; }.cast-card img, .avatar-fallback { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 8px; display: block; background: var(--jz-surface-3); }.avatar-fallback { display: flex; align-items: center; justify-content: center; font-size: 2rem; color: var(--jz-text-faint); border: 1px solid var(--jz-border); }.facts .fact { display: flex; gap: 10px; font-size: 0.875rem; margin: 8px 0; align-items: flex-start; }.facts .fact span:first-child { color: var(--jz-text-faint); min-width: 48px; flex-shrink: 0; }.facts .fact-val { min-width: 0; flex: 1; overflow-wrap: anywhere; word-break: break-word; line-height: 1.6; }.facts .fact-val button { flex-shrink: 0; margin-left: 6px; white-space: nowrap; }.facts a { color: var(--jz-blue-chip); margin-right: 10px; }.arch-dlg { max-width: 720px; }.arch-list { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow: auto; }.arch-list li { display: flex; gap: 8px; align-items: center; background: var(--jz-surface-3); border: 1px solid var(--jz-border); border-radius: 8px; padding: 6px 10px; font-size: 0.8125rem; flex-wrap: wrap; }.arch-from { color: var(--jz-text-faint); overflow-wrap: anywhere; }.arch-arrow { color: var(--jz-blue-chip); }.arch-to { color: var(--jz-success); overflow-wrap: anywhere; }.dlg-mask { position: fixed; inset: 0; background: rgba(0,0,0,.66); display: flex; align-items: center; justify-content: center; z-index: 50; }.dlg { background: var(--jz-surface); border-radius: 10px; padding: 16px; min-width: 320px; max-width: 860px; width: calc(100vw - 48px); max-height: 88vh; overflow: auto; }.dlg h3 { margin: 0 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.hint.warn { color: var(--jz-warn); }
+.top-right { display: flex; gap: 8px; align-items: center; }.saved-flash { color: var(--jz-success); font-size: 0.875rem; }.poster.zoomable { cursor: zoom-in; }.poster-big { max-height: 78vh; width: auto; max-width: 100%; margin: 0 auto; display: block; }.poster-dlg { text-align: center; }.poster-dlg .bar { justify-content: center; }.needs-review { color: var(--jz-danger); font-size: 0.875rem; border: 1px solid var(--jz-danger-border); border-radius: 999px; padding: 1px 4px 1px 10px; margin-left: 8px; vertical-align: middle; display: inline-flex; align-items: center; gap: 4px; }.edition-chip { color: var(--jz-blue-chip); font-size: 0.875rem; border: 1px solid var(--jz-info-border); border-radius: 999px; padding: 1px 10px; margin-left: 8px; vertical-align: middle; }.edition-chip.spec { color: var(--jz-success); border-color: var(--jz-success-border); }
+.media-warn, .resume-hint { color: var(--jz-text-dim); font-size: var(--jz-font-m); line-height: 1.55; overflow-wrap: anywhere; }
+.media-warn { color: var(--jz-warn); }
+.ver-sel { background: var(--jz-surface-3); color: var(--jz-text-dim); border: 1px solid var(--jz-border-strong); border-radius: 8px; padding: 6px 8px; max-width: 320px; }.pre-wrap { display: inline-flex; gap: 6px; align-items: center; }.pre-sel { background: var(--jz-surface-3); color: var(--jz-text-dim); border: 1px solid var(--jz-warn-border); border-radius: 8px; padding: 6px 8px; font-size: 0.8125rem; }.src { color: var(--jz-text-faint); font-weight: normal; }.tag-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }.tag-chip { font-size: 0.8125rem; padding: 3px 12px; border-radius: 999px; border: 1px dashed var(--jz-border-strong); color: var(--jz-text-dim); }.col-chip { font-size: 0.8125rem; padding: 3px 12px; border-radius: 999px; border: 1px solid var(--jz-info-border); color: var(--jz-blue-chip); cursor: pointer; }.watched-chip { color: var(--jz-success); font-size: 0.875rem; border: 1px solid var(--jz-success-border); border-radius: 999px; padding: 1px 10px; margin-left: 8px; vertical-align: middle; }.hint-row { margin-top: 6px; color: var(--jz-text-dim); font-size: 0.875rem; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }.hint-row .fhint { color: var(--jz-text-faint); font-size: 0.75rem; }.crew { margin: 8px 0; font-size: 0.9375rem; }.role { color: var(--jz-text-faint); margin-right: 8px; font-size: 0.875rem; }.actor-chip { display: inline-block; padding: 5px 14px; margin: 2px 4px 2px 0; border-radius: 999px; background: var(--jz-surface-3); border: 1px solid var(--jz-border); cursor: pointer; font-size: 0.9375rem; }.actor-chip:hover { border-color: var(--jz-blue-chip); color: var(--jz-blue-chip); }.cast-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; margin-top: 10px; }.cast-card { cursor: pointer; min-width: 0; }.cast-card img, .avatar-fallback { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 8px; display: block; background: var(--jz-surface-3); }.avatar-fallback { display: flex; align-items: center; justify-content: center; font-size: 2rem; color: var(--jz-text-faint); border: 1px solid var(--jz-border); }.facts .fact { display: flex; gap: 10px; font-size: 0.875rem; margin: 8px 0; align-items: flex-start; }.facts .fact span:first-child { color: var(--jz-text-faint); min-width: 48px; flex-shrink: 0; }.facts .fact-val { min-width: 0; flex: 1; overflow-wrap: anywhere; word-break: break-word; line-height: 1.6; }.facts .fact-val button { flex-shrink: 0; margin-left: 6px; white-space: nowrap; }.facts a { color: var(--jz-blue-chip); margin-right: 10px; }.arch-dlg { max-width: 720px; }.arch-list { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow: auto; }.arch-list li { display: flex; gap: 8px; align-items: center; background: var(--jz-surface-3); border: 1px solid var(--jz-border); border-radius: 8px; padding: 6px 10px; font-size: 0.8125rem; flex-wrap: wrap; }.arch-from { color: var(--jz-text-faint); overflow-wrap: anywhere; }.arch-arrow { color: var(--jz-blue-chip); }.arch-to { color: var(--jz-success); overflow-wrap: anywhere; }.dlg-mask { position: fixed; inset: 0; background: rgba(0,0,0,.66); display: flex; align-items: center; justify-content: center; z-index: 50; }.dlg { background: var(--jz-surface); border-radius: 10px; padding: 16px; min-width: 320px; max-width: 860px; width: calc(100vw - 48px); max-height: 88vh; overflow: auto; }.dlg h3 { margin: 0 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.hint.warn { color: var(--jz-warn); }
 /* 推荐行样式单源：SimilarRow.vue */
 .poster-pick-head { display: flex; gap: 10px; align-items: baseline; margin-bottom: 8px; }
 .poster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; max-height: 60vh; overflow: auto; padding: 2px; }

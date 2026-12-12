@@ -20,7 +20,7 @@
               <span v-if="s.air_date">{{ s.air_date }}</span>
               <span v-if="collectionSeason">{{ collectionCountText(collectionSeason) }}</span>
               <span v-if="collectionSeason">{{ airingLabel(collectionSeason) }}</span>
-              <span v-if="hasLocalFiles">本页 {{ s.distinct_count ?? s.episode_count }} 集 · {{ (s.versions || []).length || 1 }} 版本</span>
+              <span v-if="hasLocalFiles">本页 {{ s.distinct_count ?? s.episode_count }} 集<template v-if="s.versions?.length > 1"> · {{ s.versions.length }} 个版本</template></span>
               <span v-if="hasLocalFiles">本页 {{ s.watched_count }}/{{ s.episode_count }} 已看</span>
             </div>
           </div>
@@ -38,13 +38,14 @@
             </ActionMenu>
             <span v-if="busy" class="dim">处理中…</span>
           </div>
+          <p v-if="playbackNotice" class="page-feedback" role="status">{{ playbackNotice }}</p>
+          <p v-else-if="hasLocalFiles && s.next_episode && !s.next_episode.exists" class="page-feedback" role="status">{{ epNo(s.next_episode) }} 的文件不可用，请检查媒体库连接或选择其他集。</p>
           <p v-if="!hasLocalFiles" class="season-collection-note">当前视频库尚未收藏本季，可查看分集资料或其他视频库中的文件。</p>
           <p v-if="collectionExplanation(collectionSeason)" class="season-collection-note collection-explanation">{{ collectionExplanation(collectionSeason) }}</p>
           <div v-if="otherSeasonSources.length" class="season-source-links">
             <router-link v-for="source in otherSeasonSources" :key="sourceSeasonPath(source)" :to="sourceSeasonPath(source)">在 {{ source.library_name || '其他视频库' }} 中查看 · {{ seasonLabel(source.season) }}</router-link>
           </div>
           <MediaOverview :text="s.overview || collectionSeason?.overview || catalog?.overview || ''" />
-          <p v-if="playbackNotice" class="page-feedback" role="status">{{ playbackNotice }}</p>
           <p v-if="msg" class="page-feedback" role="status">{{ msg }}</p>
         </div>
       </div>

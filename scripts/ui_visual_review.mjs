@@ -215,6 +215,9 @@ try {
           await page.goto(base+scene.route)
           await page.locator('#main-content').waitFor()
           if(scene.mode==='loading')await page.waitForTimeout(180);else await page.waitForLoadState('networkidle')
+          if (['movie-detail', 'movie-cast'].includes(scene.name)) {
+            await page.locator('.movie-detail .facts .fact, .movie-detail .media-badge').filter({ hasText: /当前版本|1080p|4K/ }).first().waitFor()
+          }
           if(scene.action)await scene.action(page)
           if(scene.capture){await page.locator(scene.capture).waitFor();await page.locator(scene.capture).scrollIntoViewIfNeeded();await page.waitForLoadState('networkidle')}
           if(scene.expect)assert.equal(await page.locator(scene.expect).count(),scene.count,scene.name+' must render the complete fixture')

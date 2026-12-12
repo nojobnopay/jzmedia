@@ -393,9 +393,11 @@ for (const kind of ['movie', 'tv']) {
   })
 
   test(kind + ' applying filters preserves media/query/sort, normalizes countries, and does not reload global facets', async t => {
-    const ui = await wall(t, kind, { query: { q: '关键词', sort: 'rating', order: 'asc' } })
+    const ui = await wall(t, kind, { query: { media: undefined, q: '关键词', sort: 'rating', order: 'asc' } })
     ui.facetRequests[0].resolve(facets('剧情'))
     await flush()
+    const input = () => ui.find(node => node.props.id === kind + '-browse-input')
+    input().props.onInput({ target: { value: '输入中的词' } })
     const draft = { ...ui.filter.props.modelValue, countries: ['hk'], regions: ['欧美'], watched: 0, rating: 0, ratingSource: 'custom' }
     const initialLists = ui.requests.filter(path => path.startsWith(ui.listPath + '?')).length
     ui.filter.emit('apply', draft)
@@ -405,6 +407,7 @@ for (const kind of ['movie', 'tv']) {
     assert.equal(ui.requests.filter(path => path.startsWith(ui.listPath + '?')).length, initialLists + 1)
     const query = new URLSearchParams(ui.requests.filter(path => path.startsWith(ui.listPath + '?')).at(-1).split('?')[1])
     assert.equal(query.get('q'), '关键词')
+    assert.equal(input().props.value, '输入中的词', 'Adding the current media ID to a shared URL preserves the draft')
     assert.equal(query.get('media_library'), '7')
     assert.equal(query.get('country'), 'HK')
     assert.equal(query.get('region'), null)

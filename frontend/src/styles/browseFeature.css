@@ -11,7 +11,7 @@
   }
   .cinema-browse > .browse-feature { grid-column: 1 / -1; grid-row: 1; }
   .cinema-browse > .cw { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
-  .cinema-browse > .browse-toolbar {
+  .cinema-browse:has(> .browse-feature) > .browse-toolbar {
     grid-column: 2; grid-row: 3; align-self: center; justify-self: end;
     width: var(--catalogue-toolbar-width, auto); flex-wrap: var(--catalogue-toolbar-wrap, wrap);
     margin-bottom: var(--catalogue-toolbar-bottom, var(--jz-gap-l));

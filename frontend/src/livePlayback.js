@@ -5,9 +5,9 @@ export const qualities = { auto: '自动', hd: '高清优先', smooth: '流畅�
 export const groups = ['全部', '收藏', '最近', '央视', '卫视', '地方台']
 const normalized = text => String(text).normalize('NFKC').replace(/[\s-]/g, '').toLowerCase()
 export function pagesIn(pages, group, term) {
-  if (!['全部', '地方台', '官网直播'].includes(group)) return []
   const match = normalized(term)
-  return pages.filter(page => !match || [page.name, ...page.aliases].some(value => normalized(value).includes(match)))
+  return pages.filter(page => (group === '全部' || group === '官网直播' || group === (page.group || '地方台')) &&
+    (!match || [page.name, ...page.aliases].some(value => normalized(value).includes(match))))
 }
 export function channelsIn(rows, group, term) {
   const match = normalized(term)

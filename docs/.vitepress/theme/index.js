@@ -6,6 +6,7 @@ import DocDiagram from './components/DocDiagram.vue'
 import DocStoryboard from './components/DocStoryboard.vue'
 import { tokenize } from '../search.mjs'
 import './style.css'
+import './home.css'
 
 export default {
   extends: DefaultTheme,

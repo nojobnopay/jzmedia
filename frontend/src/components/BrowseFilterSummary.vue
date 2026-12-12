@@ -1,9 +1,7 @@
 <template>
   <div v-if="chips.length || query" ref="root" class="browse-filter-summary" role="group" aria-label="已生效的搜索与筛选">
-    <span class="summary-label">已选条件</span>
-    <JzButton v-if="query" class="summary-chip" size="compact" aria-label="清除搜索" :title="'搜索：' + query" @click="remove('clear-query')">
-      <AppIcon name="search" :size="14" /><span>{{ query }}</span><AppIcon name="close" :size="14" />
-    </JzButton>
+    <span v-if="query" class="summary-label" role="status">当前搜索「<bdi>{{ query }}</bdi>」</span>
+    <span v-else class="summary-label">已选条件</span>
     <JzButton v-for="chip in chips" :key="chip.key + ':' + chip.value" class="summary-chip" size="compact"
       :aria-label="'移除筛选：' + chip.label" :title="chip.label" @click="remove('remove', chip)">
       <span>{{ chip.label }}</span><AppIcon name="close" :size="14" />
@@ -18,7 +16,7 @@ import AppIcon from './AppIcon.vue'
 import JzButton from './JzButton.vue'
 
 const props = defineProps({ chips: { type: Array, default: () => [] }, query: { type: String, default: '' }, fallbackId: String })
-const emit = defineEmits(['remove', 'clear', 'clear-query'])
+const emit = defineEmits(['remove', 'clear'])
 const root = ref(null)
 let pendingFocus = null
 function remove(event, chip) {
@@ -39,7 +37,7 @@ watch(() => [props.chips, props.query], async () => {
 
 <style scoped>
 .browse-filter-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--jz-gap-s); margin: 0 0 var(--jz-gap-l); }
-.summary-label { color: var(--jz-text-dim); font-size: var(--jz-font-s); margin-right: var(--jz-gap-xs); }
+.summary-label { color: var(--jz-text-dim); font-size: var(--jz-font-m); overflow-wrap: anywhere; margin-right: var(--jz-gap-xs); }
 .summary-chip { max-width: 100%; border-color: var(--jz-border); background: var(--jz-surface); }
 .summary-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

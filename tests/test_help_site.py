@@ -114,6 +114,20 @@ def test_docs_build_detects_root_version_changes(tmp_path):
     assert source_digest(tmp_path) != first
 
 
+@pytest.mark.parametrize("name", ["design/icons/tv.svg", "frontend/src/assets/assistant/projector-talk.webp"])
+def test_docs_build_tracks_help_home_artwork(tmp_path, name):
+    asset = tmp_path / name
+    asset.parent.mkdir(parents=True)
+    before = source_digest(tmp_path)
+    asset.write_bytes(b"first")
+    first = source_digest(tmp_path)
+    assert before != first
+    asset.write_bytes(b"updated")
+    assert source_digest(tmp_path) != first
+    asset.unlink()
+    assert source_digest(tmp_path) == before
+
+
 def test_docs_build_ignores_pages_artifacts(tmp_path):
     docs = tmp_path / "docs"
     docs.mkdir()

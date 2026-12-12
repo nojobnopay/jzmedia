@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as Vue from 'vue'
 import { initialChannel, pagesIn } from '../src/livePlayback.js'
-import { lineCounts, lineResult, missingCctv, summaryText, useLiveCatalog } from '../src/liveCatalog.js'
+import { guidePages, lineCounts, lineResult, missingCctv, summaryText, useLiveCatalog } from '../src/liveCatalog.js'
 import { loadSfc } from './helpers/loadSfc.js'
 import { deferred, flush, nodeText, renderHarness } from './helpers/renderHarness.js'
 
@@ -55,6 +55,11 @@ test('pending and failed lines are manual only and never hide external CCTV opti
   assert.equal(summaryText(lineCounts(channels)), '已通过 0 · 检测中 1 · 未通过 1')
   assert.equal(lineResult(channels[1].lines[0]), '未通过 · 连接超时')
   assert.equal(missingCctv(channels).length, 2)
+  const pages = guidePages(channels, [])
+  assert.deepEqual(pagesIn(pages, '央视', '中央一台'), [pages[0]])
+  assert.deepEqual(pagesIn(pages, '地方台', ''), [])
+  assert.deepEqual(pagesIn(pages, '官网直播', '央视'), pages)
+  assert.deepEqual(guidePages(channels, [pages[0]]), pages)
   channels[0].lines.push(line('ready'))
   assert.deepEqual(missingCctv(channels).map(item => item.href), ['https://tv.cctv.com/live/cctv13/index.shtml'])
   assert.equal(initialChannel(channels), channels[0])

@@ -37,13 +37,13 @@
               <JzButton @click="pickOpen = !pickOpen" type="button" variant="ghost" icon="match">{{ pickOpen ? '收起集号匹配' : '修正集号匹配' }}</JzButton>
             </ActionMenu>
           </div>
+          <p v-if="playbackNotice" class="page-feedback" role="status">{{ playbackNotice }}</p>
           <MediaOverview :text="ep.overview || ''" />
           <nav v-if="prevEp || nextEp" class="episode-navigation" aria-label="切换剧集">
             <JzButton v-if="prevEp" @click="goEpisode(prevEp)" type="button" icon="back">上一集 {{ epNo(prevEp) }}</JzButton>
             <JzButton v-if="nextEp" @click="goEpisode(nextEp)" type="button" icon="forward">下一集 {{ epNo(nextEp) }}</JzButton>
           </nav>
           <EmptyState v-if="loadError" state="error" title="分集刷新失败" :text="loadError" retry @retry="load" />
-          <p v-if="playbackNotice" class="page-feedback" role="status">{{ playbackNotice }}</p>
           <p v-if="msg" class="page-feedback" role="status">{{ msg }}</p>
           <div v-if="!isChildren && ep.needs_review && !pickOpen" class="review-notice">
             <span>此集尚未匹配到集名和简介</span><JzButton @click="pickOpen = true" type="button" icon="match">匹配集号</JzButton>

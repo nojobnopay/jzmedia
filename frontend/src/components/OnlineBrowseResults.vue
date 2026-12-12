@@ -12,18 +12,18 @@
     <template v-else>
       <div class="online-results-heading">
         <h2>{{ loadedQuery ? '搜索结果' : loadedCategoryName || '最近更新' }}<span v-if="loadedQuery && loadedCategoryName" class="online-results-year"> · {{ loadedCategoryName }}</span><span v-if="loadedYear" class="online-results-year"> · {{ loadedYear }} 年</span></h2>
-        <span v-if="!progressive">{{ total }} 项 · {{ selectedSource?.name }}</span>
-        <span v-else data-online-search-progress role="status">{{ progressive.status === 'complete' ? `${progressive.total} 项` : `已找到 ${progressive.found} 项，尚未检索完` }} · {{ selectedSource?.name }}<span v-if="progressive.status !== 'complete'"> · 已检查 {{ progressive.scanned }} 条</span></span>
+        <span v-if="!progressive">{{ total }} 项</span>
+        <span v-else data-online-search-progress role="status">{{ progressive.status === 'complete' ? `${progressive.total} 项` : `已找到 ${progressive.found} 项，尚未检索完` }}<span v-if="progressive.status !== 'complete'"> · 已检查 {{ progressive.scanned }} 条</span></span>
         <JzButton variant="ghost" icon="refresh" aria-label="刷新" :aria-describedby="checkedAt && !progressive ? 'online-checked-at' : undefined" data-online-refresh :loading="searching && !progressive" @click="$emit('refresh')"><span class="online-refresh-label">刷新<small v-if="checkedAt && !progressive" id="online-checked-at" data-online-checked-at :data-timestamp="checkedAt">上次检查 {{ checkedTime }}</small></span></JzButton>
       </div>
       <div v-if="blockedPoster" class="online-host-help" data-online-poster-help role="status">
         <p>部分海报使用的图片主机尚未获准访问。</p>
         <JzButton data-online-poster-repair :disabled="searching" @click="$emit('poster-check', blockedPoster)">检查海报主机</JzButton>
       </div>
-      <p v-if="progressive && loadedQuery" class="online-search-term" data-online-search-term>搜索：{{ loadedQuery }}</p>
+      <p v-if="loadedQuery && loadedQuery !== query.trim()" class="online-search-term" data-online-search-term>搜索：{{ loadedQuery }}</p>
       <EmptyState v-if="!results.length && progressive && progressive.status !== 'complete'" :state="searching ? 'loading' : 'empty'" :title="searching ? '正在查找匹配内容' : '尚未找到匹配内容'" text="还有搜索结果尚未检索，可以继续查找或调整筛选条件。" />
       <EmptyState v-else-if="!results.length" state="no-results" title="没有找到相关内容" text="试试其他片名、清除筛选，或选择其他来源。" />
-      <div v-else class="grid online-results"><article v-for="item in results" :key="item.external_id" class="card online-result" :data-online-browse-id="item.external_id">
+      <div v-else class="grid online-results" :class="{ 'single-result': singleResult }"><article v-for="item in results" :key="item.external_id" class="card online-result" :data-online-browse-id="item.external_id">
         <JzButton class="online-poster-button" variant="ghost" :data-online-result="item.external_id" :aria-label="'查看详情 ' + item.title" :disabled="searching && !progressive" @click="$emit('detail', item.external_id)"><OnlineArtwork :retry-key="posterGeneration" :path="item.poster_path" :title="item.title" /><span v-if="item.remarks" class="online-poster-remark" :title="item.remarks" data-online-item-status>{{ item.remarks }}</span><span class="online-poster-action" aria-hidden="true"><span>查看详情</span><AppIcon name="chevron-right" :size="16" /></span></JzButton>
         <div class="t"><h3 class="card-title" :title="item.title">{{ item.title }}</h3><p class="card-meta">{{ [item.year, item.category || (item.kind === 'tv' ? '剧集' : item.kind === 'movie' ? '电影' : '')].filter(Boolean).join(' · ') }}</p></div>
       </article></div>
@@ -44,6 +44,8 @@ import OnlineArtwork from './OnlineArtwork.vue'
 import AppIcon from './AppIcon.vue'
 import Spinner from './Spinner.vue'
 const props = defineProps(['searched', 'hasUpdates', 'searching', 'applyingUpdates', 'checkingUpdates', 'updateCheckError', 'checkedAt', 'checkedTime', 'searchError', 'results', 'loadedQuery', 'query', 'selectedSource', 'loadedCategoryName', 'loadedYear', 'total', 'posterGeneration', 'pageCount', 'lastQuery', 'page', 'progressive'])
+const singleResult = computed(() => props.results.length === 1
+  && (props.progressive ? props.progressive.status === 'complete' && props.progressive.total === 1 : props.total === 1))
 const blockedPoster = computed(() => props.results.find(item => item.poster_host_blocked === true))
 defineEmits(['poster-check', 'apply-update', 'retry', 'refresh', 'detail', 'page', 'more'])
 </script>

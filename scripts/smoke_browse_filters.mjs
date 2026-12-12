@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { build } from '../frontend/node_modules/vite/dist/node/index.js'
 import vue from '../frontend/node_modules/@vitejs/plugin-vue/dist/index.mjs'
 import { chromium } from '../docs/node_modules/playwright/index.mjs'
-import { art, createFixture, facets, libraries, movies, shows } from './fixtures/uiReviewData.mjs'
+import { createFixture, facets, libraries, movies, shows } from './fixtures/uiReviewData.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const temp = await mkdtemp(path.join(os.tmpdir(), 'jzmedia-filter-ui-'))
@@ -91,7 +91,7 @@ try {
     res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'")
     try {
       const url = new URL(req.url, 'http://127.0.0.1'), key = url.pathname
-      if (key.startsWith('/posters/') || /\/(backdrop|still)$/.test(key)) { res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); res.end(art(Number(key.match(/-(\d+)/)?.[1] || 0), /backdrop|still/.test(key))); return }
+      if (key.startsWith('/posters/') || /\/(backdrop|still)$/.test(key)) { res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); res.end(fixture.artwork(key)); return }
       if (key.startsWith('/api/')) {
         const chunks = []; for await (const chunk of req) chunks.push(chunk)
         const raw = Buffer.concat(chunks).toString()
@@ -216,6 +216,25 @@ try {
       await go('/?media=1&q=' + encodeURIComponent('远山') + '&sort=year&order=asc')
       assert.deepEqual(artworkRequests, [], 'Opening search results skips the feature image')
       await fit(); await snap('default')
+      const searchBox = page.locator('#movie-browse-input')
+      assert.equal(await summary().count(), 0, 'No duplicated keyword before the input changes')
+      assert.equal(await page.locator('.single-count').innerText(), '找到 1 部')
+      assert.equal(await page.locator('.wall-head, .load-more .fhint').count(), 0)
+      if (viewport.width === 1440) {
+        const count = await page.locator('.single-count').boundingBox()
+        const field = await searchBox.boundingBox()
+        assert.ok(count.y >= field.y && count.y + count.height <= field.y + field.height,
+          'Desktop result count should share the search row')
+      }
+      if (viewport.width === 390) {
+        const card = await poster.boundingBox()
+        assert.ok(card.y < 225 && card.width >= 155, JSON.stringify(card))
+      }
+      await searchBox.fill('岛屿')
+      assert.match(await summary().innerText(), /当前搜索「远山」/)
+      assert.equal(query().get('q'), '远山')
+      await searchBox.press('Escape')
+      pass('single search result, draft context and search control')
       const genreTrigger = await open('genres')
       const before = listCount()
       await choice('genres', '剧情').click()
@@ -238,6 +257,9 @@ try {
       assert.equal(query().get('genre'), '剧情')
       assert.equal(listRequests().at(-1).query.genre, '剧情')
       assert.equal(listRequests().at(-1).query.q, '远山')
+      assert.equal(await searchBox.inputValue(), '岛屿', 'Applying a filter preserves the draft')
+      await searchBox.fill('远山')
+      await searchBox.press('Escape')
       await snap('applied'); pass('quick draft, Apply, Escape and focus return')
 
       await open('all')
@@ -257,14 +279,14 @@ try {
 
       await open('genres'); await choice('genres', '剧情').click(); await apply()
       await remove('剧情')
-      await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '清除搜索')
+      await page.waitForFunction(() => document.activeElement?.id === 'movie-browse-input')
       assert.equal(query().has('genre'), false)
       assert.equal(query().get('q'), '远山')
       await open('genres'); await choice('genres', '剧情').click(); await apply()
       await summary().getByRole('button', { name: '清空筛选', exact: true }).click(); await page.waitForLoadState('networkidle')
       assert.equal(query().has('genre'), false); assert.equal(query().get('q'), '远山'); assert.equal(query().get('sort'), 'year')
-      await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '清除搜索')
-      await summary().getByRole('button', { name: '清除搜索', exact: true }).click()
+      await page.waitForFunction(() => document.activeElement?.id === 'movie-browse-input')
+      await page.getByRole('button', { name: '清除搜索', exact: true }).click()
       await page.waitForURL(url => !url.searchParams.has('q'))
       await page.waitForFunction(() => document.activeElement?.id === 'movie-browse-input')
       assert.equal(await summary().count(), 0)
@@ -345,6 +367,10 @@ try {
       await go('/?media=1&genre=' + encodeURIComponent('剧情'))
       await page.locator('.grid > .card').first().click(); await page.waitForURL(/\/m\/101/)
       await page.locator('.movie-detail').waitFor(); await page.waitForLoadState('networkidle')
+      await page.locator('.movie-detail .facts .fact').filter({ hasText: '当前版本' }).waitFor()
+      assert.match(await page.locator('.movie-detail .meta-line').innerText(), /1小时55分/)
+      assert.match(await page.locator('.movie-detail .facts').innerText(), /H264.*2 条音轨.*2 条字幕/)
+      await fit(); await snap('movie-detail')
       await page.goBack(); await page.waitForLoadState('networkidle')
       assert.equal(query().get('genre'), '剧情')
       assert.equal(await summary().getByRole('button', { name: '移除筛选：剧情', exact: true }).count(), 1)
@@ -370,6 +396,17 @@ try {
       await page.reload(); await page.waitForLoadState('networkidle')
       assert.equal(query().get('status'), 'ended'); assert.equal(query().get('watched'), '0')
       await fit(); pass('TV status, watched semantics, supported rating sources and reload')
+      await go('/tv?media=1&q=' + encodeURIComponent('群岛'))
+      assert.equal(await page.locator('.single-count').innerText(), '找到 1 部')
+      assert.equal(await summary().count(), 0)
+      await fit(); await snap('tv-single')
+      const tvInput = page.locator('#tv-browse-input')
+      await tvInput.fill('')
+      assert.match(await summary().innerText(), /当前搜索「群岛」/)
+      await page.getByRole('button', { name: '清除搜索', exact: true }).click()
+      await page.waitForURL(url => !url.searchParams.has('q'))
+      await page.waitForFunction(() => document.activeElement?.id === 'tv-browse-input')
+      pass('TV keeps the submitted query until cleared and restores focus')
       assert.deepEqual(errors, [], 'Browser errors must be empty')
       results.push({ viewport, passed: true, checks, errors, motion })
     } catch (error) {

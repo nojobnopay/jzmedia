@@ -1,9 +1,6 @@
 <template>
-  <section class="card-block">
-    <div class="section-heading">
-      <h3>直播网络</h3>
-      <router-link class="live-network-link" to="/settings?sec=sec-online">管理共享代理</router-link>
-    </div>
+  <LiveSettingSection title="直播网络" :status="networkStatus" :tone="networkError || dirty ? 'warn' : ''">
+    <router-link class="live-network-link" to="/settings?sec=sec-online">管理共享代理</router-link>
     <EmptyState v-if="!network" :state="networkError ? 'error' : 'loading'" :retry="!!networkError"
       :text="networkError || '正在读取直播网络…'" @retry="loadNetwork" />
     <template v-else>
@@ -32,13 +29,11 @@
         <JzButton :disabled="locked" @click="reset">取消</JzButton>
       </div>
     </template>
-  </section>
+  </LiveSettingSection>
 
-  <section v-if="enabled" class="card-block">
-    <div class="section-heading">
-      <h3>频道线路检测</h3>
-      <JzButton size="compact" icon="refresh" :disabled="locked || loading" @click="emit('reload')">更新结果</JzButton>
-    </div>
+  <LiveSettingSection v-if="enabled" ref="checks" title="频道线路检测" :status="checkStatus"
+    :tone="error || summary.failed ? 'warn' : ''">
+    <JzButton size="compact" icon="refresh" :disabled="locked || loading" @click="emit('reload')">更新结果</JzButton>
     <EmptyState v-if="error" state="error" :text="error" retry @retry="emit('reload')" />
     <EmptyState v-else-if="loading" state="loading" text="正在读取线路检测结果…" />
     <EmptyState v-else-if="!channels.length" state="empty" title="暂无可检测的线路" text="请先启用直播来源，或核对来源中的待审核主机。" />
@@ -76,7 +71,7 @@
       </article>
       <JzButton v-if="limit < matching.length" @click="limit += pageSize">查看更多频道（剩余 {{ matching.length - limit }} 个）</JzButton>
     </template>
-  </section>
+  </LiveSettingSection>
 
   <JzDialog v-if="selected" title="直连与代理对照测试" size="small" :assistant-entry="false" :busy="testing" @close="selected = null">
     <strong>{{ selected.channel.name }} · {{ selected.line.name }}</strong>
@@ -112,10 +107,21 @@ import EmptyState from './EmptyState.vue'
 import JzButton from './JzButton.vue'
 import JzDialog from './JzDialog.vue'
 import JzField from './JzField.vue'
+import LiveSettingSection from './LiveSettingSection.vue'
 
 const props = defineProps({ enabled: Boolean, channels: Array, summary: Object, loading: Boolean, error: String, busy: String })
 const emit = defineEmits(['probe', 'reload', 'busy'])
 const ctrl = new AbortController(), options = { signal: ctrl.signal }
+const checks = ref(null)
+defineExpose({ showChecks: () => checks.value?.reveal() })
+const checkStatus = computed(() => {
+  if (props.error) return '读取失败'
+  if (props.loading) return '读取中'
+  const { ready, pending, failed } = props.summary
+  if (failed) return failed + ' 条未通过'
+  if (pending) return '检测中'
+  return ready ? ready + ' 条已通过' : '暂无线路'
+})
 const pageSize = 12
 const term = ref(''), state = ref(''), limit = ref(pageSize)
 const matching = computed(() => {
@@ -131,6 +137,13 @@ const testing = ref(false), testProfile = ref(''), comparison = ref(null), testE
 const locked = computed(() => !!props.busy || saving.value || testing.value)
 const dirty = computed(() => network.value && (mode.value !== network.value.mode ||
   (mode.value === 'profile' && profile.value !== network.value.profile_id)))
+const networkStatus = computed(() => {
+  if (networkError.value) return '需处理'
+  if (saving.value) return '保存中'
+  if (dirty.value) return '尚未保存'
+  if (!network.value) return '读取中'
+  return { inherit: '跟随服务默认', direct: '直连', profile: '使用共享代理' }[network.value.mode]
+})
 useSettingsDraft({ section: 'sec-live', label: '直播网络', dirty: () => !!dirty.value, busy: () => saving.value || testing.value, discard: reset })
 function reset() {
   mode.value = network.value.mode

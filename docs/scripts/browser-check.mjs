@@ -230,8 +230,49 @@ async function checkResponsiveFigures(page, width, resizeWhileOpen = false) {
   }
 }
 
+async function checkHelpHome(page, base, captureRoot) {
+  await page.goto(base)
+  await page.waitForFunction(() => !!document.querySelector('#app')?.__vue_app__)
+  const home = page.locator('.docs-home-content')
+  for (const [title, target] of [
+    ['添加第一部影片', 'user-guide/onboarding.html'],
+    ['安装与部署', 'getting-started/deployment.html'],
+    ['电视直播', 'user-guide/watch-live.html'],
+    ['播放排障', 'user-guide/troubleshooting.html#播放与画质'],
+    ['切换线路与画质', 'user-guide/watch-live.html#选台和画质'],
+  ]) {
+    const link = home.getByRole('link', { name: title, exact: true })
+    assert.equal(await link.evaluate(a => a.href), new URL(target, base).href, title)
+  }
+  for (const [width, theme] of [[320, 'light'], [390, 'dark'], [768, 'light'], [1440, 'dark']]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 1000 : 844 })
+    await page.emulateMedia({ colorScheme: theme })
+    await page.waitForFunction(dark => document.documentElement.classList.contains('dark') === dark, theme === 'dark')
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `帮助首页 ${width}px 不应横向溢出`)
+    const actions = home.locator('.docs-home-copy p a, .docs-home-tasks li a, summary')
+    assert.ok(await actions.evaluateAll((items, min) => items.every(node => {
+      const rect = node.getBoundingClientRect()
+      return rect.height >= min && rect.left >= 0 && rect.right <= innerWidth
+    }), width <= 768 ? 44 : 40), '任务和问题入口需完整可见且便于点击')
+    const opener = home.locator('.docs-home-intro .doc-figure-open')
+    await opener.click()
+    const preview = home.locator('dialog[open] .doc-image-scroll img')
+    await preview.evaluate(image => image.decode())
+    assert.equal(await preview.evaluate(image => image.currentSrc), await opener.locator('img').evaluate(image => image.currentSrc))
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => document.activeElement?.classList.contains('doc-figure-open'))
+    if (captureRoot) await page.screenshot({ path: path.join(captureRoot, `home-${width}px.png`), fullPage: true, animations: 'disabled' })
+  }
+  await page.emulateMedia({ colorScheme: null })
+  const faq = home.locator('details').filter({ hasText: '直播反复缓冲' })
+  await faq.locator('summary').press('Enter')
+  assert.ok(await faq.locator('a').isVisible(), '展开问题后可继续阅读对应排障步骤')
+  await faq.locator('summary').press('Space')
+  assert.ok(await faq.locator('a').isHidden())
+}
+
 async function checkReadingLayouts(page, base, captureRoot) {
-  for (const file of ['libraries', 'onboarding', 'organizing', 'metadata', 'watch-online', 'playback-previews']) {
+  for (const file of ['libraries', 'onboarding', 'organizing', 'metadata', 'watch-online', 'watch-live', 'playback-previews']) {
     await page.goto(new URL(`user-guide/${file}.html`, base).href)
     await page.waitForFunction(() => !!document.querySelector('#app')?.__vue_app__)
     const map = page.locator('.doc-library-map')
@@ -347,6 +388,7 @@ try {
   }
   assert.deepEqual(mediaRequests, [], '视频不能在用户播放前预加载')
   await checkStoryboards(browser, base, errors, unexpected, captureRoot)
+  await checkHelpHome(page, base, captureRoot)
   await checkReadingLayouts(page, base, captureRoot)
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto(new URL('user-guide/onboarding.html', base).href)
@@ -369,7 +411,7 @@ try {
   await page.keyboard.press('Escape')
   await page.waitForFunction(() => !document.querySelector('dialog[open]'))
   assert.ok(await figure.evaluate(el => el === document.activeElement), '关闭图片应恢复焦点')
-  for (const query of ['添加电影', '字幕延迟', '没有声音', 'NAS']) {
+  for (const query of ['添加电影', '字幕延迟', '没有声音', 'NAS', '画质与线路']) {
     await page.getByRole('button', { name: '搜索帮助', exact: true }).click()
     const input = page.locator('#localsearch-input')
     await input.fill(query)
@@ -397,6 +439,11 @@ try {
   await page.waitForURL(new URL('user-guide/onboarding.html', base).href)
   const noJs = await browser.newContext({ javaScriptEnabled: false })
   const plain = await noJs.newPage()
+  await plain.goto(base)
+  assert.ok(await plain.locator('.docs-home-actions a').first().isVisible())
+  const migration = plain.locator('.docs-home-faq details').filter({ hasText: '换到 NAS' })
+  await migration.locator('summary').click()
+  assert.ok(await migration.getByRole('link', { name: '只迁移直播源' }).isVisible(), '无 JS 时也能展开问题并跳到操作步骤')
   await plain.goto(new URL('user-guide/onboarding.html', base).href)
   assert.match(await plain.locator('#VPContent').innerText(), /扫描|资料来源/)
   assert.equal(await plain.locator('.vp-doc h3').filter({ hasText: /^Step \d+：/ }).count(), 4, '无 JS 时仍有完整步骤标题')
@@ -431,7 +478,7 @@ try {
   assert.deepEqual(unexpected, [], '帮助站出现外部网络请求')
   // The intentional missing-page probe produces a browser 404 console entry.
   assert.deepEqual(errors.filter(error => !error.includes('404')), [], '浏览器脚本或 CSP 错误')
-  console.log(`浏览器检查通过：${paths.length} 页，桌面/390px、三组 320/390/430px 重排、投屏独立构图与时间不拆行、三组全部步骤与减少动态效果、图片放大与焦点、四组中英文搜索、离线资源、无 JS 正文与完整步骤、视频延迟加载。`)
+  console.log(`浏览器检查通过：${paths.length} 页，桌面/390px、三组 320/390/430px 重排、投屏独立构图与时间不拆行、三组全部步骤与减少动态效果、图片放大与焦点、五组中英文搜索、离线资源、无 JS 正文与完整步骤、视频延迟加载。`)
   if (captureRoot) console.log(`分镜截图：${captureRoot}`)
 } finally {
   await browser?.close()

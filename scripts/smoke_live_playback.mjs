@@ -119,7 +119,8 @@ try {
     async function measuredHeight(height) {
       await desktop.page.waitForFunction(expected => {
         const video = document.querySelector('video')
-        return video?.videoHeight === expected && !video.paused && !!document.querySelector('.live-on')
+        return video?.videoHeight === expected && !video.paused && !!document.querySelector('.live-on') &&
+          document.querySelector('.live-resolution')?.textContent.includes(expected + 'p')
       }, height, { timeout: 25000 })
       assert.equal(desktop.row.sessions, 1)
       return desktop.page.locator('video').evaluate(video => video.videoHeight)
@@ -151,6 +152,7 @@ try {
     frames: v.getVideoPlaybackQuality().totalVideoFrames, dropped: v.getVideoPlaybackQuality().droppedVideoFrames,
   }))
   assert.equal(phone.row.video.height, 360)
+  await phone.page.locator('video').hover()
   await phone.page.getByRole('button', { name: '停止播放' }).click()
   await phone.page.waitForTimeout(500)
   const final = await stats()

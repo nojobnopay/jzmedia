@@ -1,33 +1,92 @@
-// Run npm --prefix frontend run build first. Isolated API + media event fixtures,
-// intentionally no access to a real service, stream or household viewing history.
+// node scripts/smoke_live_ui.mjs [--capture-docs]
+// Normal smoke uses frontend/dist. Documentation captures build Vue in isolation.
+// Both use a simulated API and media events, never real streams.
 import assert from 'node:assert/strict'
-import { mkdir, readFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '../docs/node_modules/playwright/index.mjs'
-import { createFixture } from './fixtures/uiReviewData.mjs'
+import { createFixture, fixtureFingerprint } from './fixtures/uiReviewData.mjs'
 
-const dist = fileURLToPath(new URL('../frontend/dist/', import.meta.url))
-const output = fileURLToPath(new URL('../output/playwright/live-ui/', import.meta.url))
+const captureDocs = process.argv.includes('--capture-docs')
+const project = fileURLToPath(new URL('../', import.meta.url))
+const work = captureDocs && await mkdtemp(path.join(tmpdir(), 'jzmedia-live-docs-'))
+const dist = work ? path.join(work, 'dist') : path.join(project, 'frontend/dist')
+const output = path.join(project, 'output/playwright/live-ui', captureDocs ? 'docs' : '')
+const samples = {
+  'settings-new': ['live-settings', '首次启用直播时的内置频道目录'],
+  quality: ['live-quality', '画质与线路面板中的实际分辨率和可选线路'],
+}
+const captures = []
 await mkdir(output, { recursive: true })
 const root = 'http://live.test'
-const browser = await chromium.launch({ headless: true })
+let browser
+
+async function sourceHash() {
+  const folder = path.join(project, 'frontend/src'), digest = createHash('sha256')
+  const files = await readdir(folder, { recursive: true, withFileTypes: true })
+  for (const file of files.filter(f => f.isFile()).map(f => path.join(f.parentPath, f.name)).sort()) {
+    digest.update(path.relative(folder, file)).update(await readFile(file))
+  }
+  return digest.digest('hex')
+}
+
+async function exportDocs(source) {
+  assert.equal(captures.length, 4)
+  assert.equal(await sourceHash(), source, 'The frontend changed during capture')
+  const assets = path.join(project, 'docs/assets')
+  const manifestFile = path.join(assets, 'manifest.json')
+  const manifest = JSON.parse(await readFile(manifestFile, 'utf8'))
+  const version = (await readFile(path.join(project, 'version.properties'), 'utf8')).match(/^versionName=(.+)$/m)[1]
+  const command = (bin, args) => execFileSync(bin, args, { cwd: project, encoding: 'utf8' }).trim()
+  const commit = command('git', ['rev-parse', 'HEAD'])
+  const fixture = createHash('sha256').update(await readFile(fileURLToPath(import.meta.url))).update(fixtureFingerprint).digest('hex')
+  let ffmpeg = 'ffmpeg'
+  try { execFileSync(ffmpeg, ['-version'], { stdio: 'ignore' }) } catch {
+    ffmpeg = command('.venv/bin/python', ['-c', 'from scripts.preview_onboarding import installed_binary; print(installed_binary("ffmpeg"))'])
+  }
+  const entries = []
+  for (const { png, file, viewport, scene, capture_mode } of captures) {
+    const bytes = execFileSync(ffmpeg, ['-loglevel', 'error', '-i', png, '-quality', '86', '-f', 'webp', 'pipe:1'])
+    await writeFile(path.join(assets, file), bytes)
+    entries.push({ file, page: 'user-guide/watch-live.md', scene, viewport, capture_mode, app_version: version,
+      verified_at: new Date().toISOString().slice(0, 10), source_commit: commit, source_state: '拍摄时的工作区源码',
+      source_sha256: source, source_digest_scope: ['frontend/src/**/*'],
+      source: '真实 Vue 界面，使用隔离的模拟 API、频道列表与播放事件，未连接电视台或真实媒体库。',
+      recording_script: 'node scripts/smoke_live_ui.mjs --capture-docs',
+      fixtures: 'scripts/smoke_live_ui.mjs + scripts/fixtures/uiReviewData.mjs', fixture_sha256: fixture,
+      format: 'WebP q86', bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') })
+    console.log('CAPTURE ' + file)
+  }
+  const replaced = new Set(entries.map(entry => entry.file))
+  manifest.assets = [...manifest.assets.filter(entry => !replaced.has(entry.file)), ...entries]
+  await writeFile(manifestFile, JSON.stringify(manifest, null, 2) + '\n')
+}
 
 async function check(width) {
   const fixture = createFixture(), errors = [], calls = []
   const page = await browser.newPage({
-    viewport: { width, height: width > 700 ? 900 : 812 },
+    viewport: { width, height: captureDocs || width > 700 ? 900 : 812 },
+    deviceScaleFactor: captureDocs ? 2 : 1,
     userAgent: 'Mozilla/5.0 AppleWebKit/605.1.15 Version/17 Safari/605.1.15',
   })
   page.setDefaultTimeout(5000)
   page.on('pageerror', err => errors.push(err.message))
-  const names = ['CCTV-1 综合', 'CCTV-13 新闻', '江苏卫视', '浙江卫视', '模拟本地频道'.repeat(5),
-    ...Array.from({ length: 18 }, (_, i) => '地方测试台 ' + (i + 1))]
+  const suzhou = '苏州 4K 影像长廊'
+  const names = ['CCTV-1 综合', 'CCTV-13 新闻', '江苏卫视', '浙江卫视', suzhou, '模拟本地频道'.repeat(5),
+    ...Array.from({ length: 17 }, (_, i) => '地方测试台 ' + (i + 2))]
   const channels = names.map((name, index) => ({
     id: ['cctv_1', 'cctv_13'][index] || 'ch_' + index, number: index + 1, name, group: ['央视', '央视', '卫视', '卫视'][index] || '地方台',
     aliases: index ? [] : ['中央一台'], favorite: false, last_played: 0,
     lines: [{ id: 'a', name: '演示线路一', height: 1080, available: true }, { id: 'b', name: '演示线路二', height: 720, available: true }],
   }))
+  channels.find(row => row.name === suzhou).lines = [
+    { id: 'a', name: '地方台精选 · 1', height: 720, available: true },
+    { id: 'b', name: '地方台精选 · 2', height: 2160, available: true },
+  ]
   let mode = 'normal', serial = 0, phase = 'regular'
   const settings = { enabled: false, sources: [] }
   const linan = 'https://web.guangdianyun.tv/tv/2747?uin=3568'
@@ -61,8 +120,8 @@ async function check(width) {
     // Native HLS events only. Real decoding is covered separately.
     Object.defineProperties(HTMLVideoElement.prototype, {
       src: { get() { return this.dataset.media || '' }, set(value) { this.dataset.media = value } },
-      videoWidth: { get() { return 1920 } },
-      videoHeight: { get() { return 1080 } },
+      videoWidth: { get() { return 1280 } },
+      videoHeight: { get() { return 720 } },
       paused: { get() { return this._stopped === true } },
       canPlayType: { value: () => 'probably' },
       play: { value() { this._stopped = false; this.dispatchEvent(new Event('playing')); return Promise.resolve() } },
@@ -152,9 +211,15 @@ async function check(width) {
   })
   const click = name => page.getByRole('button', { name, exact: true }).click()
   const fill = (name, value) => page.getByLabel(name, { exact: true }).fill(value)
+  const setting = name => page.locator('.live-setting > summary').filter({ has: page.getByText(name, { exact: true }) })
+  async function addSource(name) {
+    await click('添加来源')
+    await page.getByRole('dialog', { name: '添加来源' }).getByRole('button', { name, exact: true }).click()
+    await page.getByRole('dialog', { name: '添加来源' }).waitFor({ state: 'hidden' })
+  }
   async function manageChannels() {
     const stream = { name: '演示单频道', stream_url: 'https://stream.example.com/live.m3u8' }
-    await click('添加单频道')
+    await addSource('单频道')
     await fill('频道名称', stream.name)
     await fill('HLS 直播地址', stream.stream_url)
     await click('预览频道')
@@ -163,7 +228,7 @@ async function check(width) {
     await click('确认导入并启用')
     await page.getByText(stream.name, { exact: true }).waitFor()
     assert.deepEqual(calls.findLast(c => c.key === '/api/live/sources' && c.method === 'POST').data, { ticket: 'single-ticket' })
-    await click('添加官网')
+    await addSource('电视台官网')
     await fill('频道名称', '演示官网')
     for (const url of ['http://station.example.com/watch', 'https://station.example.com/watch?token=mock']) {
       await fill('官网地址', url)
@@ -194,10 +259,11 @@ async function check(width) {
     await click('恢复默认官网')
     await page.getByText('恢复默认', { exact: true }).waitFor({ state: 'hidden' })
     await page.getByRole('button', { name: '编辑官网 临安综合' }).waitFor()
-    await click('收起官网')
+    await setting('官网直播').click()
     assert.ok(calls.some(c => c.key === '/api/live/pages/reset'))
   }
   async function migrateSources() {
+    await setting('备份与迁移').click()
     await click('导出备份')
     await fill('备份密码', 'fixture-key')
     await fill('确认备份密码', 'fixture-typo')
@@ -210,7 +276,8 @@ async function check(width) {
     const download = await downloading
     assert.match(download.suggestedFilename(), /\.jzlive$/)
     assert.equal(await readFile(await download.path(), 'utf8'), 'encrypted-fixture')
-    await click('导入备份')
+    await setting('备份与迁移').click()
+    await addSource('从备份导入')
     await page.locator('#live-backup-file').setInputFiles(await download.path())
     await fill('备份密码', 'wrong-password')
     await click('预览备份')
@@ -228,9 +295,9 @@ async function check(width) {
     await page.getByText('已导入 1 个来源、1 个官网入口。跳过 2 项。').waitFor()
     await page.getByText('备份订阅').waitFor()
     assert.deepEqual(calls.find(c => c.key === '/api/live/backup/confirm').data, { ticket: 'backup-ticket' })
-    await click('管理官网')
+    await setting('官网直播').click()
     await page.getByText('备份官网').waitFor()
-    await click('收起官网')
+    await setting('官网直播').click()
   }
   async function openPage() {
     const link = page.getByRole('link', { name: '临安综合 前往官网' })
@@ -248,37 +315,83 @@ async function check(width) {
   async function capture(state) {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     assert.ok(overflow <= 1, state + ' overflows ' + overflow + 'px on ' + width)
-    await page.screenshot({ path: path.join(output, state + '-' + width + '.png'), animations: 'disabled' })
+    if (captureDocs && !samples[state]) return
+    const png = path.join(output, state + '-' + width + '.png')
+    const panel = captureDocs && state === 'quality'
+    const target = panel ? page.getByRole('dialog', { name: '画质与线路' }) : page
+    await page.evaluate(() => document.fonts.ready)
+    await target.screenshot({ path: png, animations: 'disabled' })
+    if (captureDocs) {
+      const [name, scene] = samples[state]
+      captures.push({ png, scene, file: 'screenshots/' + name + (width === 390 ? '-mobile' : '') + '.webp',
+        capture_mode: panel ? 'element' : 'viewport', viewport: { ...page.viewportSize(), device_scale_factor: 2 } })
+    }
   }
   try {
     await page.goto(root + '/live')
     await page.getByText('电视直播尚未启用').waitFor()
-    assert.equal(await page.locator('.live-official a').count(), 0)
     assert.equal(await page.locator('.live-pages a').count(), 0)
     await page.getByRole('link', { name: '打开电视直播设置' }).click()
+    await page.getByRole('button', { name: '启用精选频道' }).waitFor()
+    await capture('settings-new')
     await click('开启直播')
     await page.getByRole('link', { name: '前往直播' }).click()
     await page.getByText('选择频道前往官网').waitFor()
-    assert.equal(await page.locator('.live-pages a').count(), 6)
+    assert.equal(await page.locator('.live-pages a').count(), 8) // Includes two CCTV fallbacks.
     await openPage()
     await page.getByText('已暂停自动播放').waitFor()
     assert.equal(serial, 0)
     await page.getByRole('link', { name: '管理直播源' }).click()
+    await page.getByRole('button', { name: '启用精选频道' }).waitFor()
+    const guide = page.getByRole('link', { name: /直播使用指南/ })
+    assert.equal(await guide.count(), 1)
+    assert.equal(await guide.getAttribute('href'), '/help/user-guide/watch-live.html')
     await click('启用精选频道')
-    const domestic = page.locator('article.live-source-row').filter({ hasText: '精选测试目录' })
+    const domestic = page.locator('details.live-source-row').filter({ hasText: '精选测试目录' })
     await domestic.waitFor()
+    await domestic.locator('summary').press('Enter')
     assert.equal(await domestic.getByRole('button', { name: '刷新' }).count(), 0)
+    let release
+    const pending = new Promise(resolve => { release = resolve })
+    await page.route('**/api/live/sources/s0/probe', async route => { await pending; await route.fallback() }, { times: 1 })
     await domestic.getByRole('button', { name: '检测来源' }).click()
+    assert.ok(await page.getByRole('button', { name: '添加来源' }).isDisabled())
+    assert.ok(await domestic.getByRole('button', { name: '删除' }).isDisabled())
+    release()
     await page.getByText('已请求检测，结果将自动更新。').waitFor()
     assert.ok(calls.some(c => c.key === '/api/live/sources/s0/probe'))
+    await domestic.locator('summary').click()
+    await setting('内置频道').click()
     await click('启用地方台')
-    const regional = page.locator('article.live-source-row').filter({ hasText: '地方台精选' })
+    const regional = page.locator('details.live-source-row').filter({ hasText: '地方台精选' })
+    await regional.locator('summary').click()
     await regional.getByText('精选目录 · 已启用 · 7 个频道').waitFor()
     assert.equal(await regional.getByRole('button', { name: '刷新' }).count(), 0)
     assert.equal(await page.getByRole('button', { name: '启用地方台' }).count(), 0)
+    await regional.getByRole('button', { name: '删除' }).click()
+    await page.getByRole('dialog').getByText(/所有设备通过此来源观看的直播/).waitFor()
+    await click('取消')
+    assert.ok(!calls.some(c => c.key === '/api/live/sources/region' && c.method === 'DELETE'))
+    await regional.locator('summary').click()
     await click('一键启用国内频道')
     await page.getByText('公开目录').waitFor()
+    assert.deepEqual(await page.locator('.live-source-row summary strong').allTextContents(), ['公开目录', '精选测试目录', '地方台精选'])
+    assert.match(await setting('公开目录').innerText(), /2 个新主机.*条通过.*条未通过/s)
+    assert.match(await setting('公开目录').innerText(), /待审核/)
+    assert.match(await setting('精选测试目录').innerText(), /1 条线路未通过/)
+    assert.match(await setting('地方台精选').innerText(), /正常/)
+    assert.equal(await page.locator('.live-setting[open]').count(), 0)
+    assert.equal(await page.getByRole('button', { name: '删除', exact: true }).count(), 0)
+    await page.evaluate(() => window.scrollTo(0, 0))
     await capture('settings')
+    await click('添加来源')
+    await page.getByRole('dialog', { name: '添加来源' }).waitFor()
+    await capture('source-options')
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), '添加来源')
+    await setting('公开目录').click()
+    await capture('settings-open')
     await click('审核主机（2）')
     await page.getByText('媒体分片主机').waitFor()
     await page.getByText('另有 1 个频道').click()
@@ -287,7 +400,8 @@ async function check(width) {
     await click('允许选中主机')
     await page.getByText('审核主机（1）').waitFor()
     assert.deepEqual(calls.find(c => c.key === '/api/live/sources/s1').data, { allow_hosts: ['video.test'] })
-    await click('添加订阅')
+    await setting('公开目录').click()
+    await addSource('频道订阅')
     await page.getByLabel('来源名称').fill('自定义频道')
     await page.getByLabel('添加方式').selectOption('file')
     await page.locator('#live-file').setInputFiles({ name: 'demo.m3u', mimeType: 'text/plain', buffer: Buffer.from('#EXTM3U\n') })
@@ -299,6 +413,9 @@ async function check(width) {
     assert.deepEqual(calls.find(c => c.key === '/api/live/sources' && c.method === 'POST').data, { ticket: 'fake-ticket' })
     await manageChannels()
     await migrateSources()
+    await domestic.locator('summary').click()
+    await domestic.getByRole('button', { name: '查看线路检测' }).click()
+    assert.ok(await setting('频道线路检测').evaluate(node => node === document.activeElement))
     await page.getByLabel('查找频道').fill('浙江')
     await page.getByLabel('检测状态').selectOption('failed')
     await page.getByText('未通过 · 演示线路连接超时').waitFor()
@@ -316,6 +433,7 @@ async function check(width) {
     assert.deepEqual(calls.find(c => c.key === '/api/live/network/compare').data, { channel_id: 'ch_3', line_id: 'b', profile_id: 'test_proxy' })
     assert.ok(!calls.some(c => c.key === '/api/live/network' && c.method === 'PATCH'))
     await page.getByRole('dialog').getByRole('button', { name: '返回' }).click()
+    await setting('直播网络').click()
     await page.locator('#live-mode').selectOption('profile')
     await page.locator('#live-profile').selectOption('test_proxy')
     await click('保存直播网络')
@@ -325,14 +443,29 @@ async function check(width) {
     await page.getByRole('link', { name: '前往直播' }).click()
     await page.getByText('正在检测直播线路').waitFor()
     assert.equal(serial, 0)
-    assert.deepEqual(await page.locator('.live-official a').evaluateAll(links => links.map(link => link.href)),
+    const cctv = page.locator('.live-pages a[href^="https://tv.cctv.com/"]')
+    assert.deepEqual(await cctv.evaluateAll(links => links.map(link => link.href)),
       ['https://tv.cctv.com/live/cctv1/index.shtml', 'https://tv.cctv.com/live/cctv13/index.shtml'])
+    channels[2].lines.push(...Array.from({ length: 4 }, (_, i) => ({
+      id: 'extra' + i, name: '备用线路 ' + i, height: 720, available: true,
+    })))
+    async function tool(name) {
+      await click('频道工具')
+      await page.getByRole('dialog', { name: '频道工具' }).getByRole('button', { name }).click()
+      await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    }
     phase = 'regular'
-    if (width !== 390) await click('刷新频道')
+    if (width !== 390) await tool('刷新频道')
     await page.locator('.live-on').waitFor({ timeout: 9000 })
-    assert.equal(await page.locator('.live-official a').count(), 0)
+    assert.equal(await cctv.count(), 0)
     assert.equal(await page.locator('.live-row').count(), channels.length - 1)
-    await click('显示全部线路')
+    assert.equal(await page.getByText(/已通过 \d+ · 检测中/).count(), 0)
+    await click('频道工具')
+    await page.getByRole('dialog').getByText(/已通过 \d+ · 检测中/).waitFor()
+    await capture('tools')
+    await page.keyboard.press('Escape')
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), '频道工具')
+    await tool('显示全部线路')
     await page.getByText('地方测试台 17', { exact: true }).waitFor()
     await page.getByText('演示线路二 · 未通过 · 演示线路连接超时').first().waitFor()
     await capture('unavailable')
@@ -341,6 +474,14 @@ async function check(width) {
     assert.equal(serial, 1)
     await page.locator('.live-on').waitFor()
     await capture('live')
+    const picture = await page.locator('.live-picture').boundingBox()
+    const quality = page.getByRole('button', { name: '画质与线路' })
+    assert.ok(picture.y < 145 && (await quality.boundingBox()).y >= picture.y + picture.height - 1)
+    assert.equal((await quality.textContent()).trim(), '自动 · 720p')
+    await page.locator('video').click()
+    assert.ok(await page.locator('.live-overlay').isHidden())
+    assert.ok(await quality.isVisible())
+    await page.locator('video').click()
     const nav = page.locator('.nav-channels a')
     assert.equal(await nav.count(), 5)
     const bounds = await nav.evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()))
@@ -367,7 +508,7 @@ async function check(width) {
     const released = page.waitForResponse(r => r.request().method() === 'DELETE' && r.url().includes('/live/sessions/'))
     await openPage()
     await released
-    await click('刷新频道')
+    await tool('刷新频道')
     await page.getByText('播放直播').waitFor()
     assert.equal(serial, sessionCount)
     await search.fill('')
@@ -384,11 +525,25 @@ async function check(width) {
     await click('下一台')
     await page.locator('.live-heading').getByText('CCTV-13 新闻').waitFor()
     await page.locator('.live-on').waitFor()
+    await page.locator('.live-row').filter({ hasText: suzhou }).click()
+    await page.locator('.live-on').waitFor()
+    await click('画质与线路')
+    await page.getByText('4K · 2160p').waitFor()
+    await page.getByText(/实际画质 720p/).waitFor()
+    await capture('quality')
+    await page.getByText('4K · 2160p').click()
+    await page.locator('.live-on').waitFor()
+    assert.equal(calls.findLast(c => c.key === '/api/live/sessions').data.line_id, 'b')
+    // The selected line's advertised height must never replace the decoded video size.
+    assert.equal((await quality.textContent()).trim(), '手动 · 720p')
     await click('画质与线路')
     await page.locator('#live-quality').selectOption('smooth')
     await page.locator('.live-on').waitFor()
     assert.equal(calls.filter(c => c.key === '/api/live/sessions').at(-1).data.quality, 'smooth')
     await click('全屏')
+    await click('画质与线路')
+    await page.locator('.live-stage.is-full [role="dialog"]').getByText(/实际画质 720p/).waitFor()
+    await click('关闭')
     await click('频道列表')
     await click('官网直播')
     assert.equal(await page.getByRole('dialog').locator('.live-pages a').count(), 7)
@@ -396,22 +551,30 @@ async function check(width) {
     await page.getByRole('dialog').getByText('江苏卫视').click()
     await page.locator('.live-heading').getByText('江苏卫视').waitFor()
     await click('退出全屏')
+    await page.locator('.live-on').waitFor()
+    await click('画质与线路')
+    await page.locator('#live-line').selectOption('extra2')
+    await page.locator('.live-on').waitFor()
+    assert.equal(calls.findLast(c => c.key === '/api/live/sessions').data.line_id, 'extra2')
+    await page.keyboard.press('ArrowUp')
+    await page.locator('.live-heading').getByText('CCTV-13 新闻').waitFor()
+    await page.locator('.live-on').waitFor()
     await click('停止播放')
     await page.getByText('播放直播').waitFor()
     assert.ok(calls.some(c => c.method === 'DELETE'))
-    assert.ok(calls.some(c => c.key.endsWith('/feedback') && c.data.height === 1080))
+    assert.ok(calls.some(c => c.key.endsWith('/feedback') && c.data.height === 720))
     phase = 'failed'
     const sessionsBefore = serial
     await page.reload()
     await page.getByText('暂无通过检测的频道').waitFor()
     await openPage()
     phase = 'regular'
-    await click('刷新频道')
+    await tool('刷新频道')
     await page.getByText('江苏卫视', { exact: true }).waitFor()
     await page.getByText('已暂停自动播放').waitFor()
     assert.equal(serial, sessionsBefore)
     phase = 'failed'
-    await click('显示全部线路')
+    await tool('显示全部线路')
     await page.getByText('地方测试台 17', { exact: true }).waitFor()
     assert.equal(serial, sessionsBefore)
     await page.getByRole('button', { name: '尝试播放演示线路二' }).first().click()
@@ -434,5 +597,17 @@ async function check(width) {
   } finally { await page.close() }
 }
 try {
-  for (const width of [1440, 768, 390, 320]) await check(width)
-} finally { await browser.close() }
+  const source = captureDocs && await sourceHash()
+  if (captureDocs) {
+    const { build } = await import('../frontend/node_modules/vite/dist/node/index.js')
+    const { default: vue } = await import('../frontend/node_modules/@vitejs/plugin-vue/dist/index.mjs')
+    await build({ root: path.join(project, 'frontend'), configFile: false, envFile: false, cacheDir: path.join(work, 'cache'),
+      plugins: [vue()], worker: { format: 'es' }, logLevel: 'error', build: { outDir: dist, reportCompressedSize: false } })
+  }
+  browser = await chromium.launch({ headless: true })
+  for (const width of captureDocs ? [1440, 390] : [1440, 768, 390, 320]) await check(width)
+  if (captureDocs) await exportDocs(source)
+} finally {
+  await browser?.close()
+  if (work) await rm(work, { recursive: true, force: true })
+}

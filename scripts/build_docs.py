@@ -14,9 +14,11 @@ SKIP = {"node_modules", "private", "roadmap", "dist", "cache", ".temp", "generat
 
 def source_digest(root: Path) -> str:
     digest = hashlib.sha256()
-    version = root / "version.properties"
-    if version.is_file():
-        digest.update(b"version.properties\0" + version.read_bytes() + b"\0")
+    # The home theme consumes the same local artwork as the web app.
+    for asset in (root / "version.properties", root / "frontend/src/assets/assistant/projector-talk.webp",
+                  *sorted((root / "design/icons").glob("*.svg"))):
+        if asset.is_file():
+            digest.update(asset.relative_to(root).as_posix().encode() + b"\0" + asset.read_bytes() + b"\0")
     for path in sorted((root / "docs").rglob("*")):
         relative = path.relative_to(root / "docs")
         if not path.is_file() or any(part in SKIP for part in relative.parts):

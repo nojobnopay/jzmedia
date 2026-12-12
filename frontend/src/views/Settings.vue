@@ -5,7 +5,8 @@
         <AppIcon name="back" :size="20" /><span>{{ active === 'sec-status' ? '返回浏览' : currentPage.parent ? '访问保护' : '设置' }}</span>
       </router-link>
       <div class="settings-mobile-title"><h1 tabindex="-1" ref="mobileTitle">{{ active === 'sec-status' ? '设置' : currentPage.label }}</h1><p v-if="active !== 'sec-status'">{{ settingsScope }}</p></div>
-      <HelpLink page="user-guide/settings" label="帮助" icon="help" aria-label="设置帮助（在新标签页打开）" />
+      <HelpLink v-if="active === 'sec-live'" page="user-guide/watch-live" label="直播使用指南" icon="help" aria-label="直播使用指南（在新标签页打开）" />
+      <HelpLink v-else page="user-guide/settings" label="帮助" icon="help" aria-label="设置帮助（在新标签页打开）" />
     </header>
     <aside class="side-nav" aria-label="设置导航">
       <h1>设置</h1><router-link class="setup-link" to="/setup">新手配置</router-link>

@@ -254,14 +254,15 @@ test('movie versions foreground edition and quality, disambiguate collisions, an
   assert.ok(button(ui, '从 1:03:20 继续'))
   probe.resolve({ best_version_id: 1, versions: versions.map(v => ({
     version_id: v.id, playable: true, method: 'direct', height: v.id === 2 ? 2160 : 0,
-    duration_text: v.id === 2 ? '2:30:00' : '1:50:00',
+    duration_text: v.id === 2 ? '2:30:00' : '1:50:00', vcodec: 'h265',
   })) })
   await flush()
   assert.equal(selector().props.value, 2)
   assert.deepEqual(selector().children.filter(n => n.type === 'option').map(n => nodeText(n).trim()), [
     '院线版 · 1080p · 原版.mkv', '修复版 · 4K', '院线版 · 1080p · 配音.mkv', '默片.mp4 · #4', '默片.mp4 · #5',
   ])
-  assert.match(ui.text(), /2:30:00 · 4K/)
+  assert.match(nodeText(ui.find(n => n.props.class === 'meta-line')), /2:30:00/)
+  assert.match(nodeText(ui.find(n => n.props.class === 'card-block facts')), /4K · H265/)
   assert.ok(button(ui, '从 1:03:20 继续'))
   assert.deepEqual(ui.requests.filter(r => r.path.startsWith('/api/stream/progress?')).map(r => r.path), ['/api/stream/progress?version_id=2'])
 })
@@ -530,6 +531,16 @@ test('a smart-search version is checked before enabling play and takes precedenc
   button(ui, '播放影片').props.onClick()
   await flush()
   assert.match(ui.text(), /播放器9/)
+})
+
+test('an unavailable default movie version explains recovery at the play control', async t => {
+  const ui = await detailPage(t, { metadata: { versions: [{ id: 1, file_path: '缺失.mkv' }] },
+    api: path => path === '/api/stream/versions' ? { versions: [
+      { version_id: 1, playable: false, probe_error: 'file missing' },
+    ] } : undefined })
+  assert.equal(button(ui, '播放影片').props.disabled, true)
+  assert.match(nodeText(ui.find(n => n.props.class === 'resume-hint')), /找不到当前版本的文件/)
+  assert.ok(button(ui, '重新核对版本'))
 })
 
 test('a disappeared match leaves the player disabled until the user explicitly chooses an available version', async t => {

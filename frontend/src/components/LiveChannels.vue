@@ -5,13 +5,15 @@
         <AppIcon name="search" />
         <input v-model="term" type="search" aria-label="搜索频道" placeholder="搜索频道或台号" maxlength="100" />
       </label>
-      <JzButton v-if="pages.length" size="compact" :aria-pressed="group === '官网直播'"
+      <JzButton v-if="pages.length" class="live-website" :aria-pressed="group === '官网直播'"
         @click="group = group === '官网直播' ? '全部' : '官网直播'">官网直播</JzButton>
+      <slot name="tools" />
     </div>
     <div class="live-groups" role="group" aria-label="频道分类">
       <JzButton v-for="name in groups" :key="name" size="compact" variant="ghost"
         :aria-pressed="group === name" @click="group = name">{{ name }}</JzButton>
     </div>
+    <slot name="feedback" />
     <div ref="list" class="live-list">
       <EmptyState v-if="!rows.length && !visiblePages.length" state="no-results" :title="term ? '没有匹配的频道' : group === '收藏' ? '还没有收藏频道' : group === '最近' ? '暂无观看记录' : '此分类暂无频道'"
         :text="term ? '试试别的关键词或分类。' : '可以在全部频道中选台。'">
@@ -23,7 +25,9 @@
           <span class="live-number">{{ String(row.number).padStart(2, '0') }}</span>
           <span class="live-name">{{ row.name }}</span>
           <AppIcon v-if="row.favorite" name="heart-filled" :size="16" />
-          <span class="live-availability">{{ !row.lines.some(l => l.available) ? '尝试播放' : row.lines.length > 1 ? row.lines.length + ' 线' : '' }}</span>
+          <span v-if="playing && row.id === active" class="live-playing">正在看</span>
+          <span v-else-if="!row.lines.some(l => l.available)" class="live-availability">尝试播放</span>
+          <span v-else-if="showAll && row.lines.length > 1" class="live-availability">{{ row.lines.length }} 线</span>
         </JzButton>
         <div v-if="showAll && row.lines.some(item => !item.available)" class="live-unverified">
           <div v-for="item in row.lines.filter(line => !line.available)" :key="item.id">
@@ -54,7 +58,7 @@ import AppIcon from './AppIcon.vue'
 import JzButton from './JzButton.vue'
 import EmptyState from './EmptyState.vue'
 
-const props = defineProps({ active: String, rows: Array, pages: Array, showAll: Boolean, probing: String })
+const props = defineProps({ active: String, playing: Boolean, rows: Array, pages: Array, showAll: Boolean, probing: String })
 defineEmits(['select', 'probe', 'external'])
 const group = defineModel('group')
 const term = defineModel('term')

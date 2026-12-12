@@ -11,7 +11,7 @@
         kind="tv" :media-library-id="curMediaId" :featured-version="featuredVersion" :has-catalogue="!!firstFeatureItem" @resume="resume" />
     </template>
     <template #tools>
-      <BrowseToolbar id="tv-browse" v-model="searchInput"
+      <BrowseToolbar id="tv-browse" v-model="searchInput" clearable :submitted="appliedQuery" @clear="clearQuery"
         :label="!ai.open ? '搜索剧集' : ai.result ? '追问当前片单' : '智能找片'"
         :placeholder="!ai.open ? '搜剧名 / 演员' : ai.result ? '继续描述要求，例如：只换第 2 部' : '描述想看的作品、记得的情节或想要的片单'"
         :submit-label="ai.open ? (ai.result ? '提交追问' : '找片') : ''"
@@ -30,12 +30,13 @@
             @open="closeSuggest" @apply="applyFilters" />
         </template>
         <div v-if="!isChildren" class="browse-actions">
-          <ActionMenu label="管理">
+          <ActionMenu label="管理" :compact="singleResult">
             <router-link :to="toolsLink"><AppIcon name="organize" :size="18" />扫描与整理</router-link>
             <JzButton icon="scan" variant="ghost" @click="scanOpen = !scanOpen">扫描新文件</JzButton>
             <JzButton icon="upload" variant="ghost" @click="upDlg = true">上传文件</JzButton>
           </ActionMenu>
         </div>
+        <span v-if="singleResult && !ai.open" class="single-count" role="status">找到 1 部</span>
       </BrowseToolbar>
     </template>
   </BrowseFeature>
@@ -48,30 +49,30 @@
   <p v-if="msg" class="page-feedback" role="status">{{ msg }}</p>
 
   <div v-show="!ai.open" class="browse-results">
-  <BrowseFilterSummary :chips="selectedChips" :query="appliedQuery" fallback-id="tv-browse-input"
-    @remove="removeFilter" @clear="clearFilters" @clear-query="clearQuery" />
+  <BrowseFilterSummary :chips="selectedChips" :query="q.trim() === appliedQuery ? '' : appliedQuery" fallback-id="tv-browse-input"
+    @remove="removeFilter" @clear="clearFilters" />
 
   <TvUpdatesRow v-if="firstLoaded" ref="updatesRef" :active="showContinue && !ai.open" :media-library-id="curMediaId"
     :mode="updatesMode" :initial-snapshot="updatesSnapshot" />
 
-  <BrowseResultsHeader v-if="items.length" :title="q.trim() || activeCount ? '筛选结果' : '全部剧集'"
+  <BrowseResultsHeader v-if="items.length && !singleResult" :title="appliedQuery ? '搜索结果' : activeCount ? '筛选结果' : '全部剧集'"
     :count="wallCountText" :sort="sort" :options="WALL_SORTS" :rating-source="sel.ratingSource"
     @sort="pickSort" />
 
   <EmptyState v-if="loading && !items.length || !firstLoaded && !loadError" state="loading" title="正在加载剧集" text="请稍候…" />
   <EmptyState v-else-if="loadError" state="error" title="剧集加载失败" :text="loadError" retry @retry="retryLoad" />
-  <EmptyState v-else-if="firstLoaded && !items.length && !q.trim() && !activeCount && (isChildren || isPrivate)" state="empty"
+  <EmptyState v-else-if="firstLoaded && !items.length && !appliedQuery && !activeCount && (isChildren || isPrivate)" state="empty"
     :title="isChildren ? '当前没有适合儿童的剧集' : '还没有隐私剧集'"
     :text="isChildren ? '可退出儿童模式，在整剧的“内容可见性”中确认适合儿童的内容。' : '返回普通模式，从剧集详情的“更多操作 → 内容可见性”中加入隐私。'" />
-  <EmptyState v-else-if="firstLoaded && !items.length" :state="q.trim() || activeCount ? 'no-results' : 'empty'"
-    :title="q.trim() || activeCount ? '没有符合条件的剧集' : '当前媒体库还没有剧集'"
-    :text="q.trim() || activeCount ? '试试其他剧名，或重置筛选条件。' : '扫描已有文件，或上传剧集开始观看。'">
-    <JzButton v-if="q.trim() || activeCount" @click="clearAll" type="button" icon="filter">重置筛选</JzButton>
+  <EmptyState v-else-if="firstLoaded && !items.length" :state="appliedQuery || activeCount ? 'no-results' : 'empty'"
+    :title="appliedQuery || activeCount ? '没有符合条件的剧集' : '当前媒体库还没有剧集'"
+    :text="appliedQuery || activeCount ? '试试其他剧名，或重置筛选条件。' : '扫描已有文件，或上传剧集开始观看。'">
+    <JzButton v-if="appliedQuery || activeCount" @click="clearAll" type="button" icon="filter">重置筛选</JzButton>
     <router-link v-else :to="toolsLink"><AppIcon name="organize" :size="18" />扫描与整理<AppIcon name="chevron-right" :size="16" /></router-link>
-    <JzButton v-if="!isChildren && q.trim()" icon="ai" @click="setAiOpen(true)">用智能搜索找片</JzButton>
+    <JzButton v-if="!isChildren && appliedQuery" icon="ai" @click="setAiOpen(true)">用智能搜索找片</JzButton>
   </EmptyState>
 
-  <div class="grid" :aria-busy="loading">
+  <div class="grid" :class="{ 'single-result': singleResult }" :aria-busy="loading">
     <router-link v-for="s in items" :key="s.id" :to="'/tv/' + s.id" :data-browse-id="s.id" class="card show-card" :aria-label="'查看 ' + s.title + ' 详情'">
       <div class="poster-wrap">
         <WallPoster :src="posterUrl(s.poster_path)" :title="s.title" />
@@ -92,7 +93,7 @@
 
   <div ref="loadSentinel" class="load-more">
     <JzButton v-if="hasMore" @click="loadMore" :disabled="loadingMore" type="button" icon="more">{{ loadingMore ? '加载中…' : '加载更多' }}</JzButton>
-    <span v-else-if="items.length" class="fhint">已全部加载（{{ items.length }} 部）</span>
+    <span v-else-if="items.length > PAGE && !loading && !loadError" class="fhint">已全部加载</span>
   </div>
 
   </div>
@@ -152,7 +153,7 @@ const toolsLink = computed(() => {
 })
 const route = useRoute()
 const router = useRouter()
-const appliedQuery = computed(() => String(route.query.q || ''))
+const appliedQuery = computed(() => String(route.query.q || '').trim())
 const filterScope = computed(() => listMediaLibs().find(m => Number(m.id) === curMediaId.value)?.name || '当前媒体库')
 const selectedChips = computed(() => filterChips(sel.value, facets.value, 'tv'))
 function applyFilters(value) {
@@ -163,8 +164,7 @@ function applyFilters(value) {
 function removeFilter(chip) { applyFilters(removeBrowseFilter(sel.value, chip, 'tv')) }
 function clearQuery() {
   q.value = ''
-  closeSuggest()
-  applyAndLoad()
+  submitQuery()
 }
 
 const q = ref('')
@@ -207,15 +207,13 @@ const ai = discovery.state
 const searchInput = discovery.input
 function setAiOpen(value) {
   composing = false
-  clearTimeout(suggestTimer)
-  suggestSeq++
   closeSuggest()
   filtersOpen.value = false
   if (value) discovery.open()
   else discovery.close()
 }
 
-const showContinue = computed(() => !activeCount.value && !q.value.trim())
+const showContinue = computed(() => !activeCount.value && !appliedQuery.value)
 const resumeTitle = ref('')
 const playing = ref(null)
 const { onEnded, notice: playbackNotice } = useEpisodeAutoplay(playing, () => [route.path, curMediaId.value], api)
@@ -245,9 +243,11 @@ function pickSort(key) {
 
 const watchedCounts = computed(() => facets.value.watched || { watched: 0, unwatched: 0 })
 
+const singleResult = computed(() => !!(appliedQuery.value || activeCount.value) &&
+  !loading.value && !loadError.value && !hasMore.value && items.value.length === 1)
 const wallCountText = computed(() => {
-  if (q.value.trim() || activeCount.value) {
-    return `筛选出 ${items.value.length}${hasMore.value ? '+' : ''} 部`
+  if (appliedQuery.value || activeCount.value) {
+    return `找到 ${items.value.length}${hasMore.value ? '+' : ''} 部`
   }
   const w = watchedCounts.value
   const total = (w.watched || 0) + (w.unwatched || 0)
@@ -264,9 +264,9 @@ function _qNorm(query) {
   }
   return parts.join('&')
 }
-function syncUrl() {
+function syncUrl(term) {
   const query = {}
-  if (q.value.trim()) query.q = q.value.trim()
+  if (term) query.q = term
   if (sel.value.genres.length) query.genre = sel.value.genres.join(',')
   if (sel.value.regions.length) query.region = sel.value.regions.join(',')
   if (sel.value.countries.length) query.country = sel.value.countries.join(',')
@@ -289,7 +289,7 @@ function syncUrl() {
   if (changed) router.replace({ path: '/tv', query })
   return changed   // 变则交给 route.query watcher 加载；未变由调用方显式刷新
 }
-function readUrl() {
+function readUrl(keepDraft = false) {
   const s = (v) => v ? String(v).split(',').map(x => x.trim()).filter(Boolean) : []
   const src = String(route.query.rating_source || 'tmdb')
   const wq = Array.isArray(route.query.watched) ? route.query.watched[0] : route.query.watched
@@ -303,7 +303,7 @@ function readUrl() {
       try { switchLib(Number(qlib)) } catch (e) { /* 未知库忽略 */ }
     }
   }
-  q.value = route.query.q || ''
+  if (!keepDraft || curMediaId.value !== currentMediaId()) q.value = appliedQuery.value
   const qs = Array.isArray(route.query.sort) ? route.query.sort[0] : route.query.sort
   if (qs != null && qs !== '') {
     const qo = Array.isArray(route.query.order) ? route.query.order[0] : route.query.order
@@ -335,7 +335,7 @@ async function load() {
   msg.value = ''
   try {
     const d = await api('/api/tv/shows?' + buildTvParams({
-      q: q.value, sel: sel.value, sort: sort.value,
+      q: appliedQuery.value, sel: sel.value, sort: sort.value,
       mediaId: mediaParam(), limit: PAGE, offset: 0,
     }))
     if (seq !== loadSeq) return          // 更新的筛选已接管，丢弃过期回包
@@ -357,7 +357,7 @@ async function loadMore() {
   loadError.value = ''
   try {
     const d = await api('/api/tv/shows?' + buildTvParams({
-      q: q.value, sel: sel.value, sort: sort.value,
+      q: appliedQuery.value, sel: sel.value, sort: sort.value,
       mediaId: mediaParam(), limit: PAGE, offset: items.value.length,
     }))
     if (seq !== loadSeq) return
@@ -374,9 +374,9 @@ async function loadMore() {
   }
 }
 function retryLoad() { return loadErrorMore.value ? loadMore() : load() }
-async function applyAndLoad() {
+async function applyAndLoad(term = appliedQuery.value) {
   // URL 变了 → route.query watcher 统一加载；没变才显式刷新（与电影墙同逻辑，防双发）
-  if (!syncUrl()) await load()
+  if (!syncUrl(term)) await load()
 }
 // 搜索联想：输入防抖拉本地库（剧名 + 演职员人名），↑↓选择 / Enter选中 / Esc关闭
 function onQInput(e) {
@@ -437,6 +437,8 @@ function pickRow(row) {
 function pickShow(s) { pickRow({ kind: 'show', v: s }) }
 function pickPerson(p) { pickRow({ kind: 'person', v: p }) }
 function closeSuggest() {
+  clearTimeout(suggestTimer)
+  suggestSeq++
   suggestOpen.value = false
   suggestItems.value = []
   suggestPersons.value = []
@@ -456,15 +458,13 @@ function onSearchEnter(e) {
   submitQuery()
 }
 function submitQuery() {
-  clearTimeout(suggestTimer)
-  suggestSeq++
   closeSuggest()
-  return applyAndLoad()
+  return applyAndLoad(q.value.trim())
 }
 async function clearAll() {
   q.value = ''
   sel.value = defaultBrowseFilters('tv')
-  if (!syncUrl()) await load()
+  if (!syncUrl('')) await load()
 }
 async function clearFilters() {
   closeSuggest()
@@ -518,7 +518,7 @@ async function onWatched() {
   await load()
 }
 
-function historyKey() { return browseKey('/tv', currentMediaId(), buildTvParams({ q: q.value, sel: sel.value, sort: sort.value, mediaId: mediaParam() })) }
+function historyKey() { return browseKey('/tv', currentMediaId(), buildTvParams({ q: appliedQuery.value, sel: sel.value, sort: sort.value, mediaId: mediaParam() })) }
 onBeforeRouteLeave(to => {
   if (!firstLoaded.value) return
   saveBrowse(historyKey(), { path: '/tv', mediaId: currentMediaId(), query: route.query,
@@ -560,7 +560,7 @@ async function refreshSnapshot(snapshot) {
     let more = false
     for (let offset = 0; offset < snapshot.items.length; offset += PAGE) {
       const d = await api('/api/tv/shows?' + buildTvParams({
-        q: q.value, sel: sel.value, sort: sort.value, mediaId: mediaParam(), limit: PAGE, offset,
+        q: appliedQuery.value, sel: sel.value, sort: sort.value, mediaId: mediaParam(), limit: PAGE, offset,
       }))
       if (seq !== loadSeq) return
       fresh.push(...(d.items || []))
@@ -611,10 +611,10 @@ onUnmounted(() => {
   if (unsubLib) { try { unsubLib() } catch (e) { /* 忽略 */ } unsubLib = null }
   if (loadIO) { try { loadIO.disconnect() } catch (e) { /* 忽略 */ } loadIO = null }
 })
-watch(() => route.query, () => {
+watch(() => route.query, (current, previous) => {
   if (route.path !== '/tv') return
   readingRoute = true
-  try { readUrl() } finally { readingRoute = false }
+  try { readUrl(current.q === previous.q) } finally { readingRoute = false }
   // Facets describe the whole media library, so applying filters need not reload them.
   if (facetsScope !== currentMediaId()) loadFacets()
   load()

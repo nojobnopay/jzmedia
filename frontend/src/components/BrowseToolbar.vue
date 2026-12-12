@@ -1,7 +1,7 @@
 <template>
   <div class="browse-toolbar" :class="{ 'browse-toolbar--embedded': embedded }" role="search" :aria-label="label">
-    <div class="q-wrap" :class="{ 'q-smart': aiOpen }">
-      <input :id="inputId || id + '-input'" name="q" :value="modelValue" :aria-label="label" :placeholder="placeholder" :maxlength="maxlength"
+    <div class="q-wrap" :class="{ 'q-smart': aiOpen, 'q-clearable': clearable && !aiOpen }">
+      <input ref="input" :id="inputId || id + '-input'" name="q" :value="modelValue" :aria-label="label" :placeholder="placeholder" :maxlength="maxlength"
         :disabled="disabled" :aria-busy="loading || undefined"
         :role="suggestionsEnabled ? 'combobox' : undefined" :aria-autocomplete="suggestionsEnabled ? 'list' : undefined"
         :aria-expanded="suggestionsEnabled ? suggestOpen : undefined"
@@ -11,6 +11,8 @@
         @keydown.down="moveSuggestion($event, 1)" @keydown.up="moveSuggestion($event, -1)"
         @keydown.esc="closeSuggestions" @keydown.enter="markEnter" @blur="$emit('blur')" />
       <JzButton class="search-submit" :variant="aiOpen ? 'primary' : 'ghost'" :icon-only="!aiOpen" :aria-label="submitLabel || label" :disabled="disabled || searchDisabled" :loading="loading" @click="$emit('search')"><AppIcon v-if="!loading" :name="aiOpen ? 'ai' : 'search'" :size="19" /><span v-if="aiOpen">{{ submitLabel }}</span></JzButton>
+      <JzButton v-if="clearable && !aiOpen && (modelValue || submitted)" class="search-clear" variant="ghost" icon-only icon="close"
+        aria-label="清除搜索" :disabled="disabled || loading" @click="clear" />
       <ul v-if="suggestionsEnabled" v-show="suggestOpen" :id="id + '-suggestions'" class="suggest" role="listbox" :aria-label="label + '建议'">
         <li v-if="suggestNoMatch" class="s-empty" role="presentation">无匹配</li>
         <li v-if="suggestItems.length" class="s-head" role="presentation">{{ itemHeading }}</li>
@@ -38,7 +40,7 @@
   </div>
 </template>
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import JzButton from './JzButton.vue'
 import AppIcon from './AppIcon.vue'
 
@@ -54,6 +56,8 @@ const props = defineProps({
   personHeading: { type: String, default: '演员' },
   suggestionsEnabled: { type: Boolean, default: true },
   loading: Boolean,
+  clearable: Boolean,
+  submitted: { type: String, default: '' },
   disabled: Boolean,
   searchDisabled: Boolean,
   embedded: Boolean,
@@ -69,8 +73,13 @@ const props = defineProps({
   aiEnabled: { type: Boolean, default: true },
   activeCount: { type: Number, default: 0 },
 })
-const emit = defineEmits(['update:modelValue', 'update:filtersOpen', 'update:aiOpen', 'input', 'compositionstart',
+const emit = defineEmits(['update:modelValue', 'update:filtersOpen', 'update:aiOpen', 'input', 'compositionstart', 'clear',
   'compositionend', 'enter', 'move', 'close', 'blur', 'pick-item', 'pick-person', 'hover', 'search'])
+const input = ref(null)
+function clear() {
+  input.value?.focus?.({ preventScroll: true })
+  emit('clear')
+}
 function optionId(index) { return props.id + '-option-' + index }
 const activeOption = computed(() => props.suggestionsEnabled && props.suggestOpen && props.suggestIdx >= 0
   && props.suggestIdx < props.suggestItems.length + props.suggestPersons.length ? optionId(props.suggestIdx) : undefined)
@@ -105,7 +114,10 @@ function closeSuggestions(event) {
 .browse-toolbar { display: flex; gap: var(--jz-gap-s); flex-wrap: wrap; align-items: center; margin-bottom: var(--jz-gap-l); }
 .q-wrap { position: relative; flex: 1 1 280px; max-width: 520px; min-width: 0; }
 .q-wrap input { width: 100%; box-sizing: border-box; min-height: var(--jz-control-current); padding-right: 50px; background: var(--jz-surface); }
-.search-submit { position: absolute; right: 0; top: 0; min-width: var(--jz-control-current); padding: var(--jz-gap-s); border-radius: 0 var(--jz-radius-s) var(--jz-radius-s) 0; }
+.search-submit, .search-clear { position: absolute; right: 0; top: 0; min-width: var(--jz-control-current); padding: var(--jz-gap-s); border-radius: 0 var(--jz-radius-s) var(--jz-radius-s) 0; }
+.q-clearable input { padding-left: calc(var(--jz-control-current) + var(--jz-gap-xs)); }
+.q-clearable:not(:has(.search-clear)) input { padding-right: var(--jz-gap-m); }
+.q-clearable .search-submit { left: 0; right: auto; border-radius: var(--jz-radius-s) 0 0 var(--jz-radius-s); }
 .q-smart { max-width: 760px; }
 .q-smart input { padding-inline-end: 110px; }
 .q-smart .search-submit { padding-inline: var(--jz-gap-m); }

@@ -17,11 +17,15 @@ export function summaryText(summary) {
   return Object.entries(lineStates).map(([key, label]) => label + ' ' + summary[key]).join(' · ')
 }
 const official = [
-  { id: 'cctv_1', name: 'CCTV-1 综合', href: 'https://tv.cctv.com/live/cctv1/index.shtml' },
-  { id: 'cctv_13', name: 'CCTV-13 新闻', href: 'https://tv.cctv.com/live/cctv13/index.shtml' },
+  { id: 'cctv_1', name: 'CCTV-1 综合', aliases: ['央视综合', '央视一套', '中央一台'], href: 'https://tv.cctv.com/live/cctv1/index.shtml' },
+  { id: 'cctv_13', name: 'CCTV-13 新闻', aliases: ['央视新闻', '中央十三台'], href: 'https://tv.cctv.com/live/cctv13/index.shtml' },
 ]
 export function missingCctv(channels) {
   return official.filter(station => !channels.some(row => row.id === station.id && row.lines.some(line => line.available)))
+}
+export function guidePages(channels, pages) {
+  const fallback = missingCctv(channels).filter(station => !pages.some(page => page.url === station.href))
+  return [...pages, ...fallback.map(({ name, aliases, href }) => ({ name, aliases, url: href, group: '央视', host: 'tv.cctv.com' }))]
 }
 
 // Servers predating administrator-managed links can only supply the six
