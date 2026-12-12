@@ -152,4 +152,43 @@ class LivePlayerInteractionTest {
             assertEquals(listOf(2), tunes)
         }
     }
+
+    @Test fun managedPageRequiresDomainConfirmationAndBackRestoresItsFocus() {
+        val custom = LiveOfficialPage("演示电视台", "https://live.example.org/tv", emptyList(), "live.example.org")
+        state.value = state.value.copy(officialPages = listOf(page, custom))
+        mounted {
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            press(KeyEvent.KEYCODE_DPAD_LEFT)
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            assertTrue(opened.isEmpty())
+            back()
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            assertTrue(opened.isEmpty())
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            assertEquals(listOf(custom), opened)
+            assertTrue(tunes.isEmpty())
+            assertEquals(1, exits)
+        }
+    }
+
+    @Test fun replacingACustomPageCancelsPendingNavigation() {
+        val custom = LiveOfficialPage("演示电视台", "https://live.example.org/tv", emptyList(), "live.example.org")
+        state.value = state.value.copy(officialPages = listOf(custom))
+        mounted {
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            press(KeyEvent.KEYCODE_DPAD_LEFT)
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            assertTrue(opened.isEmpty())
+            state.value = state.value.copy(officialPages = listOf(custom.copy(url = custom.url + "2")))
+            settle()
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            assertTrue(opened.isEmpty())
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            assertTrue(opened.isEmpty())
+            assertTrue(tunes.isEmpty())
+            assertEquals(0, exits)
+        }
+    }
 }

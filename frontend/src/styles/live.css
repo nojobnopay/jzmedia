@@ -23,6 +23,7 @@
 .live-pages a { display: flex; align-items: center; gap: var(--jz-gap-m); color: var(--jz-link); box-sizing: border-box; min-height: 46px; padding: var(--jz-gap-s) var(--jz-gap-m); border-radius: var(--jz-radius-s); text-decoration: none; }
 .live-pages a:hover, .live-pages a:focus-visible { background: var(--jz-surface-2); }
 .live-pages .live-name { color: var(--jz-text); }
+.live-page-host { display: block; margin-top: 2px; color: var(--jz-text-dim); font-size: var(--jz-font-s); }
 .live-list .live-row { display: flex; width: 100%; gap: var(--jz-gap-m); text-align: left; justify-content: start; color: var(--jz-text); min-height: 52px; padding: var(--jz-gap-s) var(--jz-gap-m); }
 .live-row[aria-current] { background: var(--jz-selected); box-shadow: inset 3px 0 var(--jz-accent); }
 .live-row svg { color: var(--jz-danger); }

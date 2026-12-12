@@ -1,6 +1,6 @@
 """Atomic live subscriptions. Only the management projection contains host names."""
 
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 import hashlib
 import json
 import time
@@ -8,7 +8,7 @@ import time
 from .. import secrets, viewing
 from ..store import _base
 from ..store.online_state import _scope
-from . import LiveError, catalog
+from . import LiveError, catalog, pages
 
 
 @contextmanager
@@ -52,7 +52,7 @@ def _state(row, now):
     return "ready", "已确认分片可读且直播在更新"
 
 
-def sources():
+def sources(*, include_pages=False):
     with connection() as db:
         rows = db.execute("""SELECT s.id,s.name,s.kind,s.enabled,s.updated_at,s.error,s.pending,
             (SELECT count(DISTINCT l.channel_id) FROM live_lines l WHERE l.source_id=s.id
@@ -62,7 +62,7 @@ def sources():
         now = int(time.time())
         for row in rows:
             item = dict(row)
-            item["directory"] = {catalog.BUILTIN_ID: "iptv-org", catalog.DOMESTIC_ID: "domestic"}.get(item["id"])
+            item["directory"] = catalog.DIRECTORIES.get(item["id"])
             item["summary"] = _summary()
             for result in db.execute("""SELECT x.state,x.reason,x.checked_at,h.cooldown_until
                     FROM live_lines l JOIN live_sources s ON l.source_id=s.id
@@ -82,7 +82,10 @@ def sources():
             if not item["count"] and item["pending_hosts"] and not item["error"]:
                 item["error"] = "尚无已批准的线路，请先审核候选主机。"
             items.append(item)
-        return {"enabled": enabled(db), "sources": items}
+        result = {"enabled": enabled(db), "sources": items}
+        if include_pages:
+            result.update(official_pages=pages.listing(db), pages_modified=pages.modified(db))
+        return result
 
 
 def _prune(db):
@@ -91,7 +94,8 @@ def _prune(db):
                "AND NOT EXISTS (SELECT 1 FROM live_watch WHERE channel_id=live_channels.id)")
 
 
-def publish(sid, name, kind, address, playlist, *, previous=None, activate=False):
+def publish(sid, name, kind, address, playlist, *, previous=None, activate=False, db=None, preserve_channels=False):
+    """Encrypt before taking the write lock, or join an atomic multi-source restore."""
     now = int(time.time())
     rows, channels = [], {}
     for i, entry in enumerate(playlist.entries):
@@ -101,7 +105,7 @@ def publish(sid, name, kind, address, playlist, *, previous=None, activate=False
             channels[entry.channel_id] = (entry.name, entry.group, set(), entry.order)
         channels[entry.channel_id][2].update(entry.aliases)
     encrypted = secrets.encrypt_str(address)
-    with connection(True) as db:
+    with (connection(True) if db is None else nullcontext(db)) as db:
         if previous:
             current = source(db, sid)
             if current["revision"] != previous["revision"] or not activate and not enabled(db):
@@ -118,17 +122,19 @@ def publish(sid, name, kind, address, playlist, *, previous=None, activate=False
                           revision=revision+1,error='' WHERE id=?""",
                        (json.dumps(sorted(pending)[:catalog.MAX_HOSTS]), activate or current["enabled"], now, now, sid))
         else:
-            if db.execute("SELECT count(*) FROM live_sources").fetchone()[0] >= 16:
-                raise LiveError("live_source_limit", "最多添加 16 个直播来源")
+            if db.execute("SELECT count(*) FROM live_sources").fetchone()[0] >= catalog.MAX_SOURCES:
+                raise LiveError("live_source_limit", f"最多添加 {catalog.MAX_SOURCES} 个直播来源")
             allowed = (catalog.BUILTIN_HOSTS.intersection(playlist.hosts)
-                       if kind == "builtin" and sid != catalog.DOMESTIC_ID else playlist.hosts)
+                       if sid == catalog.BUILTIN_ID else playlist.hosts)
             db.execute("""INSERT INTO live_sources(id,name,kind,address,hosts,pending,updated_at,attempted_at)
                           VALUES(?,?,?,?,?,?,?,?)""",
                        (sid, name, kind, encrypted, json.dumps(sorted(allowed)),
                         json.dumps(sorted(playlist.hosts - allowed)), now, now))
+        conflict = "DO NOTHING" if preserve_channels else (
+            "DO UPDATE SET name=excluded.name,category=excluded.category,"
+            "aliases=excluded.aliases,sort_order=excluded.sort_order")
         db.executemany("""INSERT INTO live_channels(id,name,category,aliases,sort_order) VALUES(?,?,?,?,?)
-            ON CONFLICT(id) DO UPDATE SET name=excluded.name,category=excluded.category,
-            aliases=excluded.aliases,sort_order=excluded.sort_order""",
+            ON CONFLICT(id) """ + conflict,
             [(key, cn, group, json.dumps(sorted(aliases)[:16], ensure_ascii=False), order)
              for key, (cn, group, aliases, order) in channels.items()])
         db.executemany("""INSERT INTO live_lines(id,channel_id,source_id,address,host,height,ordinal)
@@ -224,7 +230,8 @@ def channels(access, include_unavailable=False):
             for item in entries:
                 item["lines"] = [line for line in item["lines"] if line["available"]]
             entries = [item for item in entries if item["lines"]]
-        return {"enabled": True, "channels": sorted(entries, key=lambda row: row["number"]),
+        return {"enabled": True, "official_pages": pages.listing(db),
+                "channels": sorted(entries, key=lambda row: row["number"]),
                 "summary": summary, "rechecking": rechecking}
 
 

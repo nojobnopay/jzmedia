@@ -61,6 +61,24 @@ _HEIGHTS = {"CCTV-1": 1080, "CCTV-13": 1080, "HUNAN": 1080, "JIANGSU": 1080,
             "ZHEJIANG": 1080, "HEBEI": 1080, "GANSU": 576}
 
 
+def regional_playlist():
+    # Keep names and group-title identical to the original files. They are part
+    # of the local channel identity, including favorites and watch history.
+    suzhou = "https://live-auth.51kandianshi.com/szgd/csztv"
+    xiaoshan = "http://l.cztvcloud.com/channels/lantian/SXxiaoshan"
+    lines = ["#EXTM3U"]
+    for code, title, height in (
+        ("1", "苏州新闻综合", 1080), ("2", "苏州社会经济", 1080),
+        ("3", "苏州文化生活", 720), ("4", "苏州电影娱乐信息", 720),
+        ("5", "苏州生活资讯", 720), ("4k_hd", "苏州4K 影像长廊", 720),
+        ("4k_4k", "苏州4K 影像长廊", 2160),
+    ):
+        lines.extend((f'#EXTINF:-1 group-title="苏州",{title} ({height}p)', f"{suzhou}{code}.m3u8"))
+    for code in (1, 2):
+        lines.extend(('#EXTINF:-1 group-title="杭州",杭州萧山综合 (720p)', f"{xiaoshan}{code}/720p.m3u8"))
+    return catalog.parse("\n".join(lines).encode())
+
+
 def playlist():
     lines = ["#EXTM3U"]
     for name, url in _REGIONAL:

@@ -9,6 +9,18 @@ import { deferred, flush, nodeText, renderHarness } from './helpers/renderHarnes
 const line = state => ({ id: state, name: '线路', available: state === 'ready', state, reason: state === 'failed' ? '连接超时' : '' })
 const channel = (id, state) => ({ id, name: '测试一台', aliases: [], lines: [line(state)] })
 const feed = (channels, summary = lineCounts(channels)) => ({ enabled: true, channels, summary })
+test('only administrator-managed public web pages can extend the bundled guide', async () => {
+  const page = { name: '新闻台', url: 'https://tv.example.com/live?channel=2', custom: true }
+  const bad = ['http://tv.example.com/', 'https://user:pass@tv.example.com/', 'javascript:alert(1)',
+    'https://10.0.0.1/', 'https://2130706433/', 'https://home.lan/', 'https://localhost/',
+    'https://tv.example.com:8080/', 'https://tv.example.com/#t', 'https://tv.example.com/%5c',
+    'https://tv.example.com/stream.M3U8', 'https://tv.example.com/?%74oken=x']
+  const pages = [page, { ...page, url: 'https://other.example.com/', custom: 'true' }, ...bad.map(url => ({ ...page, url }))]
+  const catalog = useLiveCatalog({ request: async () => ({ ...feed([]), official_pages: pages }) })
+  await catalog.refresh()
+  assert.deepEqual(catalog.pages.value, [{ name: page.name, url: page.url, host: 'tv.example.com', aliases: [] }])
+})
+
 test('official guide only accepts public viewing pages, never streams, credentials or redirects', async () => {
   const linan = { name: '临安综合', url: 'https://web.guangdianyun.tv/tv/2747?uin=3568', aliases: ['杭州临安综合'] }
   const main = { name: '杭州综合', url: 'https://tv.hoolo.tv/', aliases: ['HTV-1'] }

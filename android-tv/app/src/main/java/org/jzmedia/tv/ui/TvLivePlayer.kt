@@ -114,14 +114,22 @@ internal fun LivePlayerContent(state: LivePlaybackState,
     val focusedChannels = remember { mutableMapOf<String, String>() }
     val choices = remember(state.channels, group, query) { liveGroupChannels(state.channels, group, query) }
     val pages = remember(state.officialPages, group, query) { liveGroupPages(state.officialPages, group, query) }
+    var pendingPage by remember(pages) { mutableStateOf<LiveOfficialPage?>(null) }
     fun showPages() {
         group = OFFICIAL_GROUP
         panel = LivePanel.CHANNELS
     }
     fun open(page: LiveOfficialPage) {
+        pendingPage = null
         digits = ""
         if (openPage(page)) close() // Stop playback even if the browser does not cover the whole TV.
         else toast = "无法打开浏览器，请在手机或电脑上打开 JZMedia 的官网直播。"
+    }
+    fun choosePage(page: LiveOfficialPage) {
+        if (page.customHost == null) return open(page)
+        digits = ""
+        toast = ""
+        pendingPage = page
     }
     fun select(next: LiveChannel, mode: LiveQuality = state.quality, line: String? = null) {
         panel = LivePanel.NONE
@@ -158,6 +166,7 @@ internal fun LivePlayerContent(state: LivePlaybackState,
     }
     BackHandler {
         when {
+            pendingPage != null -> pendingPage = null
             digits.isNotEmpty() -> digits = ""
             panel != LivePanel.NONE -> panel = LivePanel.NONE
             else -> close()
@@ -167,7 +176,7 @@ internal fun LivePlayerContent(state: LivePlaybackState,
         val key = event.nativeKeyEvent
         val code = key.keyCode
         if (confirm.consume(code, key.action == KeyEvent.ACTION_UP)) return@onPreviewKeyEvent true
-        if (key.action != KeyEvent.ACTION_DOWN || draft != null ||
+        if (key.action != KeyEvent.ACTION_DOWN || draft != null || pendingPage != null ||
             (channel == null && panel == LivePanel.NONE)) return@onPreviewKeyEvent false
         val digit = when (code) {
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> code - KeyEvent.KEYCODE_0
@@ -212,6 +221,7 @@ internal fun LivePlayerContent(state: LivePlaybackState,
         }
     }) {
         video()
+        val confirming = pendingPage
         if (panel == LivePanel.NONE) {
             Box(Modifier.fillMaxSize().focusRequester(focus).focusable(enabled = !needsAction))
             if (needsAction) {
@@ -246,11 +256,13 @@ internal fun LivePlayerContent(state: LivePlaybackState,
                     if (channel != null) Text("上下换台 · 确定选台 · 右键设置 · 返回退出", color = Muted)
                 }
             }
+        } else if (confirming != null) {
+            ConfirmLivePage(confirming, Modifier.align(Alignment.Center), { open(confirming) }, { pendingPage = null })
         } else if (panel == LivePanel.CHANNELS) {
             key(group, query) {
                 LiveChannelPanel(group, choices, pages, state.selected, focusedChannels[group], query,
                     onFocus = { focusedChannels[group] = it }, onSelect = { select(it) }, onSearch = { draft = query },
-                    showPages = if (hasPages && group != OFFICIAL_GROUP) ::showPages else null, onPage = ::open,
+                    showPages = if (hasPages && group != OFFICIAL_GROUP) ::showPages else null, onPage = ::choosePage,
                     onSettings = { panel = LivePanel.SETTINGS })
             }
         } else if (channel != null) {
@@ -271,6 +283,21 @@ internal fun LivePlayerContent(state: LivePlaybackState,
             group = "搜索"
         }, onClose = { draft = null }, title = "搜索直播频道", fieldName = "频道名称、别名或号码")
     }
+}
+
+@Composable
+private fun ConfirmLivePage(page: LiveOfficialPage, modifier: Modifier, onOpen: () -> Unit, onCancel: () -> Unit) {
+    val requester = remember { FocusRequester() }
+    Column(modifier.widthIn(max = 540.dp).fillMaxWidth()
+        .background(DesignTokens.Surface, RoundedCornerShape(DesignTokens.CardRadius)).padding(28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(page.name, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("打开后将停止当前直播。请确认浏览器要访问的网站。", color = Muted)
+        Text(requireNotNull(page.customHost), style = MaterialTheme.typography.titleMedium)
+        TvAction("前往官网", onOpen, Modifier.focusRequester(requester), primary = true)
+        TvAction("取消", onCancel)
+    }
+    LaunchedEffect(Unit) { withFrameNanos { }; requester.requestFocus() }
 }
 
 @Composable

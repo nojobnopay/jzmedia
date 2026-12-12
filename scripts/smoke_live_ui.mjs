@@ -1,7 +1,7 @@
 // Run npm --prefix frontend run build first. Isolated API + media event fixtures,
 // intentionally no access to a real service, stream or household viewing history.
 import assert from 'node:assert/strict'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '../docs/node_modules/playwright/index.mjs'
@@ -35,6 +35,10 @@ async function check(width) {
     ...['杭州综合', '杭州西湖明珠', '杭州生活', '杭州影视', '杭州青少·体育'].map((name, i) => ({
       name, url: 'https://tv.hoolo.tv/' + ['', 'xhmz/', 'hzsh/', 'utv/', 'hzse/'][i],
     }))]
+  const defaults = pages.map((item, i) => ({ ...item, id: 'web_' + i, custom: false }))
+  const restoredPage = { name: '备份官网', url: 'https://station.example.com/live', id: 'restored', custom: true }
+  const restoredSource = { id: 'migrated', name: '备份订阅', kind: 'url', count: 2, enabled: false, pending_hosts: ['media.example.com'] }
+  Object.assign(settings, { official_pages: [...defaults], pages_modified: false })
   // Popups start outside the opener's route handler. Never hit an external site.
   await page.context().route('**/*', route => route.request().url() === linan
     ? route.fulfill({ contentType: 'text/html', body: '<title>演示官网</title>' }) : route.abort())
@@ -51,7 +55,7 @@ async function check(width) {
       }).filter(line => all || line.available)
       return { ...row, lines }
     }).filter(row => row.lines.length)
-    return { enabled: settings.enabled, channels: items, summary, official_pages: pages }
+    return { enabled: settings.enabled, channels: items, summary, official_pages: settings.official_pages }
   }
   await page.addInitScript(() => {
     // Native HLS events only. Real decoding is covered separately.
@@ -76,7 +80,7 @@ async function check(width) {
     const data = req.postDataJSON(), method = req.method()
     if (key === '/api/viewing/session') return route.fulfill({ json: { mode, enabled: mode === 'children', generation: 1, management_unlocked: false } })
     if (!key.startsWith('/api/live/')) return route.fulfill({ json: fixture.api(url, method, data) ?? {} })
-    calls.push({ key, method, data })
+    calls.push({ key, method, data: data?.password ? undefined : data })
     let result = settings
     if (key === '/api/live/channels') result = listing(url.searchParams.get('include_unavailable') === 'true')
     else if (key === '/api/live/settings') settings.enabled = data.enabled
@@ -91,16 +95,52 @@ async function check(width) {
       settings.sources.push({ id: 's0', kind: 'builtin', directory: 'domestic', name: '精选测试目录', updated_at: 1760000000,
         count: 2, summary: { ready: 1, pending: 0, failed: 1 }, enabled: true, pending_hosts: [] })
     }
-    else if (key === '/api/live/sources/builtin') {
+    else if (key === '/api/live/sources/regional') {
+      settings.enabled = true
+      settings.sources.push({ id: 'region', kind: 'builtin', directory: 'regional', name: '地方台精选', count: 7,
+        updated_at: 1760000000, summary: { ready: 9, pending: 0, failed: 0 }, enabled: true, pending_hosts: [] })
+    } else if (key === '/api/live/sources/builtin') {
       settings.enabled = true
       settings.sources.push({ id: 's1', kind: 'builtin', name: '公开目录', updated_at: 1760000000,
         count: channels.length, summary: listing(true).summary, enabled: true, pending_hosts: ['video.test', 'other.test'], pending_channels: { 'video.test': names.slice(0, 7) } })
     } else if (key === '/api/live/sources/s1') {
       const source = settings.sources.find(item => item.id === 's1')
       source.pending_hosts = source.pending_hosts.filter(host => !data.allow_hosts.includes(host))
-    } else if (key === '/api/live/sources/preview') result = { ticket: 'fake-ticket', channels, skipped: 1, hosts: ['test.example'] }
+    } else if (key === '/api/live/sources/preview') result = data.stream_url
+      ? { ticket: 'single-ticket', channels: [{ name: data.name, group: '地方台' }], skipped: 0, hosts: ['stream.example.com'] }
+      : { ticket: 'fake-ticket', channels, skipped: 1, hosts: ['test.example'] }
     else if (key === '/api/live/sources' && method === 'POST') {
-      settings.sources.push({ id: 's2', kind: 'file', name: '自定义频道', updated_at: 1760000000, count: 5, enabled: true, pending_hosts: [] })
+      const single = data.ticket === 'single-ticket'
+      settings.sources.push({ id: single ? 's3' : 's2', kind: 'file', name: single ? '演示单频道' : '自定义频道',
+        updated_at: 1760000000, count: single ? 1 : 5, enabled: true, pending_hosts: [] })
+    } else if (key === '/api/live/pages/reset' && method === 'POST') {
+      Object.assign(settings, { official_pages: [...defaults], pages_modified: false })
+    } else if (key === '/api/live/pages' && method === 'POST') {
+      settings.official_pages.push({ ...data, id: 'demo', custom: true })
+      settings.pages_modified = true
+    } else if (key === '/api/live/pages/demo' && method === 'PUT') {
+      Object.assign(settings.official_pages.at(-1), data, { id: 'edited' })
+    } else if (key === '/api/live/pages/edited' && method === 'DELETE') {
+      settings.official_pages.pop()
+      settings.pages_modified = false
+    } else if (key === '/api/live/pages/web_0' && method === 'DELETE') {
+      settings.official_pages.shift()
+      settings.pages_modified = true
+    } else if (key === '/api/live/backup/export' && method === 'POST') {
+      result = { content: 'encrypted-fixture' }
+    } else if (key === '/api/live/backup/preview' && method === 'POST') {
+      if (data.password !== 'fixture-key' || data.content !== 'encrypted-fixture') {
+        return route.fulfill({ status: 422, json: { detail: '备份密码错误或文件已损坏。' } })
+      }
+      result = { ticket: 'backup-ticket', enabled: true, enable_changed: false, replace_pages: false,
+        sources: [{ ...restoredSource, hosts: ['subscription.example.com'] },
+          { ...settings.sources[0], skipped: true, reason: '来源已存在' }],
+        pages: [restoredPage, { ...defaults[0], skipped: true, reason: '官网已存在' }] }
+    } else if (key === '/api/live/backup/confirm' && method === 'POST') {
+      settings.sources.push(restoredSource)
+      settings.official_pages.push(restoredPage)
+      settings.pages_modified = true
+      result = { added_sources: 1, added_pages: 1, skipped: 2 }
     } else if (key === '/api/live/sessions' && method === 'POST') {
       const session_id = String(++serial).padStart(32, 'x')
       result = { session_id, line_id: data.line_id || 'a', channel_id: data.channel_id,
@@ -111,6 +151,87 @@ async function check(width) {
     return route.fulfill({ json: result })
   })
   const click = name => page.getByRole('button', { name, exact: true }).click()
+  const fill = (name, value) => page.getByLabel(name, { exact: true }).fill(value)
+  async function manageChannels() {
+    const stream = { name: '演示单频道', stream_url: 'https://stream.example.com/live.m3u8' }
+    await click('添加单频道')
+    await fill('频道名称', stream.name)
+    await fill('HLS 直播地址', stream.stream_url)
+    await click('预览频道')
+    await page.getByText('stream.example.com').waitFor()
+    assert.deepEqual(calls.findLast(c => c.key === '/api/live/sources/preview').data, stream)
+    await click('确认导入并启用')
+    await page.getByText(stream.name, { exact: true }).waitFor()
+    assert.deepEqual(calls.findLast(c => c.key === '/api/live/sources' && c.method === 'POST').data, { ticket: 'single-ticket' })
+    await click('添加官网')
+    await fill('频道名称', '演示官网')
+    for (const url of ['http://station.example.com/watch', 'https://station.example.com/watch?token=mock']) {
+      await fill('官网地址', url)
+      await click('保存官网')
+      await page.getByText('请填写使用公网域名的 HTTPS 官网网页，不含账号、令牌或直播流地址。').waitFor()
+    }
+    assert.ok(!calls.some(c => c.key === '/api/live/pages'))
+    await fill('官网地址', 'https://station.example.com/watch')
+    await click('保存官网')
+    await page.getByText('station.example.com', { exact: true }).waitFor()
+    await click('编辑官网 演示官网')
+    await fill('频道名称', '官网新名称')
+    await fill('官网地址', 'https://station.example.com/channel')
+    await capture('edit-page')
+    await click('保存官网')
+    await page.getByText('官网新名称', { exact: true }).waitFor()
+    assert.deepEqual(calls.find(c => c.key === '/api/live/pages/demo' && c.method === 'PUT').data,
+      { name: '官网新名称', url: 'https://station.example.com/channel' })
+    await click('删除官网 官网新名称')
+    await click('取消')
+    assert.ok(!calls.some(c => c.key === '/api/live/pages/edited' && c.method === 'DELETE'))
+    await click('删除官网 官网新名称')
+    await click('删除官网')
+    await page.getByText('官网新名称', { exact: true }).waitFor({ state: 'hidden' })
+    await click('删除官网 临安综合')
+    await click('删除官网')
+    await click('恢复默认')
+    await click('恢复默认官网')
+    await page.getByText('恢复默认', { exact: true }).waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: '编辑官网 临安综合' }).waitFor()
+    await click('收起官网')
+    assert.ok(calls.some(c => c.key === '/api/live/pages/reset'))
+  }
+  async function migrateSources() {
+    await click('导出备份')
+    await fill('备份密码', 'fixture-key')
+    await fill('确认备份密码', 'fixture-typo')
+    await click('加密并下载')
+    await page.getByText('两次输入的备份密码不一致。').waitFor()
+    assert.ok(!calls.some(c => c.key === '/api/live/backup/export'))
+    await fill('确认备份密码', 'fixture-key')
+    const downloading = page.waitForEvent('download')
+    await click('加密并下载')
+    const download = await downloading
+    assert.match(download.suggestedFilename(), /\.jzlive$/)
+    assert.equal(await readFile(await download.path(), 'utf8'), 'encrypted-fixture')
+    await click('导入备份')
+    await page.locator('#live-backup-file').setInputFiles(await download.path())
+    await fill('备份密码', 'wrong-password')
+    await click('预览备份')
+    await page.getByText('备份密码错误或文件已损坏。').waitFor()
+    await fill('备份密码', 'fixture-key')
+    await click('预览备份')
+    await page.getByText('将导入 1 个来源、1 个官网入口。跳过 2 项。').waitFor()
+    await page.getByText('subscription.example.com').waitFor()
+    await page.getByText('仍待审核 · media.example.com').waitFor()
+    await page.getByText('跳过 · 来源已存在').waitFor()
+    await page.getByText('跳过 · 官网已存在').waitFor()
+    await capture('backup-preview')
+    assert.ok(!calls.some(c => c.key === '/api/live/backup/confirm'))
+    await click('确认导入')
+    await page.getByText('已导入 1 个来源、1 个官网入口。跳过 2 项。').waitFor()
+    await page.getByText('备份订阅').waitFor()
+    assert.deepEqual(calls.find(c => c.key === '/api/live/backup/confirm').data, { ticket: 'backup-ticket' })
+    await click('管理官网')
+    await page.getByText('备份官网').waitFor()
+    await click('收起官网')
+  }
   async function openPage() {
     const link = page.getByRole('link', { name: '临安综合 前往官网' })
     assert.equal(await link.getAttribute('href'), linan)
@@ -150,6 +271,11 @@ async function check(width) {
     await domestic.getByRole('button', { name: '检测来源' }).click()
     await page.getByText('已请求检测，结果将自动更新。').waitFor()
     assert.ok(calls.some(c => c.key === '/api/live/sources/s0/probe'))
+    await click('启用地方台')
+    const regional = page.locator('article.live-source-row').filter({ hasText: '地方台精选' })
+    await regional.getByText('精选目录 · 已启用 · 7 个频道').waitFor()
+    assert.equal(await regional.getByRole('button', { name: '刷新' }).count(), 0)
+    assert.equal(await page.getByRole('button', { name: '启用地方台' }).count(), 0)
     await click('一键启用国内频道')
     await page.getByText('公开目录').waitFor()
     await capture('settings')
@@ -171,6 +297,8 @@ async function check(width) {
     await click('确认导入并启用')
     await page.getByText('自定义频道', { exact: true }).waitFor()
     assert.deepEqual(calls.find(c => c.key === '/api/live/sources' && c.method === 'POST').data, { ticket: 'fake-ticket' })
+    await manageChannels()
+    await migrateSources()
     await page.getByLabel('查找频道').fill('浙江')
     await page.getByLabel('检测状态').selectOption('failed')
     await page.getByText('未通过 · 演示线路连接超时').waitFor()
@@ -224,7 +352,10 @@ async function check(width) {
     assert.equal(await page.locator('.live-pages a').count(), 0)
     await click('官网直播')
     assert.equal(await page.locator('.live-row').count(), 0)
-    assert.equal(await page.locator('.live-pages a').count(), 6)
+    assert.equal(await page.locator('.live-pages a').count(), 7)
+    const custom = page.locator('.live-pages a').filter({ hasText: '备份官网' })
+    assert.equal(await custom.getAttribute('href'), restoredPage.url)
+    assert.equal(await custom.locator('.live-page-host').textContent(), 'station.example.com')
     await capture('official')
     await click('地方台')
     const search = page.getByLabel('搜索频道', { exact: true })
@@ -260,7 +391,7 @@ async function check(width) {
     await click('全屏')
     await click('频道列表')
     await click('官网直播')
-    assert.equal(await page.getByRole('dialog').locator('.live-pages a').count(), 6)
+    assert.equal(await page.getByRole('dialog').locator('.live-pages a').count(), 7)
     await click('全部')
     await page.getByRole('dialog').getByText('江苏卫视').click()
     await page.locator('.live-heading').getByText('江苏卫视').waitFor()

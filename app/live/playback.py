@@ -11,7 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from .. import secrets
 from ..store.online_state import OnlineStateError
-from . import LiveError, checks, gateway, sources, storage
+from . import LiveError, backup, checks, gateway, sources, storage
 
 
 _logger = logging.getLogger("jzmedia.live")
@@ -90,6 +90,7 @@ async def _maintain():
             _logger.warning("Live TV access check failed, closed live sessions")
         if time.monotonic() >= next_refresh and (_refresh is None or _refresh.done()):
             sources.clear_tickets(expired_only=True)
+            backup.clear_tickets(expired_only=True)
             next_refresh = time.monotonic() + 60
             _refresh = asyncio.create_task(_background(sources.refresh_due), name="live-directory-refresh")
 
@@ -114,4 +115,5 @@ async def shutdown():
     await asyncio.gather(*(task for task in (_monitor, _refresh) if task), return_exceptions=True)
     _maintenance = _refresh = _monitor = _stop = None
     sources.clear_tickets()
+    backup.clear_tickets()
     await run_in_threadpool(gateway.shutdown)

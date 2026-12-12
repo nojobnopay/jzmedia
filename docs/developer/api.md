@@ -80,8 +80,11 @@ outline: 2
 | 接口 | 用途 |
 | --- | --- |
 | `GET /sources`、`PATCH /settings` | 管理员读取来源、更新总开关 `enabled` |
-| `POST /sources/domestic`、`POST /sources/builtin` | 分别启用随版本附带的国内电视台精选、iptv-org 中国区目录。两者独立，任一操作都会开启直播 |
-| `POST /sources/preview`、`POST /sources` | 提交名称 `name` 及 `url` 或 `content`。核对频道和主机后，用同一观看身份提交一次性 `ticket` |
+| `POST /sources/domestic`、`POST /sources/regional`、`POST /sources/builtin` | 分别启用国内电视台精选、地方台精选、iptv-org 中国区目录。独立启停，任一操作都会开启直播 |
+| `POST /sources/preview`、`POST /sources` | 提交名称 `name` 及订阅地址 `url`、文件内容 `content`、单频道 HLS 地址 `stream_url` 三者之一。核对频道和主机后，用同一观看身份提交一次性 `ticket` |
+| `POST /pages`、`PUT /pages/{id}` | 用 `name` 和公开 HTTPS 网页 `url` 添加或编辑官网。保存后使用新列表中的 ID |
+| `DELETE /pages/{id}`、`POST /pages/reset` | 删除一个官网入口或恢复整份内置目录。不修改直播开关 |
+| `POST /backup/export`、`POST /backup/preview`、`POST /backup/confirm` | 导出、预览及合并[直播源备份](#直播源备份) |
 | `PATCH /sources/{id}`、`POST /sources/{id}/refresh`、`DELETE /sources/{id}` | 修改 `enabled`、批准待审的 `allow_hosts`、立即刷新或移除来源 |
 | `GET /channels` | 返回总开关及频道的分组、台号、别名、收藏、最近观看和线路。默认只返回有可用线路的频道及其可用线路 |
 | `PUT /channels/{id}/favorite` | 提交目标状态 `enabled`，返回 `favorite` |
@@ -94,11 +97,17 @@ outline: 2
 
 ### 直播来源和线路状态
 
-- 直播开启时，`GET /channels` 可另带 `official_pages`。每项包含 `name`、`url` 和搜索别名数组 `aliases`。这些入口来自随版本提供的固定目录，与订阅、频道编号、线路统计和播放会话独立。客户端只允许用户主动在浏览器打开已知的 HTTPS 观看页面。缺少该字段时按空列表处理。
-- `GET /sources` 的每个来源有 `directory`，精选为 `domestic`，社区目录为 `iptv-org`，自定义订阅和文件为 `null`。`count` 按获准主机上的频道去重计数。`pending_hosts` 和 `pending_channels` 用于审核新主机。
+- 直播开启时，`GET /channels` 可另带 `official_pages`，缺少时按空列表处理。每项有 `name`、`url`、搜索别名数组 `aliases`，新版另有 `id` 和 `custom`。客户端只在用户操作后打开已知官网或标记为 `custom: true` 且通过 HTTPS 地址检查的网页。官网独立于订阅、线路和播放会话。`GET /sources` 在直播关闭时也返回管理列表和 `pages_modified`。
+- `GET /sources` 的每个来源有 `directory`，国内精选为 `domestic`，地方台为 `regional`，社区目录为 `iptv-org`，自定义订阅和文件为 `null`。单频道预览不联网，确认后按静态文件保存。`count` 按获准主机上的频道去重计数。`pending_hosts` 和 `pending_channels` 用于审核新主机。
 - 每个来源的 `summary` 及直播开启时 `GET /channels` 顶层的 `summary` 均按线路统计 `ready`、`pending`、`failed`。后者统计所有已启用来源中获准的线路，在列表过滤前计数。手动复检仍在排队或执行时，顶层 `rechecking` 为真。直播关闭时 `enabled` 和 `rechecking` 为假，列表为空，三项计数为零。
 - `GET /channels?include_unavailable=true` 另列待检和失败线路，不放宽主机审批。线路包含 `state`、`reason`、`checked_at`（Unix 秒，未检测为 0），只有 `state=ready` 时 `available` 为真。旧服务端可能只提供 `available`，客户端需兼容缺少检测字段和汇总的响应。
 - 复检返回 `{"started":true}` 表示已提交请求。30 秒内的重复请求会合并，没有新增待检任务时返回 `{"started":false}`。结果从频道接口读取，判定规则见[直播线路检测](playback.md#直播线路检测)。
+
+### 直播源备份
+
+三个接口都需要管理权限。导出时提交 `password`（8 至 128 个字符），返回的 `content` 原样保存为 `.jzlive` 文件。文件最大 64 MiB，内含加密的订阅和线路地址。反向代理需允许相应的请求大小。请勿记录请求体、响应体或密码。
+
+预览提交 `password` 和 `content`，只在本地校验。结果含 `sources`、`pages` 及各项的 `skipped`、`reason`，并用 `enabled`、`enable_changed` 和 `replace_pages` 说明导入后的开关及官网变更。用同一观看身份在 5 分钟内提交一次性 `ticket` 确认。计划变化或凭据失效时返回 409，需重新预览。成功返回 `added_sources`、`added_pages`、`skipped` 三项计数。合并规则见[把直播源迁移到 NAS](../user-guide/watch-live.md#把直播源迁移到-nas)。
 
 ### 直播网络
 

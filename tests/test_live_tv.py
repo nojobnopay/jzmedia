@@ -430,3 +430,110 @@ def test_v41_migration_is_idempotent(api):
     store.init_db()
     store.init_db()
     assert storage.sources() == {"enabled": False, "sources": []}
+
+
+def test_regional_directory_is_opt_in_idempotent_and_retains_local_ids(api):
+    data = domestic.regional_playlist()
+    assert not data.skipped and len(data.entries) == 9
+    assert data.hosts == {"live-auth.51kandianshi.com", "l.cztvcloud.com"}
+    assert not check(api.get("/api/live/sources"))["sources"]
+    original = publish(api, '#EXTM3U\n#EXTINF:-1 group-title="苏州",苏州4K 影像长廊 (720p)\n'
+                            'https://other.example/backup.m3u8\n')
+    cid = channels(api)[0]["id"]
+    check(api.put(f"/api/live/channels/{cid}/favorite", json={"enabled": True}))
+    for _ in range(2):
+        result = check(api.post("/api/live/sources/regional"))
+        assert result["enabled"] and len(result["sources"]) == 2
+        assert result["sources"][0]["id"] == original["id"]
+        item = result["sources"][1]
+        assert item["directory"] == "regional" and item["count"] == 7
+        assert not item["pending_hosts"] and item["summary"]["pending"] == 9
+    by_name = {row["name"]: row for row in channels(api)}
+    assert len(by_name) == 7
+    assert len(by_name["杭州萧山综合"]["lines"]) == 2
+    assert by_name["苏州4K 影像长廊"]["favorite"]
+    assert [r["height"] for r in by_name["苏州4K 影像长廊"]["lines"]] == [720, 720, 2160]
+    check(api.post("/api/live/sources/" + catalog.REGIONAL_ID + "/refresh"))
+    check(api.patch("/api/live/sources/" + catalog.REGIONAL_ID, json={"enabled": False}))
+    assert len(channels(api)) == 1
+    check(api.post("/api/live/sources/regional"))
+    assert len(channels(api)) == 7
+
+
+def test_single_channel_uses_preview_without_downloading_or_echoing_media(api):
+    url = "https://test.example/stream.m3u8?sig=private-test"
+    item = preview(api, name="本地测试台 (720p)", stream_url=url)
+    assert item["hosts"] == ["test.example"] and not item["skipped"]
+    assert item["channels"] == [{"name": "本地测试台", "group": "地方台"}]
+    assert not channels(api)
+    body = {"ticket": item["ticket"]}
+    source = check(api.post("/api/live/sources", json=body))["sources"][0]
+    assert source["kind"] == "file" and source["summary"]["pending"] == 1
+    assert api.post("/api/live/sources", json=body).status_code == 409
+    line = channels(api)[0]["lines"][0]
+    assert line["height"] == 720 and not line["available"]
+    with storage.connection() as db:
+        cipher = db.execute("SELECT address FROM live_lines").fetchone()[0]
+        assert cipher != url and secrets.decrypt_str(cipher) == url
+    assert api.post(f"/api/live/sources/{source['id']}/refresh").status_code == 422
+
+
+def test_single_channel_rejects_unsafe_input_before_network_or_storage(api):
+    valid = {"name": "测试", "stream_url": "https://tv.example/stream.m3u8"}
+    for more in ({"url": "https://tv.example/list"}, {"content": LIST}, {"name": "测试\n#EXTINF:-1,台"},
+                 {"stream_url": "https://tv.example/list.m3u"}, {"stream_url": "http://127.0.0.1/live"},
+                 {"stream_url": "https://tv.example/show.html"}, {"stream_url": "https://user:pass@tv.example/live"},
+                 {"stream_url": "https://tv.example/show.m3u8\nhttp://other.example/extra"}):
+        assert api.post("/api/live/sources/preview", json={**valid, **more}).status_code == 422
+    assert not check(api.get("/api/live/sources"))["sources"]
+
+
+def test_websites_are_manageable_without_stream_permissions(api):
+    path = "/api/live/pages"
+    original = check(api.get("/api/live/sources"))
+    assert not original["pages_modified"]
+    default = original["official_pages"]
+    assert len(default) == 6 and all(not p["custom"] for p in default)
+    body = {"name": "新增频道", "url": "https://LIVE.example.com:443/watch?channel=12"}
+    added = check(api.post(path, json=body))
+    assert added["pages_modified"] and not added["enabled"] and not added["sources"]
+    page = added["official_pages"][-1]
+    assert page["custom"] and page["url"] == "https://live.example.com/watch?channel=12"
+    assert api.post(path, json=body).status_code == 409
+    assert api.post(path, json={**body, "name": "另一名称"}).status_code == 409
+    assert not check(api.get("/api/live/channels")).get("official_pages")
+    check(api.patch("/api/live/settings", json={"enabled": True}))
+    listing = check(api.get("/api/live/channels"))
+    assert listing["official_pages"][-1] == page and not listing["channels"]
+    stale = path + "/" + default[0]["id"]
+    new = check(api.put(stale, json={"name": "新名称", "url": "https://new.example.com/"}))
+    assert new["official_pages"][0]["custom"] and not new["official_pages"][0]["aliases"]
+    assert api.delete(stale).status_code == 409
+    for entry in new["official_pages"]:
+        check(api.delete(path + "/" + entry["id"]))
+    assert not check(api.get("/api/live/channels"))["official_pages"]
+    reset = check(api.post(path + "/reset"))
+    assert reset["official_pages"] == default and not reset["pages_modified"]
+    assert reset["enabled"] and not reset["sources"]
+
+
+def test_websites_reject_non_public_links_and_private_credentials(api):
+    for url in ("http://example.com/", "https://localhost/", "https://a.local/", "https://[::1]/",
+                "https://127.0.0.1/", "https://192.168.1.1/", "https://8.8.8.8/", "https://tv.lan/",
+                "https://live.example.com:8080/", "https://a:b@example.com/", "https://example.com/%5c",
+                "https://example.com/live.m3u8", "javascript:void(0)", "https://example.com/#live",
+                "https://example.com/%ff", "https://example.com/%C2%80",
+                "https://example.com/live?%74oken=private-test", "https://example.com/?auth_key=private-test"):
+        response = api.post("/api/live/pages", json={"name": "测试", "url": url})
+        assert response.status_code == 422 and "private-test" not in response.text
+    assert not check(api.get("/api/live/sources"))["pages_modified"]
+
+
+def test_management_routes_are_closed_to_children(api):
+    with storage.connection(True) as db:
+        db.execute("UPDATE protection_settings SET password_hash='active',revision=revision+1")
+        db.execute("UPDATE viewing_sessions SET mode='children',generation=generation+1")
+    for method, suffix in (("POST", "sources/regional"), ("POST", "pages"), ("DELETE", "pages/abc"),
+                           ("PUT", "pages/abc"), ("POST", "pages/reset"), ("POST", "sources/preview"),
+                           ("POST", "backup/export"), ("POST", "backup/preview"), ("POST", "backup/confirm")):
+        assert api.request(method, "/api/live/" + suffix, json={}).status_code == 403

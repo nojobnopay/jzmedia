@@ -14,9 +14,12 @@ from . import LiveError
 BUILTIN_URL = "https://iptv-org.github.io/iptv/countries/cn.m3u"
 BUILTIN_ID = "src_" + hashlib.sha256(BUILTIN_URL.encode()).hexdigest()[:32]
 DOMESTIC_ID = "src_" + hashlib.sha256(b"jzmedia/selected-cn/v1").hexdigest()[:32]
+REGIONAL_ID = "src_" + hashlib.sha256(b"jzmedia/selected-regional/v1").hexdigest()[:32]
+DIRECTORIES = {BUILTIN_ID: "iptv-org", DOMESTIC_ID: "domestic", REGIONAL_ID: "regional"}
 MAX_BYTES = 2 * 1024 * 1024
 MAX_LINES = 5000
 MAX_HOSTS = 128
+MAX_SOURCES = 16
 
 # Only the broadcaster hosts reviewed for this directory are enabled initially.
 # A change in the community list never silently authorizes a new host.
@@ -160,6 +163,19 @@ def _entry(info, url, builtin):
     size = re.search(r"\b(\d{3,4})[pi]\b", title, flags=re.I)
     return Entry(channel_id, name, group, tuple(sorted(aliases)), order, host,
                  int(size[1]) if size else None, canonical)
+
+
+def single(name, url):
+    """One media URL, not an M3U document or a remote subscription to fetch."""
+    try:
+        if not name.strip() or _UNSAFE.search(name) or not url or not isinstance(url, str):
+            raise ValueError
+        entry = _entry("#EXTINF:-1," + name.strip(), url, False)
+        if urlsplit(entry.url).path.lower().endswith(".m3u"):
+            raise ValueError
+    except ValueError:
+        raise LiveError("live_single", "请填写频道名称和公网 HLS 直播地址") from None
+    return Catalogue([entry], 0)
 
 
 def parse(content, *, builtin=False):

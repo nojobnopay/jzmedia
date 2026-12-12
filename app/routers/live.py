@@ -11,8 +11,7 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from .. import secrets
-from ..live import LiveError, catalog, checks, gateway, playback, sources, storage
-from ..live.domestic import OFFICIAL_PAGES
+from ..live import LiveError, catalog, checks, gateway, pages, playback, sources, storage
 from ..online import gateway as relay, service
 from ..store.online_state import OnlineStateError
 
@@ -59,6 +58,12 @@ class Preview(Body):
     name: str = Field(min_length=1, max_length=60)
     content: str | None = Field(default=None, max_length=catalog.MAX_BYTES)
     url: str | None = Field(default=None, min_length=1, max_length=4096)
+    stream_url: str | None = Field(default=None, min_length=1, max_length=4096)
+
+
+class Page(Body):
+    name: str = Field(min_length=1, max_length=60)
+    url: str = Field(min_length=1, max_length=4096)
 
 
 class Confirm(Body):
@@ -85,7 +90,35 @@ class Feedback(Body):
 
 @router.get("/sources")
 def list_sources():
-    return storage.sources()
+    return storage.sources(include_pages=True)
+
+
+@router.post("/pages")
+def add_page(body: Page):
+    with storage.connection(True) as db:
+        pages.add(db, body.name, body.url)
+    return list_sources()
+
+
+@router.put("/pages/{page_id}")
+def edit_page(page_id: Identifier, body: Page):
+    with storage.connection(True) as db:
+        pages.change(db, page_id, body.model_dump())
+    return list_sources()
+
+
+@router.delete("/pages/{page_id}")
+def delete_page(page_id: Identifier):
+    with storage.connection(True) as db:
+        pages.change(db, page_id, None)
+    return list_sources()
+
+
+@router.post("/pages/reset")
+def reset_pages():
+    with storage.connection(True) as db:
+        pages.reset(db)
+    return list_sources()
 
 
 @router.patch("/settings")
@@ -94,30 +127,36 @@ def settings(body: Toggle):
         storage.set_enabled(db, body.enabled)
     if not body.enabled:
         gateway.revoke()
-    return storage.sources()
+    return list_sources()
 
 
 @router.post("/sources/builtin")
 def builtin():
     sources.refresh(catalog.BUILTIN_ID, builtin=True)
-    return storage.sources()
+    return list_sources()
 
 
 @router.post("/sources/domestic")
 def domestic():
     sources.refresh(catalog.DOMESTIC_ID, builtin=True)
-    return storage.sources()
+    return list_sources()
+
+
+@router.post("/sources/regional")
+def regional():
+    sources.refresh(catalog.REGIONAL_ID, builtin=True)
+    return list_sources()
 
 
 @router.post("/sources/preview")
 def preview(body: Preview, request: Request):
-    return sources.preview(service.capture_access(request), body.name, body.url, body.content)
+    return sources.preview(service.capture_access(request), body.name, body.url, body.content, body.stream_url)
 
 
 @router.post("/sources")
 def confirm(body: Confirm, request: Request):
     sources.confirm(service.capture_access(request), body.ticket)
-    return storage.sources()
+    return list_sources()
 
 
 @router.patch("/sources/{source_id}")
@@ -125,13 +164,13 @@ def patch_source(source_id: Identifier, body: Patch):
     storage.patch_source(source_id, body.enabled, body.allow_hosts)
     if body.enabled is False:
         gateway.revoke(source_id)
-    return storage.sources()
+    return list_sources()
 
 
 @router.post("/sources/{source_id}/refresh")
 def refresh(source_id: Identifier):
     sources.refresh(source_id)
-    return storage.sources()
+    return list_sources()
 
 
 @router.post("/sources/{source_id}/probe")
@@ -143,15 +182,12 @@ def probe_source(source_id: Identifier):
 def delete_source(source_id: Identifier):
     storage.delete_source(source_id)
     gateway.revoke(source_id)
-    return storage.sources()
+    return list_sources()
 
 
 @router.get("/channels")
 def channels(request: Request, include_unavailable: bool = False):
-    result = storage.channels(service.capture_access(request), include_unavailable)
-    if result["enabled"]:
-        result["official_pages"] = OFFICIAL_PAGES
-    return result
+    return storage.channels(service.capture_access(request), include_unavailable)
 
 
 @router.put("/channels/{channel_id}/favorite")

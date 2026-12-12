@@ -3,6 +3,8 @@ package org.jzmedia.tv.data
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.net.URI
+import java.net.URISyntaxException
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -20,20 +22,50 @@ internal data class LiveChannel(
 }
 
 internal data class LiveSummary(val ready: Int, val pending: Int, val failed: Int)
-internal data class LiveOfficialPage(val name: String, val url: String, val aliases: List<String>)
+internal data class LiveOfficialPage(
+    val name: String, val url: String, val aliases: List<String>, val customHost: String? = null,
+)
 internal data class LiveCatalog(
     val enabled: Boolean, val channels: List<LiveChannel>, val summary: LiveSummary? = null,
     val officialPages: List<LiveOfficialPage> = emptyList(),
 )
 internal data class LiveSession(val id: String, val line: String, val media: String)
 
-// External browser navigation is separate from authenticated media requests. Only
-// these public landing pages are eligible, never a subscription or signed stream.
+// Legacy servers do not mark the administrator's pages. Keep the original
+// exact list for unmarked links, including the one reviewed public query.
 private val officialUrls = setOf(
     "https://web.guangdianyun.tv/tv/2747?uin=3568",
     "https://tv.hoolo.tv/", "https://tv.hoolo.tv/xhmz/", "https://tv.hoolo.tv/hzsh/",
     "https://tv.hoolo.tv/utv/", "https://tv.hoolo.tv/hzse/",
 )
+
+private val domainLabel = Regex("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+private val domainSuffix = Regex("[a-z]{2,63}|xn--[a-z0-9-]+")
+private val localSuffixes = setOf("local", "localhost", "internal", "home", "lan", "arpa",
+    "localdomain", "invalid", "onion", "test", "example")
+private val mediaExtensions = setOf("m3u", "m3u8", "ts", "mp4", "mpd", "flv", "mkv", "aac", "mp3", "mov")
+private val credentialKey = Regex("auth|token|password|secret|session|cookie|ticket|signature|^(?:sig|pass|key|apikey)$")
+
+/** Check the exact authority before handing a public page to the browser, without resolving it on the TV. */
+private fun customPageHost(url: String): String? {
+    if (url.length > 4096 || !url.startsWith("https://") ||
+        url.any { it == '\\' || it.isWhitespace() || it.isISOControl() }) return null
+    val uri = try { URI(url) } catch (_: URISyntaxException) { return null }
+    val host = uri.host ?: return null
+    if (uri.rawAuthority != host && uri.rawAuthority != "$host:443") return null
+    if (host.length > 253 || host.any { it.code > 127 } || uri.rawFragment != null) return null
+    val labels = host.lowercase().split('.')
+    if (labels.size < 2 || labels.any { !domainLabel.matches(it) } ||
+        !domainSuffix.matches(labels.last()) || labels.last() in localSuffixes) return null
+    val query = uri.query.orEmpty()
+    if ((uri.path + query).any { it == '\\' || it.isISOControl() }) return null
+    if (uri.path.trimEnd('/').substringAfterLast('.', "").lowercase() in mediaExtensions) return null
+    for (part in query.split('&')) {
+        val key = part.substringBefore('=').lowercase().filter { it in 'a'..'z' || it in '0'..'9' }
+        if (credentialKey.containsMatchIn(key)) return null
+    }
+    return host.lowercase()
+}
 
 private fun officialPages(rows: JSONArray?): List<LiveOfficialPage> {
     if (rows == null) return emptyList()
@@ -41,9 +73,15 @@ private fun officialPages(rows: JSONArray?): List<LiveOfficialPage> {
         val page = rows.optJSONObject(i) ?: return@mapNotNull null
         val name = (page.opt("name") as? String)?.trim().orEmpty()
         val url = page.opt("url") as? String ?: return@mapNotNull null
-        if (name.isEmpty() || url !in officialUrls) return@mapNotNull null
+        if (name.isEmpty() || name.any { it.isISOControl() || it.category == CharCategory.FORMAT }) return@mapNotNull null
+        val customHost = if (page.opt("custom") == true) {
+            customPageHost(url) ?: return@mapNotNull null
+        } else {
+            if (url !in officialUrls) return@mapNotNull null
+            null
+        }
         val aliases = page.optJSONArray("aliases") ?: JSONArray()
-        LiveOfficialPage(name, url, (0 until aliases.length()).mapNotNull { aliases.opt(it) as? String })
+        LiveOfficialPage(name, url, (0 until aliases.length()).mapNotNull { aliases.opt(it) as? String }, customHost)
     }.distinctBy { it.url }
 }
 

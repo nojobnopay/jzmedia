@@ -24,19 +24,39 @@ export function missingCctv(channels) {
   return official.filter(station => !channels.some(row => row.id === station.id && row.lines.some(line => line.available)))
 }
 
-// Only these public viewing pages can leave the application. A subscription
-// cannot supply a link, a redirect parameter or a temporary media URL.
+// Servers predating administrator-managed links can only supply the six
+// bundled pages. M3U metadata never participates in browser navigation.
 const pageUrls = new Set([
   'https://web.guangdianyun.tv/tv/2747?uin=3568',
   ...['', 'xhmz/', 'hzsh/', 'utv/', 'hzse/'].map(path => 'https://tv.hoolo.tv/' + path),
 ])
+export function websiteHost(value) {
+  if (typeof value !== 'string' || value.length > 4096 || !/^https:\/\/[a-z\d.-]+(?::443)?(?:[/?]|$)/i.test(value)
+    || /[\s\\#\p{Cc}]|%(?![\da-f]{2})/iu.test(value)) return ''
+  try {
+    const url = new URL(value)
+    const host = url.hostname
+    if (host.length > 253 || !/\.(?:[a-z]{2,63}|xn--[a-z0-9-]+)$/.test(host)
+      || host.split('.').some(label => !/^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/.test(label))
+      || /\.(?:local|localhost|internal|home|lan|arpa|localdomain|invalid|onion|test|example)$/.test(host)
+      || /[\\\p{Cc}]/u.test(decodeURIComponent(url.pathname + url.search))
+      || /\.(?:m3u8?|ts|mp4|mpd|flv|mkv|aac|mp3|mov)\/?$/i.test(decodeURIComponent(url.pathname))) return ''
+    for (const key of url.searchParams.keys()) {
+      if (/auth|token|password|secret|session|cookie|ticket|signature|^(?:sig|pass|key|apikey)$/.test(
+        key.toLowerCase().replace(/[^a-z0-9]/g, ''))) return ''
+    }
+    return host
+  } catch { return '' }
+}
 function officialPages(data) {
   if (!data.enabled || !Array.isArray(data.official_pages)) return []
   const pages = new Map()
   for (const page of data.official_pages) {
-    if (!pageUrls.has(page?.url) || typeof page.name !== 'string' || !page.name.trim()) continue
+    if (typeof page?.name !== 'string' || !page.name.trim()) continue
+    const host = page.custom === true ? websiteHost(page.url) : ''
+    if (!host && !pageUrls.has(page.url)) continue
     const aliases = Array.isArray(page.aliases) ? page.aliases.filter(alias => typeof alias === 'string') : []
-    pages.set(page.url, { name: page.name, url: page.url, aliases })
+    pages.set(page.url, { name: page.name, url: page.url, aliases, ...(host && { host }) })
   }
   return [...pages.values()]
 }

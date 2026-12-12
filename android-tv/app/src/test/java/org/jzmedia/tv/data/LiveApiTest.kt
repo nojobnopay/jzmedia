@@ -3,6 +3,7 @@ package org.jzmedia.tv.data
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -119,6 +120,37 @@ class LiveApiTest {
         val catalog = parseLiveCatalog(json)
         assertEquals(urls, catalog.officialPages.map { it.url })
         assertEquals(listOf("测试别名"), catalog.officialPages.first().aliases)
+        assertTrue(catalog.channels.isEmpty())
+        assertTrue(parseLiveCatalog(json.put("enabled", false)).officialPages.isEmpty())
+    }
+
+    @Test fun customPagesRequireAnExplicitAdminMarkerAndValidateTheDestination() {
+        val url = "https://live.example.com/tv/watch?channel=7"
+        val rows = JSONArray()
+        fun page(address: String, marker: Any = true) {
+            rows.put(JSONObject().put("url", address).put("name", "测试电视台").put("custom", marker))
+        }
+        val invalid = listOf("http://live.example.com", "file:///tmp/live", "intent://live.example.com",
+            "https://127.0.0.1/", "https://[::1]/", "https://0x7f.1/", "https://0177.0.0.1/",
+            "https://127.0.0.0x1/", "https://localhost/", "https://server/", "https://example.local/",
+            "https://example.lan/", "https://example.internal/", "https://example.home.arpa/",
+            "https://example.test/", "https://user:pass@example.org/", "https://example.org:8443/",
+            "https://live.example.com%40example.org/", "https://live.example.com\\@example.org/",
+            "https://live.example.com:/", "https://live.example.com/#secret", "https://example.org/a b",
+            "https://live.example.com/watch\nmore", "https://live.example.com/video.M3U8?channel=1",
+            "https://example.org/%5c", "https://example.org/?q=%0d", "https://example.org/?wsSecret=private",
+            "https://example.org/live.%6dp4", "https://example.org/live?api_key=private",
+            "$url&authToken=private", "$url&access-token=private", "$url&%73ig=private", url + "x".repeat(4096))
+        invalid.forEach { page(it) }
+        page(url + "1", "true")
+        page(url + "2", false)
+        page(url)
+        page(url)
+        page("https://watch.example.org:443/")
+        val json = JSONObject().put("enabled", true).put("channels", JSONArray()).put("official_pages", rows)
+        val catalog = parseLiveCatalog(json)
+        assertEquals(listOf("live.example.com", "watch.example.org"), catalog.officialPages.map { it.customHost })
+        assertEquals(url, catalog.officialPages.first().url)
         assertTrue(catalog.channels.isEmpty())
         assertTrue(parseLiveCatalog(json.put("enabled", false)).officialPages.isEmpty())
     }

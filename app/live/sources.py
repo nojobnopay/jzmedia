@@ -91,11 +91,13 @@ def clear_tickets(*, expired_only=False):
                 del _tickets[key]
 
 
-def preview(access, name, url, content):
-    if (url is None) == (content is None) or not name.strip() or "://" in name:
+def preview(access, name, url, content, stream_url=None):
+    if sum(x is not None for x in (url, content, stream_url)) != 1 or not name.strip() or "://" in name:
         raise LiveError("live_input", "请填写来源名称，并选择一种导入方式")
     sid = "src_" + uuid.uuid4().hex
-    if url is not None:
+    if stream_url is not None:
+        playlist = catalog.single(name, stream_url)
+    elif url is not None:
         playlist = download(sid, url, False)
     else:
         playlist = catalog.parse(content.encode("utf-8"))
@@ -125,8 +127,12 @@ def refresh(sid, *, builtin=False):
         if builtin:
             previous = (storage.source(db, sid) if db.execute("SELECT 1 FROM live_sources WHERE id=?", (sid,)).fetchone()
                         else None)
-            address, name, kind = (("", "国内电视台精选", "builtin") if sid == catalog.DOMESTIC_ID
-                                   else (catalog.BUILTIN_URL, "国内公开频道", "builtin"))
+            address, name = {
+                catalog.DOMESTIC_ID: ("", "国内电视台精选"),
+                catalog.REGIONAL_ID: ("", "地方台精选"),
+                catalog.BUILTIN_ID: (catalog.BUILTIN_URL, "国内公开频道"),
+            }[sid]
+            kind = "builtin"
         else:
             previous = storage.source(db, sid)
             if previous["kind"] == "file" or not previous["enabled"] or not storage.enabled(db):
@@ -139,7 +145,12 @@ def refresh(sid, *, builtin=False):
             db.execute("UPDATE live_sources SET enabled=1,revision=revision+1 WHERE id=?", (sid,))
         return
     try:
-        playlist = domestic.playlist() if sid == catalog.DOMESTIC_ID else download(sid, address, kind == "builtin")
+        if sid == catalog.DOMESTIC_ID:
+            playlist = domestic.playlist()
+        elif sid == catalog.REGIONAL_ID:
+            playlist = domestic.regional_playlist()
+        else:
+            playlist = download(sid, address, kind == "builtin")
         storage.publish(sid, name, kind, address, playlist, previous=previous, activate=builtin)
     except LiveError as exc:
         if previous:

@@ -38,7 +38,7 @@
         <p>官网将在新标签页打开，当前直播会停止。</p>
         <a v-for="page in visiblePages" :key="page.url" :href="page.url" target="_blank" rel="noopener noreferrer"
           @click="$emit('external')" @auxclick.middle="$emit('external')">
-          <span class="live-name">{{ page.name }}</span>
+          <span class="live-name">{{ page.name }}<small v-if="page.host" class="live-page-host" dir="ltr">{{ page.host }}</small></span>
           <span>前往官网</span>
         </a>
       </section>

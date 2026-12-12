@@ -15,8 +15,9 @@ from .db import POSTER_DIR, ensure_dirs
 from .log import get_logger, setup_logging
 from .help_site import HelpFiles
 from .version import VERSION
-from .routers import (ai, ai_settings, cast, collections, extras, files, fs, health, jobs, libraries, live, live_network,
-                      media_libraries, metadata, movies, onboarding, online, online_catalog, online_discovery, online_health,
+from .routers import (ai, ai_settings, cast, collections, extras, files, fs, health, jobs, libraries, live, live_backup,
+                      live_network, media_libraries, metadata, movies, onboarding, online, online_catalog,
+                      online_discovery, online_health,
                       online_network, online_playback, online_state, online_cache,
                       persons, stream, tv,
                       tv_airing as tv_airing_router, tv_bindings, tv_client, tv_cast, tv_ingest)
@@ -147,6 +148,7 @@ app.include_router(ai_settings.router)
 app.include_router(ai.router)
 app.include_router(onboarding.router)
 app.include_router(live.router)
+app.include_router(live_backup.router)
 app.include_router(live_network.router)
 app.include_router(online.router)
 app.include_router(online_discovery.router)
