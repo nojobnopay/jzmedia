@@ -24,7 +24,10 @@ export function networkChoiceSummary(choice, profiles) {
   return profile.mode === 'proxy' ? `代理 · ${profile.name} · ${profile.proxy_url}` : `直连 · ${profile.name}`
 }
 
+export const emptyProxyForm = () => ({ protocol: 'http', host: '', port: '7890', username: '', password: '' })
+
 export function proxyProfileForm(profile) {
+  if (!profile) return { ...emptyProxyForm(), name: '', clear_credentials: false }
   const url = new URL(profile.proxy_url)
   return { name: profile.name, protocol: url.protocol.slice(0, -1), host: url.hostname,
     port: url.port || (url.protocol === 'https:' ? '443' : '80'), username: '', password: '', clear_credentials: false }

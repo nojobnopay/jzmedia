@@ -1,14 +1,17 @@
 """End-to-end catalogue, trust, session and viewing semantics with no external I/O."""
+import asyncio
+from contextlib import contextmanager
 import sqlite3
 import time
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
+import httpx
 import pytest
 
 from app import library_paths, secrets, store, viewing
 from app.config import settings
-from app.live import LiveError, catalog, gateway, playback, sources, storage
+from app.live import LiveError, catalog, checks, domestic, gateway, sources, storage
 from app.main import app
 from app.network.targets import TargetPolicyError
 from app.online.service import capture_access
@@ -65,7 +68,7 @@ def publish(api, content=LIST):
 
 
 def channels(api):
-    return check(api.get("/api/live/channels"))["channels"]
+    return check(api.get("/api/live/channels?include_unavailable=true"))["channels"]
 
 
 def play(api, **body):
@@ -223,39 +226,181 @@ def test_ownership_revocation_management_and_children(api):
     assert not viewing.management_path(active["media_url"], "GET")
 
 
-def test_probe_sustainability_and_feedback_priority(api, monkeypatch):
+def test_domestic_is_offline_opt_in_and_merges_independent_lines(api):
+    data = domestic.playlist()
+    assert not data.skipped
+    assert not check(api.get("/api/live/sources"))["sources"]
+    for _ in range(2):
+        items = check(api.post("/api/live/sources/domestic"))["sources"]
+        assert len(items) == 1 and items[0]["directory"] == "domestic"
+        assert items[0]["summary"]["pending"] == len(data.entries)
+        assert not items[0]["pending_hosts"]
+    sid = catalog.DOMESTIC_ID
+    check(api.post(f"/api/live/sources/{sid}/refresh"))
+    names = {row["name"]: row for row in channels(api)}
+    assert {"CCTV-1 综合", "CCTV-13 新闻", "湖南卫视", "江苏卫视", "浙江卫视"} <= names.keys()
+    assert not check(api.get("/api/live/channels"))["channels"]
+    for name in ("浙江卫视", "河北卫视", "甘肃卫视"):
+        assert len({entry.host for entry in data.entries if entry.name == name}) >= 2
     publish(api)
-    with storage.connection() as db:
-        owner = db.execute("SELECT token_hash FROM viewing_sessions").fetchone()[0]
+    assert len(channels(api)[0]["lines"]) == 3
+    assert check(api.post(f"/api/live/sources/{sid}/probe"))["started"]
+    assert not check(api.post(f"/api/live/sources/{sid}/probe"))["started"]
+
+
+def test_probe_sustainability_and_feedback_priority(api):
+    publish(api)
     access = capture_access(SimpleNamespace(headers={}, cookies=api.cookies))
-    assert owner == access.owner
     lines = storage.lines(access, "cctv_1")
-    monkeypatch.setattr(playback, "sample", lambda row: 0.8 if row["height"] else 2.0)
-    playback._probe(access, "cctv_1")
+    assert check(api.get("/api/live/channels"))["summary"] == dict(ready=0, pending=3, failed=0)
+    for item in lines:
+        line = next(row for row in checks.due(2) if row["id"] == item["id"])
+        assert checks.finish(line, int(time.time()), speed=0.8 if line["height"] else 2.0)
     assert play(api)["line_id"] == lines[1]["id"]
-    storage.sample_result(lines[1], False, None, int(time.time())-10)
+    storage.connection_failed(lines[1], int(time.time()) - 10)
     assert channels(api)[0]["lines"][1]["available"]
+    assert len(check(api.get("/api/live/channels"))["channels"]) == 1
 
 
-def test_probe_rechecks_recent_failure_without_retesting_healthy_line(api, monkeypatch):
-    publish(api)
-    access = capture_access(SimpleNamespace(headers={}, cookies=api.cookies))
-    lines = storage.lines(access, "cctv_1")
+def test_recheck_failure_backoff_expiration_and_revision_fence(api, monkeypatch):
+    source = publish(api)
     now = int(time.time())
-    monkeypatch.setattr(time, "time", lambda: now - 1)
-    storage.sample_result(lines[0], False, None, now - 1)
-    storage.sample_result(lines[1], True, 2.0, now - 1)
-    monkeypatch.setattr(time, "time", lambda: now)
-    sampled = []
-    monkeypatch.setattr(playback, "sample", lambda row: sampled.append(row["id"]) or 2.0)
-    playback._probe(access, "cctv_1")
-    assert sampled == [lines[0]["id"]]
-    assert all(line["available"] for line in channels(api)[0]["lines"])
+    first, second = checks.due(2)
+    assert checks.finish(first, now, "视频分片请求超时")
+    assert checks.finish(second, now, speed=2)
+    assert not checks.finish(first, now, speed=1)
+    # The second line on the same host is already being sampled.
+    active_ids = [row["id"] for row in checks.due(2)]
+    assert active_ids and first["id"] not in active_ids
+    assert channels(api)[0]["lines"][0]["state"] == "failed"
+    monkeypatch.setattr(time, "time", lambda: now + 1810)
+    retry, = checks.due(2, active_ids)
+    assert retry["id"] == first["id"]
+    assert retry["attempts"] == 1 and not channels(api)[0]["lines"][0]["available"]
+    assert check(api.post("/api/live/channels/cctv_1/probe"))["started"]
+    assert not check(api.post("/api/live/channels/cctv_1/probe"))["started"]
+    assert not checks.finish(retry, now)
+    renewed = checks.due(1)[0]
+    assert renewed["id"] == first["id"]
+    storage.patch_source(source["id"], False, [])
+    assert checks.read(renewed) is None and not checks.finish(renewed, now)
+    storage.patch_source(source["id"], True, [])
+    monkeypatch.setattr(time, "time", lambda: now + 21660)
+    assert not check(api.get("/api/live/channels"))["channels"]
+
+
+@pytest.mark.parametrize("sequence,changed,ready", [(10, True, False), (11, False, False), (11, True, True)])
+def test_advancing_media_requires_new_segment_and_bytes(api, monkeypatch, sequence, changed, ready):
+    publish(api)
+    line = checks.due(1)[0]
+    reads = []
+
+    @contextmanager
+    def stream(client, method, url, **kwargs):
+        reads.append(url)
+        part = "sample.ts" in url
+        seq = 10 if len(reads) <= 2 else sequence
+        if part:
+            data = (b"\x47" + bytes(187)) * 4 + bytes([changed and len(reads) > 2])
+        else:
+            data = (f"#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:{seq}\n"
+                    f"#EXTINF:6,\nsample.ts?token={len(reads)}\n").encode()
+        yield httpx.Response(200, stream=httpx.ByteStream(data), request=httpx.Request(method, url),
+                             headers={"Content-Type": "video/mp2t" if part else "application/vnd.apple.mpegurl",
+                                      "Content-Length": str(len(data))})
+
+    class NoDelay:
+        def is_set(self):
+            return False
+
+        async def wait(self):
+            raise asyncio.TimeoutError
+
+    monkeypatch.setattr("app.network.client.NetworkClient.stream", stream)
+    asyncio.run(checks.inspect_line(line, asyncio.Semaphore(1), NoDelay(), asyncio.Lock()))
+    assert len(reads) == 4
+    assert bool(check(api.get("/api/live/channels"))["channels"]) == ready
+    result = channels(api)[0]["lines"][0]
+    assert result["available"] == ready
+    assert ready or "冻结" in result["reason"]
+
+
+def test_changed_network_before_registration_cannot_open_old_session(api, monkeypatch):
+    publish(api)
+    create = gateway.create
+
+    def changed(**kwargs):
+        with storage.connection(True) as db:
+            db.execute("UPDATE live_sources SET revision=revision+1")
+        return create(**kwargs)
+
+    monkeypatch.setattr(gateway, "create", changed)
+    assert api.post("/api/live/sessions", json={"channel_id": "cctv_1"}).status_code == 403
+    assert not gateway.registry.stats()["sessions"]
+
+
+def test_manual_recheck_keeps_ready_until_failure_and_rejects_stale_writes(api, monkeypatch):
+    publish(api)
+    now = int(time.time())
+    assert checks.finish(checks.due(1)[0], now)
+    active = play(api)
+    assert checks.request(channel="cctv_1")
+    inflight = checks.due(1)[0]
+    assert inflight["id"] == active["line_id"]
+    info = check(api.get("/api/live/channels"))
+    assert info["rechecking"] and info["channels"]
+    monkeypatch.setattr(time, "time", lambda: now + 35)
+    assert not checks.request(channel="cctv_1")
+    check(api.post("/api/live/sessions/" + active["session_id"] + "/feedback", json={"event": "failed"}))
+    assert not checks.finish(inflight, now, speed=4)
+    assert not check(api.get("/api/live/channels"))["channels"]
+    assert api.post("/api/live/sessions", json={"channel_id": "cctv_1"}).status_code == 404
+    assert play(api, line_id=active["line_id"])["line_id"] == active["line_id"]
+
+
+def test_disabling_source_between_manifest_and_segment_cancels_io(api, monkeypatch):
+    source = publish(api)
+    line = checks.due(1)[0]
+    calls = []
+
+    @contextmanager
+    def stream(client, method, url, **kwargs):
+        calls.append(url)
+        data = b"#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nx.ts\n"
+        yield httpx.Response(200, stream=httpx.ByteStream(data), request=httpx.Request(method, url),
+                             headers={"Content-Type": "application/vnd.apple.mpegurl",
+                                      "Content-Length": str(len(data))})
+        storage.patch_source(source["id"], False, [])
+
+    monkeypatch.setattr("app.network.client.NetworkClient.stream", stream)
+    assert checks.read(line) is None and len(calls) == 1
+
+
+def test_corrupt_line_credentials_fail_once_and_back_off(api):
+    publish(api)
+    line = checks.due(1)[0]
+    line["address"] = "invalid-token"
+    asyncio.run(checks.inspect_line(line, asyncio.Semaphore(1), asyncio.Event(), asyncio.Lock()))
+    result = channels(api)[0]["lines"][0]
+    assert result["state"] == "failed" and "凭据" in result["reason"]
+    assert all(x["id"] != line["id"] for x in checks.due(2))
+
+
+def test_v42_migration_keeps_subscriptions_and_watch_state_pending(api):
+    publish(api)
+    check(api.put("/api/live/channels/cctv_1/favorite", json={"enabled": True}))
+    with sqlite3.connect(_base.DB_PATH) as db:
+        db.execute("DROP TABLE live_checks")
+        db.execute("PRAGMA user_version=42")
+    store.init_db()
+    store.init_db()
+    assert channels(api)[0]["favorite"]
+    assert check(api.get("/api/live/channels"))["summary"]["pending"] == 3
 
 
 def test_v41_migration_is_idempotent(api):
     with sqlite3.connect(_base.DB_PATH) as db:
-        for table in ("live_health", "live_watch", "live_lines", "live_channels", "live_sources"):
+        for table in ("live_checks", "live_health", "live_watch", "live_lines", "live_channels", "live_sources"):
             db.execute(f"DROP TABLE {table}")
         db.execute("PRAGMA user_version=41")
     store.init_db()

@@ -3,20 +3,36 @@
     <header class="browse-heading">
       <h1>直播</h1>
       <div v-if="safe" class="live-actions">
-        <JzButton variant="ghost" icon="refresh" size="compact" :loading="loading" @click="load()">刷新频道</JzButton>
+        <JzButton variant="ghost" icon="refresh" size="compact" :loading="refreshing" @click="refresh()">刷新频道</JzButton>
         <router-link class="manage-link" to="/settings?sec=sec-live">管理直播源</router-link>
       </div>
     </header>
+    <div v-if="safe && enabled && (showAll || summary.pending || summary.failed)" class="live-check-summary">
+      <span>线路检测 · {{ summaryText(summary) }}</span>
+      <JzButton size="compact" :disabled="refreshing" :aria-pressed="showAll" @click="refresh(!showAll)">{{ showAll ? '只看已通过' : '显示全部线路' }}</JzButton>
+    </div>
+    <p v-if="safe && enabled && loadError" role="alert" class="live-refresh-error">刷新失败，已保留上次结果。{{ loadError }}</p>
+    <div v-if="safe && enabled && officialLinks.length" class="live-official">
+      <span>央视网直播（外部打开）</span>
+      <a v-for="station in officialLinks" :key="station.id" :href="station.href" target="_blank" rel="noreferrer noopener">{{ station.name }}</a>
+    </div>
     <EmptyState v-if="isChildren" state="empty" title="儿童模式暂不支持直播" text="切换观看模式后再浏览。" />
     <EmptyState v-else-if="!safe || loading" state="loading" text="正在加载频道…" />
-    <EmptyState v-else-if="loadError" state="error" title="频道加载失败" :text="loadError" retry @retry="load()" />
-    <EmptyState v-else-if="!enabled || !channels.length" state="empty" :title="enabled ? '暂无可用频道' : '电视直播尚未启用'"
-      text="在设置中启用国内频道目录，也可导入自己的 M3U 订阅。">
+    <EmptyState v-else-if="!enabled && loadError" state="error" title="频道加载失败" :text="loadError" retry @retry="refresh()" />
+    <EmptyState v-else-if="!enabled || (!channels.length && !current && !summary.failed && !summary.pending)" state="empty"
+      :title="enabled ? '暂无已授权的频道' : '电视直播尚未启用'"
+      :text="enabled ? '请检查直播来源是否已启用，或在设置中审核新增主机。' : '在设置中启用国内频道目录，也可导入自己的 M3U 订阅。'">
       <router-link to="/settings?sec=sec-live">打开电视直播设置</router-link>
     </EmptyState>
-    <div v-else-if="current" class="live-layout">
-      <LiveChannels v-if="!fullscreen" :rows="rows" :active="current.id" v-model:group="group" v-model:term="term" @select="choose" />
-      <section ref="stage" class="live-stage" :class="{ 'is-full': fullscreen, 'hide-controls': hideControls }"
+    <div v-else :class="{ 'live-layout': channels.length || current }">
+      <LiveChannels v-if="!fullscreen && (channels.length || current)" :rows="rows" :active="current?.id" :show-all="showAll"
+        v-model:group="group" v-model:term="term" @select="choose" @probe="probeChannel" :probing="probing" />
+      <EmptyState v-if="!current" :state="summary.pending ? 'loading' : 'empty'"
+        :title="summary.pending ? '正在检测直播线路' : '暂无通过检测的频道'"
+        :text="summary.pending ? '首个频道通过检测后将自动尝试播放。' : '可以检查失败原因、重新检测，或在设置中调整直播网络和来源。'">
+        <router-link to="/settings?sec=sec-live">检查直播设置</router-link>
+      </EmptyState>
+      <section v-else ref="stage" class="live-stage" :class="{ 'is-full': fullscreen, 'hide-controls': hideControls }"
         aria-label="直播播放器" @focusin="reveal" @pointermove="moved">
         <div class="live-picture" @click.self="tap" @dblclick.self="toggleFullscreen">
           <video :key="generation" ref="video" playsinline webkit-playsinline disableremoteplayback controlslist="noremoteplayback"
@@ -26,7 +42,7 @@
               <span>{{ error }}</span>
               <div class="live-actions">
                 <JzButton icon="refresh" size="compact" @click="tune(current)">重试</JzButton>
-                <JzButton size="compact" @click="probeChannel" :loading="probing">重新测速</JzButton>
+                <JzButton size="compact" @click="probeChannel(current)" :loading="probing === current.id">重新测速</JzButton>
                 <JzButton size="compact" @click="panel = 'settings'">换线</JzButton>
               </div>
             </template>
@@ -60,7 +76,8 @@
         <p v-if="notice" role="status" class="live-notice">{{ notice }}</p>
         <JzDialog v-if="panel === 'guide'" title="频道列表" presentation="drawer" :assistant-entry="false"
           teleport-disabled @close="panel = ''">
-          <LiveChannels :rows="rows" :active="current.id" v-model:group="group" v-model:term="term" @select="choose" />
+          <LiveChannels :rows="rows" :active="current.id" v-model:group="group" v-model:term="term" @select="choose"
+            :show-all="showAll" :probing="probing" @probe="probeChannel" />
         </JzDialog>
         <JzDialog v-if="panel === 'settings'" title="画质与线路" size="small" :assistant-entry="false"
           :teleport-disabled="fullscreen" @close="panel = ''">
@@ -74,12 +91,13 @@
           <JzField id="live-line" label="播放线路" hint="优先尝试指定线路。播放失败时自动尝试同台的其他线路。">
             <select id="live-line" aria-describedby="live-line-description" :value="selectedLine" @change="chooseLine($event.target.value)">
               <option value="">自动选线</option>
-              <option v-for="item in current.lines" :key="item.id" :value="item.id">{{ item.name }}{{ item.height ? ' · ' + item.height + 'p' : '' }}{{ item.available ? '' : ' · 待重试' }}</option>
+              <option v-for="item in current.lines" :key="item.id" :value="item.id">{{ item.name }}{{ item.height ? ' · ' + item.height + 'p' : '' }}{{ item.available ? '' : ' · ' + lineResult(item) }}</option>
             </select>
           </JzField>
           <template #footer><JzButton @click="panel = ''">关闭</JzButton></template>
         </JzDialog>
       </section>
+      <p v-if="!current && notice" role="status" class="jz-dim">{{ notice }}</p>
     </div>
   </main>
 </template>
@@ -92,6 +110,7 @@ import { createPlaybackPageLifecycle } from '../playbackLifecycle.js'
 import { landscapeLockWanted, lockLandscape, orientationEnv, unlockOrientation } from '../screenOrientation.js'
 import { activeFocusTraps } from '../useFocusTrap.js'
 import { adjacentChannel, channelsIn, initialChannel, qualities, useLivePlayback } from '../livePlayback.js'
+import { lineResult, missingCctv, summaryText, useLiveCatalog } from '../liveCatalog.js'
 import LiveChannels from '../components/LiveChannels.vue'
 import EmptyState from '../components/EmptyState.vue'
 import JzButton from '../components/JzButton.vue'
@@ -101,7 +120,9 @@ import Spinner from '../components/Spinner.vue'
 import '../styles/live.css'
 
 const safe = computed(() => !isChildren.value && !viewing.locallyLocked && !viewing.suspended && viewing.ready)
-const channels = ref([]), enabled = ref(false), loading = ref(true), loadError = ref('')
+const catalog = useLiveCatalog({ onUpdate: syncChannel })
+const { channels, enabled, loading, refreshing, showAll, summary, error: loadError, refresh } = catalog
+const officialLinks = computed(() => missingCctv(channels.value))
 const group = ref('全部'), term = ref(''), panel = ref('')
 const rows = computed(() => channelsIn(channels.value, group.value, term.value))
 const stage = ref(null), video = ref(null)
@@ -112,34 +133,36 @@ const messages = { starting: '正在连接直播…', switching: '正在尝试�
 const activeLine = computed(() => current.value?.lines.find(item => item.id === line.value))
 const fullscreen = ref(false), idle = ref(false)
 const hideControls = computed(() => idle.value && status.value === 'playing' && !panel.value)
-const notice = ref(''), favoriteBusy = ref(false), probing = ref(false)
-let request, idleTimer, noticeTimer
+const notice = ref(''), favoriteBusy = ref(false), probing = ref('')
+let request = new AbortController(), idleTimer, noticeTimer
 function notify(message) {
   notice.value = message
   clearTimeout(noticeTimer)
   noticeTimer = setTimeout(() => { notice.value = '' }, 3500)
 }
-async function load() {
-  if (!safe.value) return
-  request?.abort()
-  const ctrl = request = new AbortController()
-  const previous = current.value?.id
-  stop()
-  loading.value = true
-  loadError.value = ''
-  try {
-    const data = await api('/api/live/channels', { signal: ctrl.signal })
-    if (ctrl.signal.aborted) return
-    enabled.value = data.enabled
-    channels.value = data.channels
-    if (enabled.value && channels.value.length) {
-      tune(channels.value.find(row => row.id === previous) || initialChannel(channels.value))
-    }
-  } catch (err) {
-    if (!ctrl.signal.aborted) loadError.value = err.message
-  } finally {
-    if (!ctrl.signal.aborted) loading.value = false
+function syncChannel() {
+  if (!enabled.value) {
+    panel.value = ''
+    current.value = null
+    stop()
+    return
   }
+  if (!current.value) {
+    tune(initialChannel(channels.value))
+    return
+  }
+  // Keep the player and its session intact while the guide is updated.
+  const fresh = channels.value.find(row => row.id === current.value.id)
+  if (fresh) {
+    fresh.last_played = Math.max(current.value.last_played, fresh.last_played)
+    if (favoriteBusy.value) fresh.favorite = current.value.favorite
+    current.value = fresh
+  }
+}
+function load() {
+  if (!safe.value || lifecycle.isAway()) return
+  if (request.signal.aborted) request = new AbortController()
+  refresh()
 }
 async function favorite(row) {
   if (favoriteBusy.value) return
@@ -149,27 +172,34 @@ async function favorite(row) {
       method: 'PUT', body: JSON.stringify({ enabled: !row.favorite }), signal: request.signal,
     })
     row.favorite = result.favorite
+    const refreshed = channels.value.find(item => item.id === row.id)
+    if (refreshed) refreshed.favorite = result.favorite
   } catch (err) {
     if (err.message !== '已取消') notify(err.message)
   } finally { favoriteBusy.value = false }
 }
-async function probeChannel() {
-  probing.value = true
-  const row = current.value
+async function probeChannel(row) {
+  if (probing.value) return
+  probing.value = row.id
+  const { signal } = request
   const message = await probe(row)
-  if (current.value === row && safe.value && error.value) notify(message)
-  probing.value = false
+  if (signal.aborted) return
+  probing.value = ''
+  notify(message)
+  catalog.afterProbe()
 }
-function choose(row) {
+function choose(row, requestedLine) {
   panel.value = ''
   notice.value = ''
-  tune(row)
+  const trial = !row.lines.some(item => item.available) && row.lines[0]?.id
+  tune(row, requestedLine || trial || undefined)
   // After scrolling a long phone guide, bring the new picture back into view.
   if (!fullscreen.value && stage.value?.getBoundingClientRect().top < 0) stage.value.scrollIntoView({ block: 'start' })
 }
 function step(delta) {
   const scope = rows.value.length && group.value !== '最近' ? rows.value : channels.value
-  choose(adjacentChannel(scope, current.value.id, delta))
+  const ready = scope.filter(row => row.lines.some(item => item.available))
+  if (ready.length) choose(adjacentChannel(ready, current.value.id, delta))
 }
 function chooseQuality(value) {
   quality.value = value
@@ -214,9 +244,10 @@ async function toggleFullscreen() {
   } catch { notify('无法进入全屏，请检查浏览器权限。') }
 }
 function clear() {
-  request?.abort()
+  request.abort()
+  catalog.clear()
+  notice.value = probing.value = ''
   panel.value = ''
-  channels.value = []
   current.value = null
   term.value = ''
   group.value = '全部'
@@ -225,10 +256,10 @@ function clear() {
 const unregister = registerViewingPlaybackCleanup(stop)
 const lifecycle = createPlaybackPageLifecycle({
   capture: () => current.value && status.value !== 'stopped', save: () => {},
-  stop: () => { request?.abort(); return stop() },
+  stop: () => { request.abort(); probing.value = ''; catalog.cancel(); return stop() },
   restore: playing => {
-    if (playing || loading.value) load()
-    else request = new AbortController()
+    if (playing) current.value = null
+    load()
   },
 })
 watch([safe, () => viewing.generation], () => { clear(); if (safe.value) load() }, { flush: 'sync' })

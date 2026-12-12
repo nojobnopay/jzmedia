@@ -16,7 +16,7 @@ import time
 from ..config import settings
 from ..db import DB_PATH, ensure_dirs, mount_point
 from ..log import get_logger
-from .live_schema import LIVE_SCHEMA
+from .live_schema import CHECK_SCHEMA, LIVE_SCHEMA
 from .online_schema import ONLINE_SCHEMA_STATEMENTS
 from .network_schema import NETWORK_SCHEMA_STATEMENTS
 from .online_state_schema import ONLINE_STATE_SCHEMA_STATEMENTS
@@ -604,7 +604,7 @@ APP_SETTING_KEYS = {"tmdb_read_token", "tmdb_api_key", "tmdb_proxy",
                     "online_network_default"}
 
 
-SCHEMA_VERSION = 42
+SCHEMA_VERSION = 43
 
 
 def _columns(c, table: str) -> set:
@@ -678,7 +678,7 @@ def _migrate(c) -> bool:
         if version < v:
             fn(c)
             version = v
-            if v not in (40, 41, 42):  # Audit fields, watchlist and live TV do not change searchable movie data.
+            if v not in (40, 41, 42, 43):  # Audit fields, watchlist and live TV do not change searchable movie data.
                 refresh_movie_fts = True
     try:
         c.execute(f"PRAGMA user_version = {int(version)}")
@@ -1501,6 +1501,10 @@ def _m42(c) -> None:
         c.execute(statement)
 
 
+def _m43(c) -> None:
+    c.execute(CHECK_SCHEMA)
+
+
 _MIGRATION_STEPS = [(1, _m1), (2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6),
                     (7, _m7), (8, _m8), (9, _m9), (10, _m10), (11, _m11),
                     (12, _m12), (13, _m13), (14, _m14), (15, _m15), (16, _m16),
@@ -1508,7 +1512,7 @@ _MIGRATION_STEPS = [(1, _m1), (2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6),
                     (22, _m22), (23, _m23),                      (24, _m24), (25, _m25),
                     (26, _m26), (27, _m27), (28, _m28), (29, _m29), (30, _m30),
                     (31, _m31), (32, _m32), (33, _m33), (34, _m34), (35, _m35), (36, _m36),
-                    (37, _m37), (38, _m38), (39, _m39), (40, _m40), (41, _m41), (42, _m42)]
+                    (37, _m37), (38, _m38), (39, _m39), (40, _m40), (41, _m41), (42, _m42), (43, _m43)]
 
 
 def init_db() -> None:

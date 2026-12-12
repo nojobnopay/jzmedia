@@ -29,11 +29,43 @@ try {
   }
   browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] })
   const stats = async () => (await fetch(url + '/api/fixture-live-stats')).json()
+  // The real monitor reads each line twice. Wait for its published results
+  // using an independent device, not the two timed browser contexts.
+  const inspector = await browser.newContext()
+  const inspect = async path => {
+    const response = await inspector.request.get(url + path)
+    assert.equal(response.status(), 200)
+    return response.json()
+  }
+  await inspect('/api/viewing/session')
+  const checkStart = Date.now()
+  let catalog
+  do {
+    catalog = await inspect('/api/live/channels?include_unavailable=true')
+    if (catalog.summary.ready === 3) break
+    assert.equal(catalog.summary.failed, 0, JSON.stringify(catalog.channels))
+    assert.ok(Date.now() - checkStart < 45000, 'Live checks timed out: ' + JSON.stringify(catalog.summary))
+    await new Promise(resolve => setTimeout(resolve, 500))
+  } while (true)
+  const checked = await inspect('/api/live/channels')
+  assert.deepEqual(checked.summary, { ready: 3, pending: 0, failed: 0 })
+  assert.deepEqual(checked.channels.map(channel => [channel.name, channel.lines.length]), [['测试一台', 1], ['测试二台', 2]])
+  assert.ok(checked.channels.every(channel => channel.lines.every(line => line.state === 'ready' && line.available && line.checked_at)))
+  const checks = { ...checked.summary, channels: checked.channels.length, waitMs: Date.now() - checkStart }
+  const second = checked.channels[1]
+  const primary = second.lines.find(line => line.height === 1080)
+  assert.ok(primary)
+  await inspector.close()
+  assert.equal((await stats()).sessions, 0)
   const errors = []
   async function watch(width) {
     const page = await browser.newPage({ viewport: { width, height: 850 } })
     page.on('pageerror', error => errors.push(error.message))
     const row = { width, sessions: 0, manifests: 0, segments: 0, failures: [] }
+    const tunes = []
+    page.on('request', req => {
+      if (req.method() === 'POST' && new URL(req.url()).pathname === '/api/live/sessions') tunes.push(req.postDataJSON())
+    })
     page.on('response', r => {
       const path = new URL(r.url()).pathname
       if (path === '/api/live/sessions' && r.status() === 201) row.sessions++
@@ -50,7 +82,7 @@ try {
     await waitForVideo(page, '测试一台')
     row.firstFrameMs = Date.now() - started
     await page.screenshot({ path: out + width + '.png' })
-    return { page, row }
+    return { page, row, tunes }
   }
   async function waitForVideo(page, name) {
     try {
@@ -99,12 +131,16 @@ try {
     await cdp.detach()
   }
   assert.equal((await stats()).sessions, 2)
+  const outage = await fetch(url + '/api/fixture-live-fail', { method: 'POST' })
+  assert.deepEqual(await outage.json(), { primary_failed: true })
   const initial = await phone.page.locator('video').evaluate(video => video.currentTime)
   const start = Date.now()
   await desktop.page.locator('.live-row').filter({ hasText: '测试二台' }).click()
   await waitForVideo(desktop.page, '测试二台')
   desktop.row.failoverMs = Date.now() - start
   assert.equal(desktop.row.sessions, 3)
+  assert.deepEqual(desktop.tunes.slice(1).map(tune => [tune.channel_id, tune.exclude_line_ids]),
+    [[second.id, []], [second.id, [primary.id]]])
   assert.ok(desktop.row.failures.some(([type, status]) => type === 'media' && status === 502))
   await desktop.page.getByRole('button', { name: '停止播放' }).click()
   await phone.page.waitForFunction(t => document.querySelector('video').currentTime > t + 10, initial, { timeout: 18000 })
@@ -121,7 +157,7 @@ try {
   assert.equal(final.sessions, 0)
   assert.equal(final.resources, 0)
   assert.deepEqual(errors, [])
-  const report = JSON.stringify({ results, final }, null, 2)
+  const report = JSON.stringify({ checks, results, final }, null, 2)
   console.log(report)
   await writeFile(out + 'report.json', report)
 } finally {

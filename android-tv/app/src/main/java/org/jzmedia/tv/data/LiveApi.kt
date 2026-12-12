@@ -19,7 +19,8 @@ internal data class LiveChannel(
     val available get() = lines.any { it.available }
 }
 
-internal data class LiveCatalog(val enabled: Boolean, val channels: List<LiveChannel>)
+internal data class LiveSummary(val ready: Int, val pending: Int, val failed: Int)
+internal data class LiveCatalog(val enabled: Boolean, val channels: List<LiveChannel>, val summary: LiveSummary? = null)
 internal data class LiveSession(val id: String, val line: String, val media: String)
 
 private val liveId = Regex("[A-Za-z0-9_-]{1,128}")
@@ -35,14 +36,17 @@ internal fun parseLiveCatalog(json: JSONObject): LiveCatalog {
         val lines = row.rows("lines").map {
             LiveLine(checkedId(it.getString("id")), it.getString("name"), it.optInt("height").takeIf { h -> h > 0 },
                 it.getBoolean("available"))
-        }
+        }.filter { it.available }
         require(lines.distinctBy { it.id }.size == lines.size)
         LiveChannel(checkedId(row.getString("id")), row.getInt("number"), row.getString("name"), row.getString("group"),
             List(aliases.length()) { aliases.getString(it) },
             row.getBoolean("favorite"), row.optLong("last_played"), lines)
     }
     require(channels.distinctBy { it.id }.size == channels.size)
-    return LiveCatalog(json.getBoolean("enabled"), channels.sortedBy { it.number })
+    val summary = json.optJSONObject("summary")?.let {
+        LiveSummary(it.getInt("ready"), it.getInt("pending"), it.getInt("failed"))
+    }
+    return LiveCatalog(json.getBoolean("enabled"), channels.filter { it.available }.sortedBy { it.number }, summary)
 }
 
 internal fun liveErrorMessage(error: Exception, fallback: String): String = when ((error as? ApiException)?.code) {

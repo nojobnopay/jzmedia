@@ -1,10 +1,16 @@
 package org.jzmedia.tv.playback
 
 import java.io.IOException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.jzmedia.tv.data.JzApi
+import org.jzmedia.tv.data.LiveCatalog
 import org.jzmedia.tv.data.LiveChannel
 import org.jzmedia.tv.data.LiveLine
 import org.jzmedia.tv.data.LiveQuality
+import org.jzmedia.tv.data.LiveSummary
 import org.jzmedia.tv.playback.LiveWatchdog.Action
 import org.junit.Assert.*
 import org.junit.Test
@@ -21,6 +27,55 @@ class LivePlaybackModelsTest {
         assertEquals(main, initialLiveChannel(listOf(first, main, offline)))
         assertEquals(first, initialLiveChannel(listOf(offline, first)))
         assertNull(initialLiveChannel(listOf(offline)))
+    }
+
+    @Test fun waitingStopsAtTheFirstPlayableChannelEvenWithOtherPendingLines() = runBlocking {
+        val checking = LiveCatalog(true, emptyList(), LiveSummary(0, 3, 1))
+        val ready = LiveCatalog(true, listOf(main), LiveSummary(1, 2, 1))
+        val results = listOf(checking, ready).iterator()
+        val pending = mutableListOf<Int>()
+        var waits = 0
+        val result = awaitLiveCatalog({ results.next() }, { pending.add(it) }, { waits++ })
+        assertEquals(listOf(3), pending)
+        assertEquals(1, waits)
+        assertEquals(main, initialLiveChannel(result.channels))
+    }
+
+    @Test fun disabledFailedAndLegacyEmptyDoNotPollOrMisreportUnconfiguredSources() = runBlocking {
+        val disabled = LiveCatalog(false, emptyList(), LiveSummary(0, 2, 0))
+        val failed = LiveCatalog(true, emptyList(), LiveSummary(0, 0, 3))
+        val legacy = LiveCatalog(true, emptyList())
+        for (catalog in listOf(disabled, failed, legacy)) {
+            assertEquals(catalog, awaitLiveCatalog({ catalog }, { fail("Unexpected polling") }))
+        }
+        assertTrue(disabled.emptyMessage().contains("未开启"))
+        assertTrue(failed.emptyMessage().contains("失败原因"))
+        assertTrue(legacy.emptyMessage().contains("暂无可用频道"))
+    }
+
+    @Test fun closingDuringChecksCancelsPendingRefresh() = runBlocking {
+        var reads = 0
+        val checking = LiveCatalog(true, emptyList(), LiveSummary(0, 3, 0))
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            awaitLiveCatalog({ reads++; checking }, {})
+            fail("Cancelled playback cannot start")
+        }
+        job.cancelAndJoin()
+        assertEquals(1, reads)
+    }
+
+    @Test fun refreshingAvailableChannelsDoesNotResetThePlayingChannelOrBringBackRemovedLines() {
+        val playing = LivePlaybackState(listOf(main), main.id, line = "line1", playing = true, loading = false)
+        val refreshed = playing.withCatalog(LiveCatalog(true, listOf(local, main), LiveSummary(2, 1, 0)))
+        assertEquals(main, refreshed.channel)
+        assertEquals(2, refreshed.channels.size)
+        assertTrue(refreshed.catalogNote.contains("正在检测"))
+        val removed = refreshed.withCatalog(LiveCatalog(true, listOf(local), LiveSummary(1, 0, 1)))
+        assertTrue(removed.playing)
+        assertEquals(main.id, removed.channel?.id)
+        assertTrue(removed.channel!!.lines.isEmpty())
+        assertEquals(listOf(local), removed.channels)
+        assertEquals("line1", removed.line)
     }
 
     @Test fun filtersUseAliasesNumbersAndOrderedRecentHistory() {

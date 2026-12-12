@@ -2,6 +2,13 @@
 .live-page .manage-link { display: inline-flex; min-height: var(--jz-touch-target); align-items: center; }
 .live-layout { display: grid; grid-template-columns: clamp(310px, 24vw, 375px) minmax(0, 1fr); gap: var(--jz-gap-xl); align-items: start; }
 .live-actions, .live-groups, .live-heading, .live-corner, .live-controls { display: flex; align-items: center; gap: var(--jz-gap-s); }
+.live-check-summary { display: flex; align-items: center; flex-wrap: wrap; gap: var(--jz-gap-m); margin-bottom: var(--jz-gap-l); font-size: var(--jz-font-s); color: var(--jz-text-dim); }
+.live-refresh-error { color: var(--jz-danger); overflow-wrap: anywhere; }
+.live-official { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--jz-gap-m); margin-bottom: var(--jz-gap-s); color: var(--jz-text-dim); font-size: var(--jz-font-s); }
+.live-official a { display: inline-flex; align-items: center; min-height: var(--jz-touch-target); color: var(--jz-link); }
+.live-unverified { padding: 0 var(--jz-gap-m) var(--jz-gap-m); font-size: var(--jz-font-s); color: var(--jz-text-dim); }
+.live-unverified > div { display: flex; align-items: center; gap: var(--jz-gap-s); margin-block: var(--jz-gap-s); }
+.live-unverified > div > span { flex: 1; overflow-wrap: anywhere; }
 .live-guide { min-width: 0; display: flex; flex-direction: column; gap: var(--jz-gap-m); }
 .live-layout > .live-guide { height: min(75dvh, max(420px, calc(43vw - 22px))); }
 .live-search { display: flex; align-items: center; position: relative; }

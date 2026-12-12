@@ -159,12 +159,12 @@ test('blocked autoplay pauses timeouts until a user gesture', async t => {
 
 test('a failed single line reconnects once, then leaves an explicit retry to the viewer', async t => {
   const { player, media, rows, tick, creates } = setup(t)
-  player.tune(rows[0], 'news')
+  player.tune(rows[0])
   await tick(120)
   media.fire('error')
   assert.equal(player.status.value, 'reconnecting')
   await tick(700)
-  assert.equal(creates().length, 2)
+  assert.deepEqual(creates().map(request => request.line_id), [null, 'news'])
   media.fire('error')
   await tick(10000)
   assert.equal(player.status.value, 'error')

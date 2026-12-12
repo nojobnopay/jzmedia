@@ -110,7 +110,7 @@ def selected_entry(detail, line_id, episode_key):
     return entry
 
 
-def _manifest(client, url, *, reference_url=None, live=False):
+def _manifest(client, url, *, reference_url=None, live=False, on_live_edge=None):
     check_access()
     with client.stream("GET", url) as response:
         if response.status_code != 200:
@@ -134,8 +134,14 @@ def _manifest(client, url, *, reference_url=None, live=False):
         return path
 
     hls.rewrite_manifest(bytes(body), base, register, on_media=segments.extend, on_master=variants.extend, live=live)
-    for segment in (reversed(segments) if live else segments):
+    for index, segment in enumerate(reversed(segments) if live else segments):
         if not segment.gap:
+            if live and on_live_edge is not None:
+                sequence = next((int(line.partition(b":")[2]) for line in body.splitlines()
+                                 if line.startswith(b"#EXT-X-MEDIA-SEQUENCE:")), None)
+                target = next(int(line.partition(b":")[2]) for line in body.splitlines()
+                              if line.startswith(b"#EXT-X-TARGETDURATION:"))
+                on_live_edge(None if sequence is None else sequence + len(segments) - 1 - index, target)
             return "segment", references[segment.path], references.get(segment.init_path), segment.duration
     for path, kind in variants:
         if kind == "variant":

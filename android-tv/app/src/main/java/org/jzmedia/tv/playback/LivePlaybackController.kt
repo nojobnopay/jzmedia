@@ -46,6 +46,7 @@ internal class LivePlaybackController(context: Context, private val api: JzApi) 
     private var disposed = false
     private var generation = 0
     private var working: Job? = null
+    private var refresh: Job? = null
     private var active: LiveSession? = null
     private var listener: Player.Listener? = null
     var state by mutableStateOf(LivePlaybackState())
@@ -63,40 +64,64 @@ internal class LivePlaybackController(context: Context, private val api: JzApi) 
 
     fun reload() {
         if (disposed) return
+        if (state.channel != null && state.error == null) {
+            refreshCatalog()
+            return
+        }
         retire()
         val ticket = generation
         state = LivePlaybackState(quality = state.quality)
         working = scope.launch {
             try {
-                val catalog = live.catalog()
+                val catalog = awaitLiveCatalog(live::catalog, onChecking = { pending ->
+                    state = state.copy(checking = true,
+                        message = "服务器正在后台检测 $pending 条直播线路，首个频道可用后将自动播放。")
+                })
                 if (disposed || generation != ticket) return@launch
-                val channel = initialLiveChannel(catalog.channels)
-                val error = when {
-                    !catalog.enabled -> "直播未开启，请先在网页设置中启用电视直播。"
-                    catalog.channels.isEmpty() -> "尚未配置直播频道，请先在网页设置中添加直播源。"
-                    channel == null -> "当前没有可用线路，请在网页检查直播源后重试。"
-                    else -> null
-                }
-                if (error != null) state = state.copy(loading = false, error = error)
-                else {
-                    state = state.copy(channels = catalog.channels)
-                    tune(channel!!)
+                val channel = initialLiveChannel(catalog.channels).takeIf { catalog.enabled }
+                if (channel == null) {
+                    state = state.copy(loading = false, checking = false, error = catalog.emptyMessage())
+                } else {
+                    state = state.withCatalog(catalog)
+                    tune(channel)
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
-                if (ticket == generation) state = state.copy(loading = false,
+                if (ticket == generation) state = state.copy(loading = false, checking = false,
                     error = liveErrorMessage(e, "频道读取失败，请刷新重试。"))
             }
         }
     }
 
+    private fun refreshCatalog() {
+        if (state.refreshing || state.favoritePending) return
+        val ticket = generation
+        state = state.copy(refreshing = true)
+        refresh = scope.launch {
+            try {
+                val catalog = live.catalog()
+                if (disposed || generation != ticket) return@launch
+                if (catalog.enabled) state = state.withCatalog(catalog)
+                else {
+                    retire()
+                    state = LivePlaybackState(quality = state.quality, loading = false, error = catalog.emptyMessage())
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                if (ticket == generation) state = state.copy(refreshing = false,
+                    catalogNote = liveErrorMessage(e, "刷新失败，已保留原频道表，请重试。"))
+            }
+        }
+    }
+
     fun toggleFavorite(channel: LiveChannel) {
-        if (disposed || state.favoritePending) return
+        if (disposed || state.favoritePending || state.refreshing) return
         state = state.copy(favoritePending = true, notice = "")
         scope.launch {
             try {
                 val favorite = live.favorite(channel.id, !channel.favorite)
-                state = state.copy(channels = state.channels.map { if (it.id == channel.id) it.copy(favorite = favorite) else it })
+                fun updated(row: LiveChannel) = if (row.id == channel.id) row.copy(favorite = favorite) else row
+                state = state.copy(channels = state.channels.map(::updated), retained = state.retained?.let(::updated))
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { state = state.copy(notice = "收藏更新失败，请重试。") }
             finally { state = state.copy(favoritePending = false) }
@@ -112,8 +137,9 @@ internal class LivePlaybackController(context: Context, private val api: JzApi) 
     private fun begin(channel: LiveChannel, quality: LiveQuality, line: String?, retry: LiveRetry? = null) {
         retire(failed = retry != null)
         val ticket = generation
-        state = state.copy(selected = channel.id, line = line, quality = quality, manual = line != null,
-            width = 0, height = 0, playing = false, loading = true, error = null, notice = "",
+        state = state.copy(selected = channel.id, retained = state.retained?.takeIf { it.id == channel.id },
+            line = line, quality = quality, manual = if (retry == LiveRetry.RECONNECT) state.manual else line != null,
+            width = 0, height = 0, playing = false, loading = true, error = null, notice = "", refreshing = false,
             message = when (retry) {
                 LiveRetry.RECONNECT -> "正在重新连接…"
                 LiveRetry.SWITCH -> "正在切换备用线路…"
@@ -219,7 +245,7 @@ internal class LivePlaybackController(context: Context, private val api: JzApi) 
         val channel = state.channel ?: return
         when (val retry = budget.fail(state.line, channel, status)) {
             LiveRetry.SWITCH -> begin(channel, state.quality, null, retry)
-            LiveRetry.RECONNECT -> begin(channel, state.quality, state.line.takeIf { state.manual }, retry)
+            LiveRetry.RECONNECT -> begin(channel, state.quality, state.line, retry)
             LiveRetry.STOP -> {
                 retire(failed = !liveAccessBlocked(status))
                 state = state.copy(loading = false, playing = false, error = message)
@@ -231,6 +257,8 @@ internal class LivePlaybackController(context: Context, private val api: JzApi) 
         generation++
         working?.cancel()
         working = null
+        refresh?.cancel()
+        refresh = null
         listener?.let(player::removeListener)
         listener = null
         player.stop()

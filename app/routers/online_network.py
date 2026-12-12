@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict
 
+from ..live import gateway as live_gateway
 from ..network.models import (NetworkProfileCreate,
                               NetworkProfilePatch, NetworkProfilePublic,
                               NetworkPurpose, NetworkRule, SourceNetworkPatch, SourceNetworkPolicy)
@@ -67,7 +68,8 @@ def get_profile(profile_id: str):
 @router.patch("/network/profiles/{profile_id}", response_model=NetworkProfilePublic)
 def update_profile(profile_id: str, body: NetworkProfilePatch):
     try:
-        return network_store.update_network_profile(profile_id, body.model_dump(exclude_unset=True))
+        return network_store.update_network_profile(profile_id, body.model_dump(exclude_unset=True),
+                                                    on_live_change=live_gateway.revoke)
     except OnlineNotFound:
         raise _missing() from None
     except ValueError:
@@ -100,7 +102,8 @@ def get_default():
 @router.patch("/network/default", response_model=DefaultResponse)
 def update_default(body: DefaultPatch):
     try:
-        return network_store.update_online_network_default(body.rule.model_dump())
+        return network_store.update_online_network_default(body.rule.model_dump(),
+                                                           on_live_change=live_gateway.revoke)
     except OnlineNotFound:
         raise _missing() from None
     except ValueError:

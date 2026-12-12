@@ -35,7 +35,7 @@ def _realtime_ratio(duration, segment_size, sample_size, elapsed, body_bytes, bo
     return round(duration / elapsed, 3)
 
 
-def _timed_prefix(client, kind, url, restriction, duration):
+def _timed_prefix(client, kind, url, restriction, duration, *, sample_hash=None):
     if restriction:
         gateway.requested_range(None, SessionLimits.max_segment_response_bytes, restriction)
     ranged = kind == "mp4" or restriction is not None
@@ -61,6 +61,8 @@ def _timed_prefix(client, kind, url, restriction, duration):
         first_at, first_bytes = started, 0
         for part in response.iter_raw(chunk_size=min(8192, max(1, target_size))):
             check_operation()
+            if sample_hash is not None:
+                sample_hash.update(part[:target_size - received])
             if not received:
                 first_at, first_bytes = monotonic(), len(part)
             if len(prefix) < 512:

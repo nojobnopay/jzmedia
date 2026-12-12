@@ -65,7 +65,7 @@ internal fun TvLivePlayer(controller: LivePlaybackController, onClose: () -> Uni
             isFocusable = false
             descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         } }, modifier = Modifier.fillMaxSize(), update = {
-            it.keepScreenOn = state.playing || state.loading
+            it.keepScreenOn = state.playing || (state.loading && !state.checking)
         }, onRelease = { it.keepScreenOn = false; it.player = null })
     }
 }
@@ -78,7 +78,8 @@ internal fun LivePlayerContent(state: LivePlaybackState,
                                favorite: (LiveChannel) -> Unit, reload: () -> Unit,
                                close: () -> Unit, video: @Composable () -> Unit = {}) {
     val channel = state.channel
-    var panel by remember { mutableStateOf(LivePanel.NONE) }
+    val needsAction = state.error != null || state.checking
+    var panel by remember(channel == null) { mutableStateOf(LivePanel.NONE) }
     var group by remember { mutableStateOf(liveGroups.first()) }
     var query by remember { mutableStateOf("") }
     var draft by remember { mutableStateOf<String?>(null) }
@@ -117,10 +118,10 @@ internal fun LivePlayerContent(state: LivePlaybackState,
         banner = true
         if (!state.loading) { delay(4500); banner = false }
     }
-    LaunchedEffect(panel, state.error != null) {
+    LaunchedEffect(panel, needsAction) {
         if (panel == LivePanel.NONE) {
             withFrameNanos { }
-            if (state.error != null) retry.requestFocus() else focus.requestFocus()
+            if (needsAction) retry.requestFocus() else focus.requestFocus()
         }
     }
     BackHandler {
@@ -179,14 +180,14 @@ internal fun LivePlayerContent(state: LivePlaybackState,
     }) {
         video()
         if (panel == LivePanel.NONE) {
-            Box(Modifier.fillMaxSize().focusRequester(focus).focusable(enabled = state.error == null))
-            if (state.error != null) {
+            Box(Modifier.fillMaxSize().focusRequester(focus).focusable(enabled = !needsAction))
+            if (needsAction) {
                 Column(Modifier.align(Alignment.Center).widthIn(max = 540.dp)
                     .background(DesignTokens.Surface, RoundedCornerShape(DesignTokens.CardRadius)).padding(28.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(channel?.name ?: "电视直播", style = MaterialTheme.typography.headlineMedium)
-                    Text(state.error)
-                    TvAction("重试", {
+                    Text(state.error ?: state.message)
+                    TvAction(if (state.checking) "立即刷新" else "重试", {
                         if (channel == null) reload() else select(channel, line = state.line.takeIf { state.manual })
                     }, Modifier.focusRequester(retry), icon = "refresh")
                     if (channel != null) Text("左键选台 · 右键更换线路 · 返回退出", color = Muted)
@@ -202,7 +203,7 @@ internal fun LivePlayerContent(state: LivePlaybackState,
                         Text(listOfNotNull(channel.group, line?.name, state.resolution.takeIf { it.isNotEmpty() }).joinToString(" · "))
                     }
                     if (state.loading) Text(state.message)
-                    Text("上下换台 · 确定选台 · 右键设置 · 返回退出", color = Muted)
+                    if (channel != null) Text("上下换台 · 确定选台 · 右键设置 · 返回退出", color = Muted)
                 }
             }
         } else if (panel == LivePanel.CHANNELS) {
@@ -214,7 +215,7 @@ internal fun LivePlayerContent(state: LivePlaybackState,
         } else if (channel != null) {
             LiveSettings(state, channel, Modifier.align(Alignment.CenterEnd),
                 onFavorite = { favorite(channel) }, onTune = { mode, line -> select(channel, mode, line) },
-                onReload = { panel = LivePanel.NONE; reload() })
+                onReload = { if (state.error != null) panel = LivePanel.NONE; reload() })
         }
         if (digits.isNotBlank() || toast.isNotBlank()) {
             Text(digits.ifBlank { toast }, Modifier.align(Alignment.TopEnd).padding(32.dp)
@@ -305,7 +306,10 @@ private fun LiveSettings(state: LivePlaybackState, channel: LiveChannel, modifie
                 { onTune(state.quality, line.id) }, Modifier.fillMaxWidth(),
                 selected = line.id == state.line, enabled = line.available, fillContent = true)
         }
-        item { TvAction("刷新频道", onReload, icon = "refresh") }
+        item(key = "refresh") {
+            TvAction(if (state.refreshing) "正在刷新…" else "刷新频道", onReload, icon = "refresh")
+            if (state.catalogNote.isNotBlank()) Text(state.catalogNote, color = Muted)
+        }
     }
     LaunchedEffect(Unit) { withFrameNanos { }; requester.requestFocus() }
 }

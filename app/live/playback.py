@@ -1,24 +1,22 @@
-"""Select one channel line and probe a bounded number of alternatives."""
+"""Open live sessions and manage the lifecycle of directory and signal checks."""
 import asyncio
 from contextlib import suppress
+from functools import partial
 import json
 import logging
 import sqlite3
-import threading
 import time
 
 from fastapi.concurrency import run_in_threadpool
 
 from .. import secrets
-from ..online import diagnostic_probes as probes, discovery_media, gateway as relay, hls
 from ..store.online_state import OnlineStateError
-from . import LiveError, gateway, sources, storage
+from . import LiveError, checks, gateway, sources, storage
 
 
 _logger = logging.getLogger("jzmedia.live")
-_workers = set()
-_probing = {}
-_sample_lock = threading.Lock()
+_monitor = None
+_stop = None
 _maintenance = None
 _refresh = None
 
@@ -43,6 +41,11 @@ def rank(line, quality, now):
 def create_session(access, channel_id, line_id, quality, excluded):
     lines = [row for row in storage.lines(access, channel_id)
              if row["id"] not in excluded and (not line_id or row["id"] == line_id)]
+    if not line_id:
+        # Keep compatibility with clients opening a newly imported, untested
+        # station. Once checked, failed lines require an explicit manual tune.
+        verified = [row for row in lines if row["verified"]]
+        lines = verified or [row for row in lines if row["state"] is None]
     if not lines:
         raise LiveError("live_no_line", "没有其他可用线路，请重试或更换频道", 404)
     now = time.time()
@@ -57,47 +60,15 @@ def create_session(access, channel_id, line_id, quality, excluded):
                 url = secrets.decrypt_str(line["address"])
                 client = sources.network_client(source, json.loads(line["hosts"]), "media")
                 session = gateway.create(access=access, source_id=source, channel_id=channel_id,
-                                         line_id=line["id"], url=url, client=client, validate=storage.validate)
+                                         line_id=line["id"], url=url, client=client,
+                                         validate=partial(storage.validate, initial_revision=line["revision"]))
         except (gateway.LiveGatewayError, *sources.NETWORK_ERRORS) as error:
             if isinstance(error, gateway.LiveGatewayError) and error.status in {401, 403, 429, 503}:
                 raise
-            storage.sample_result(line, False, None, int(now))
+            storage.connection_failed(line, int(now))
             continue
         return session.descriptor
     raise LiveError("live_unreachable", "直播线路暂时不可用，请检查网络或更换频道", 502)
-
-
-def sample(line):
-    with sources.bounded(6), sources.network_client(
-            line["source_id"], json.loads(line["hosts"]), "media") as client:
-        address = secrets.decrypt_str(line["address"])
-        for _ in range(2):
-            kind, (address, restriction), init, duration = probes._manifest(client, address, live=True)
-            if kind == "segment":
-                if init:
-                    probes._sample(client, "init", *init)
-                return discovery_media._timed_prefix(client, kind, address, restriction, duration)["realtime_ratio"]
-        raise probes.ProbeFailure("live_no_variant")
-
-
-def _probe(access, channel_id):
-    with _sample_lock:
-        lines = storage.lines(access, channel_id)
-        # Favor under-tested lines. Do not pull the full channel list or a complete broadcast.
-        candidates = sorted(lines, key=lambda row: row["checked_at"] or 0)[:3]
-        for line in candidates:
-            started = int(time.time())
-            if (line["checked_at"] or 0) > started - 15 and not line["failures"]:
-                continue
-            if not any(row["id"] == line["id"] and row["revision"] == line["revision"]
-                       for row in storage.lines(access, channel_id)):
-                continue
-            try:
-                speed = sample(line)
-            except (probes.ProbeFailure, relay.GatewayError, hls.ManifestError, *sources.NETWORK_ERRORS):
-                storage.sample_result(line, False, None, started)
-            else:
-                storage.sample_result(line, True, speed, started)
 
 
 async def _background(function, *args):
@@ -105,20 +76,6 @@ async def _background(function, *args):
         await run_in_threadpool(function, *args)
     except (LiveError, OnlineStateError, sqlite3.Error, secrets.SecretError):
         _logger.warning("Live TV background operation unavailable")
-
-
-def probe(access, channel_id):
-    now = time.monotonic()
-    for key, expiry in list(_probing.items()):
-        if expiry <= now:
-            del _probing[key]
-    if channel_id in _probing or len(_workers) >= 2 or len(_probing) >= 16:
-        return False
-    _probing[channel_id] = now + 30
-    task = asyncio.create_task(_background(_probe, access, channel_id), name="live-line-probe")
-    _workers.add(task)
-    task.add_done_callback(_workers.discard)
-    return True
 
 
 async def _maintain():
@@ -138,19 +95,23 @@ async def _maintain():
 
 
 def start():
-    global _maintenance
+    global _maintenance, _monitor, _stop
+    if _monitor is None or _monitor.done():
+        _stop = asyncio.Event()
+        _monitor = asyncio.create_task(checks.monitor(_stop), name="live-line-monitor")
     if _maintenance is None or _maintenance.done():
         _maintenance = asyncio.create_task(_maintain(), name="live-tv-maintenance")
 
 
 async def shutdown():
-    global _maintenance, _refresh
+    global _maintenance, _refresh, _monitor, _stop
+    if _stop:
+        _stop.set()
     if _maintenance:
         _maintenance.cancel()
         with suppress(asyncio.CancelledError):
             await _maintenance
-    await asyncio.gather(*_workers, *([_refresh] if _refresh else []), return_exceptions=True)
-    _maintenance = _refresh = None
-    _probing.clear()
+    await asyncio.gather(*(task for task in (_monitor, _refresh) if task), return_exceptions=True)
+    _maintenance = _refresh = _monitor = _stop = None
     sources.clear_tickets()
     await run_in_threadpool(gateway.shutdown)

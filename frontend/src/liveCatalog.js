@@ -1,0 +1,89 @@
+import { ref } from 'vue'
+import { api } from './api.js'
+
+export const lineStates = { ready: '已通过', pending: '检测中', failed: '未通过' }
+export function lineState(line) {
+  return line.state || (line.available ? 'ready' : 'failed')
+}
+export function lineResult(line) {
+  return [lineStates[lineState(line)], line.reason].filter(Boolean).join(' · ')
+}
+export function lineCounts(channels) {
+  const counts = { ready: 0, pending: 0, failed: 0 }
+  for (const channel of channels) for (const line of channel.lines) counts[lineState(line)]++
+  return counts
+}
+export function summaryText(summary) {
+  return Object.entries(lineStates).map(([key, label]) => label + ' ' + summary[key]).join(' · ')
+}
+const official = [
+  { id: 'cctv_1', name: 'CCTV-1 综合', href: 'https://tv.cctv.com/live/cctv1/index.shtml' },
+  { id: 'cctv_13', name: 'CCTV-13 新闻', href: 'https://tv.cctv.com/live/cctv13/index.shtml' },
+]
+export function missingCctv(channels) {
+  return official.filter(station => !channels.some(row => row.id === station.id && row.lines.some(line => line.available)))
+}
+
+// Older servers omit rechecking. Allow 60s between samples plus reads and queueing.
+const pollMs = 5000
+const manualProbeReads = 90000 / pollMs
+export function useLiveCatalog({ request = api, onUpdate, all = false } = {}) {
+  const channels = ref([]), summary = ref(lineCounts([])), enabled = ref(false), showAll = ref(all)
+  const loading = ref(true), refreshing = ref(false), error = ref('')
+  let controller, timer, extraReads = 0, rechecking = false
+  function cancel() {
+    clearTimeout(timer)
+    controller?.abort()
+    refreshing.value = false
+  }
+  function clear() {
+    cancel()
+    loading.value = true
+    error.value = ''
+    channels.value = []
+    summary.value = lineCounts([])
+    enabled.value = false
+    showAll.value = all
+    rechecking = false
+    extraReads = 0
+  }
+  function schedule() {
+    if (!enabled.value || (!summary.value.pending && !rechecking && !extraReads)) return
+    timer = setTimeout(() => {
+      if (globalThis.document?.hidden) { schedule(); return }
+      if (extraReads) extraReads--
+      void refresh(showAll.value, true)
+    }, pollMs)
+  }
+  async function refresh(include = showAll.value, automatic = false) {
+    cancel()
+    const ctrl = controller = new AbortController()
+    refreshing.value = true
+    try {
+      const data = await request('/api/live/channels' + (include ? '?include_unavailable=true' : ''), {
+        signal: ctrl.signal, timeout: 15000,
+      })
+      if (ctrl.signal.aborted) return
+      error.value = ''
+      showAll.value = include
+      enabled.value = data.enabled
+      channels.value = data.channels
+      summary.value = data.summary || lineCounts(data.channels)
+      rechecking = !!data.rechecking
+      if (typeof data.rechecking === 'boolean') extraReads = 0
+      onUpdate?.(automatic)
+    } catch (err) {
+      if (!ctrl.signal.aborted) error.value = err.message
+    } finally {
+      if (!ctrl.signal.aborted) {
+        refreshing.value = loading.value = false
+        if (!error.value) schedule()
+      }
+    }
+  }
+  function afterProbe() {
+    extraReads = manualProbeReads
+    return refresh(showAll.value, true)
+  }
+  return { channels, summary, enabled, showAll, loading, refreshing, error, refresh, afterProbe, cancel, clear }
+}

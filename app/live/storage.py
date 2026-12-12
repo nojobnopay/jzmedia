@@ -37,6 +37,21 @@ def source(db, sid):
     return dict(row)
 
 
+def _summary():
+    return dict(ready=0, pending=0, failed=0)
+
+
+def _state(row, now):
+    # Playback feedback and a host approval alone cannot certify an advancing signal.
+    if not row["state"] or row["state"] == "pending" or row["checked_at"] < now - 21600:
+        return "pending", "等待检测直播信号"
+    if row["state"] == "failed":
+        return "failed", row["reason"]
+    if (row["cooldown_until"] or 0) > now:
+        return "failed", "最近播放中断，稍后重试"
+    return "ready", "已确认分片可读且直播在更新"
+
+
 def sources():
     with connection() as db:
         rows = db.execute("""SELECT s.id,s.name,s.kind,s.enabled,s.updated_at,s.error,s.pending,
@@ -44,8 +59,16 @@ def sources():
              AND l.host IN (SELECT value FROM json_each(s.hosts))) AS count
             FROM live_sources s ORDER BY s.rowid""")
         items = []
+        now = int(time.time())
         for row in rows:
             item = dict(row)
+            item["directory"] = {catalog.BUILTIN_ID: "iptv-org", catalog.DOMESTIC_ID: "domestic"}.get(item["id"])
+            item["summary"] = _summary()
+            for result in db.execute("""SELECT x.state,x.reason,x.checked_at,h.cooldown_until
+                    FROM live_lines l JOIN live_sources s ON l.source_id=s.id
+                    LEFT JOIN live_checks x ON x.line_id=l.id LEFT JOIN live_health h ON h.line_id=l.id
+                    WHERE s.id=? AND l.host IN (SELECT value FROM json_each(s.hosts))""", (item["id"],)):
+                item["summary"][_state(result, now)[0]] += 1
             item["enabled"] = bool(row["enabled"])
             item["pending_hosts"] = json.loads(item.pop("pending"))
             candidates = {}
@@ -97,7 +120,8 @@ def publish(sid, name, kind, address, playlist, *, previous=None, activate=False
         else:
             if db.execute("SELECT count(*) FROM live_sources").fetchone()[0] >= 16:
                 raise LiveError("live_source_limit", "最多添加 16 个直播来源")
-            allowed = playlist.hosts if kind != "builtin" else catalog.BUILTIN_HOSTS.intersection(playlist.hosts)
+            allowed = (catalog.BUILTIN_HOSTS.intersection(playlist.hosts)
+                       if kind == "builtin" and sid != catalog.DOMESTIC_ID else playlist.hosts)
             db.execute("""INSERT INTO live_sources(id,name,kind,address,hosts,pending,updated_at,attempted_at)
                           VALUES(?,?,?,?,?,?,?,?)""",
                        (sid, name, kind, encrypted, json.dumps(sorted(allowed)),
@@ -129,6 +153,9 @@ def patch_source(sid, active, hosts):
         db.execute("UPDATE live_sources SET enabled=?,hosts=?,pending=?,revision=revision+1 WHERE id=?",
                    (row["enabled"] if active is None else active, json.dumps(sorted(allowed)),
                     json.dumps(sorted(pending - allowed)), sid))
+        if hosts or active and not row["enabled"]:
+            db.execute("DELETE FROM live_checks WHERE line_id IN "
+                       "(SELECT id FROM live_lines WHERE source_id=?) AND state='failed'", (sid,))
 
 
 def delete_source(sid):
@@ -148,6 +175,7 @@ def record_pending(sid, host):
 
 _ACTIVE = """ FROM live_lines l JOIN live_sources s ON s.id=l.source_id
     LEFT JOIN live_health h ON h.line_id=l.id
+    LEFT JOIN live_checks x ON x.line_id=l.id
     WHERE s.enabled=1 AND l.host IN (SELECT value FROM json_each(s.hosts)) """
 
 
@@ -156,11 +184,11 @@ def _require_enabled(db):
         raise LiveError("live_disabled", "电视直播已关闭", 403)
 
 
-def channels(access):
+def channels(access, include_unavailable=False):
     with connection() as db:
         owner, mode, _ = _scope(db, access)
         if not enabled(db):
-            return {"enabled": False, "channels": []}
+            return {"enabled": False, "channels": [], "summary": _summary(), "rechecking": False}
         items = {}
         for row in db.execute("""SELECT c.*,w.favorite,w.last_played FROM live_channels c
             LEFT JOIN live_watch w ON w.channel_id=c.id AND w.owner=? AND w.mode=?
@@ -168,13 +196,21 @@ def channels(access):
             items[row["id"]] = {"id": row["id"], "name": row["name"], "group": row["category"],
                                 "aliases": json.loads(row["aliases"]), "favorite": bool(row["favorite"]),
                                 "last_played": row["last_played"] or 0, "lines": []}
-        now = time.time()
-        for row in db.execute("""SELECT l.id,l.channel_id,s.name,l.height,h.measured_height,h.cooldown_until"""
+        now = int(time.time())
+        summary = _summary()
+        rechecking = False
+        for row in db.execute("""SELECT l.id,l.channel_id,s.name,l.height,h.measured_height,h.cooldown_until,
+                              x.state,x.reason,x.checked_at,x.next_at,x.requested_at"""
                               + _ACTIVE + " ORDER BY s.rowid,l.ordinal"):
             lines = items[row["channel_id"]]["lines"]
+            state, reason = _state(row, now)
+            summary[state] += 1
+            if row["next_at"] == 0 and row["requested_at"]:
+                rechecking = True
             lines.append({"id": row["id"], "name": f"{row['name']} · {len(lines)+1}",
                           "height": row["measured_height"] or row["height"],
-                          "available": (row["cooldown_until"] or 0) <= now})
+                          "state": state, "reason": reason, "checked_at": row["checked_at"] or 0,
+                          "available": state == "ready"})
         entries = [item for item in items.values() if item["lines"]]
         next_number = 18
         for item in entries:
@@ -184,7 +220,12 @@ def channels(access):
             else:
                 item["number"] = next_number
                 next_number += 1
-        return {"enabled": True, "channels": sorted(entries, key=lambda row: row["number"])}
+        if not include_unavailable:
+            for item in entries:
+                item["lines"] = [line for line in item["lines"] if line["available"]]
+            entries = [item for item in entries if item["lines"]]
+        return {"enabled": True, "channels": sorted(entries, key=lambda row: row["number"]),
+                "summary": summary, "rechecking": rechecking}
 
 
 def favorite(access, channel, value):
@@ -203,17 +244,23 @@ def lines(access, channel):
     with connection() as db:
         _require_enabled(db)
         _scope(db, access)
-        return [dict(row) for row in db.execute("""SELECT l.*,s.hosts,s.revision,h.measured_height,
-            h.checked_at,h.cooldown_until,h.failures,h.startup_ms,h.speed""" + _ACTIVE +
-            "AND l.channel_id=? ORDER BY s.rowid,l.ordinal", (channel,))]
+        rows = db.execute("""SELECT l.*,s.hosts,s.revision,h.measured_height,
+            h.checked_at AS health_at,h.cooldown_until,h.failures,h.startup_ms,h.speed,x.state,x.reason,x.checked_at,x.next_at,x.requested_at"""
+            + _ACTIVE + "AND l.channel_id=? ORDER BY s.rowid,l.ordinal", (channel,))
+        now = int(time.time())
+        return [dict(row, verified=_state(row, now)[0] == "ready", checked_at=row["health_at"]) for row in rows]
 
 
-def validate(session):
+def validate(session, *, initial_revision=None):
     with connection() as db:
         _scope(db, session.access)
-        return enabled(db) and bool(db.execute("SELECT 1" + _ACTIVE +
+        row = db.execute("SELECT s.revision" + _ACTIVE +
             "AND l.id=? AND l.channel_id=? AND s.id=?", (session.line_id, session.channel_id,
-                                                        session.source_id)).fetchone())
+                                                        session.source_id)).fetchone()
+        # A route change may have revoked sessions just before this one was
+        # registered. Once opened, ordinary directory refreshes can keep it.
+        return bool(row and enabled(db) and (initial_revision is None or session.checked_at
+                                              or row["revision"] == initial_revision))
 
 
 def feedback(session, event, height=None, startup_ms=None):
@@ -240,16 +287,16 @@ def _failure(db, lid, now, hard):
         cooldown_until=max(cooldown_until, excluded.cooldown_until+min(240,failures*?)),
         failures=min(10,failures+1)""", (lid, now, now + delay, delay))
 
+    if hard:
+        # A failed tune should be checked again soon, before the normal 3h interval.
+        db.execute("""UPDATE live_checks SET next_at=min(next_at,?),state='failed',reason='最近播放中断，等待复测'
+                      WHERE line_id=? AND state='ready'""", (now + delay, lid))
 
-def sample_result(line, success, speed, started):
+
+def connection_failed(line, started):
     with connection(True) as db:
         if not db.execute("SELECT 1" + _ACTIVE + " AND l.id=? AND s.revision=? AND coalesce(h.checked_at,0)<?",
                           (line["id"], line["revision"], started)).fetchone() or not enabled(db):
             return
         now = int(time.time())
-        if success:
-            db.execute("""INSERT INTO live_health(line_id,checked_at,speed) VALUES(?,?,?)
-                ON CONFLICT(line_id) DO UPDATE SET checked_at=excluded.checked_at,speed=excluded.speed,
-                cooldown_until=0,failures=0""", (line["id"], now, speed))
-        else:
-            _failure(db, line["id"], now, True)
+        _failure(db, line["id"], now, True)

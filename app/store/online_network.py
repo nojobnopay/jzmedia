@@ -17,6 +17,7 @@ from .online import OnlineNotFound, _source, source_revision
 
 
 DEFAULT_KEY = "online_network_default"
+LIVE_KEY = "live_network"
 _PROFILE_FIELDS = ("name", "mode", "proxy_url", "connect_timeout_seconds",
                    "read_timeout_seconds", "max_connections", "ca_file", "ca_dir")
 
@@ -103,7 +104,7 @@ def create_network_profile(values: dict) -> dict:
     return _public_profile(record)
 
 
-def update_network_profile(profile_id: str, changes: dict) -> dict:
+def update_network_profile(profile_id: str, changes: dict, *, on_live_change=None) -> dict:
     patch = NetworkProfilePatch.model_validate(changes).model_dump(mode="python", exclude_unset=True)
     with _connection(write=True) as connection:
         row = connection.execute("SELECT * FROM network_profiles WHERE id=?", (profile_id,)).fetchone()
@@ -136,6 +137,13 @@ def update_network_profile(profile_id: str, changes: dict) -> dict:
                                           "read_timeout_seconds", "max_connections", "ca_file", "ca_dir", "revision",
                                           "updated_at", "id")),
         )
+        route_changed = (encrypted != previous["credentials_encrypted"]
+                         or any(record[k] != previous[k] for k in _PROFILE_FIELDS if k != "name"))
+        live_changed = route_changed and _live_references(connection, profile_id)
+        if live_changed:
+            invalidate_live_network(connection)
+    if live_changed and on_live_change:
+        on_live_change()
     return _public_profile(record)
 
 
@@ -154,6 +162,37 @@ def _application(connection):
         return {"rule": rule.model_dump(mode="json"), "revision": value["revision"]}
     except (ValueError, TypeError):
         raise ValueError("在线默认网络配置无效") from None
+
+
+def live_network_rule(connection) -> NetworkRule:
+    row = connection.execute("SELECT value FROM app_settings WHERE key=?", (LIVE_KEY,)).fetchone()
+    if row is None:
+        return NetworkRule()
+    rule = NetworkRule.model_validate_json(row["value"])
+    if "mode" not in rule.model_fields_set or (rule.mode == "direct" and rule.profile_id is not None):
+        raise ValueError("直播网络配置无效")
+    return rule
+
+
+def _live_references(connection, profile_id=None):
+    """A None profile checks whether a service default change affects live TV."""
+    try:
+        rule = live_network_rule(connection)
+        if profile_id is None:
+            return rule.mode == "inherit"
+        if rule.mode == "inherit":
+            return _application(connection)["rule"]["profile_id"] == profile_id
+        return rule.profile_id == profile_id
+    except ValueError:
+        # Discard stale evidence without blocking repair of damaged settings.
+        return True
+
+
+def invalidate_live_network(connection):
+    # Invalidate in-flight checks in the same transaction as the route change.
+    connection.execute("DELETE FROM live_checks")
+    connection.execute("DELETE FROM live_health")
+    connection.execute("UPDATE live_sources SET revision=revision+1")
 
 
 def _source_policy(connection, source_id):
@@ -187,7 +226,7 @@ def get_online_network_default() -> dict:
         return current
 
 
-def update_online_network_default(rule: dict) -> dict:
+def update_online_network_default(rule: dict, *, on_live_change=None) -> dict:
     candidate = NetworkRule.model_validate(rule)
     if candidate.mode == "inherit":
         raise ValueError("应用默认网络不能继续继承")
@@ -205,6 +244,11 @@ def update_online_network_default(rule: dict) -> dict:
             " ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
             (DEFAULT_KEY, json.dumps(updated), int(time.time())),
         )
+        live_changed = current.get("rule") != normalized and _live_references(connection)
+        if live_changed:
+            invalidate_live_network(connection)
+    if live_changed and on_live_change:
+        on_live_change()
     return updated
 
 
@@ -246,6 +290,8 @@ def delete_network_profile(profile_id: str) -> None:
         default = _application(connection)
         if default["rule"]["profile_id"] == profile_id:
             raise NetworkConflict("网络档案正在被引用")
+        if live_network_rule(connection).profile_id == profile_id:
+            raise NetworkConflict("直播正在使用该代理")
         for row in connection.execute("SELECT rules_json FROM online_network_policies"):
             try:
                 policy = SourceNetworkPolicy.model_validate(json.loads(row["rules_json"])).model_dump(mode="json")

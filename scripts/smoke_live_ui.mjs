@@ -24,12 +24,27 @@ async function check(width) {
   const names = ['CCTV-1 综合', 'CCTV-13 新闻', '江苏卫视', '浙江卫视', '模拟本地频道'.repeat(5),
     ...Array.from({ length: 18 }, (_, i) => '地方测试台 ' + (i + 1))]
   const channels = names.map((name, index) => ({
-    id: 'ch_' + index, number: index + 1, name, group: ['央视', '央视', '卫视', '卫视'][index] || '地方台',
+    id: ['cctv_1', 'cctv_13'][index] || 'ch_' + index, number: index + 1, name, group: ['央视', '央视', '卫视', '卫视'][index] || '地方台',
     aliases: index ? [] : ['中央一台'], favorite: false, last_played: 0,
     lines: [{ id: 'a', name: '演示线路一', height: 1080, available: true }, { id: 'b', name: '演示线路二', height: 720, available: true }],
   }))
-  let mode = 'normal', serial = 0
+  let mode = 'normal', serial = 0, phase = 'regular'
   const settings = { enabled: false, sources: [] }
+  const network = { mode: 'inherit', profile_id: null, profiles: [{ id: 'test_proxy', name: '演示网络' }], effective: 'direct' }
+  function listing(all) {
+    const summary = { ready: 0, pending: 0, failed: 0 }
+    const items = channels.map((row, index) => {
+      const lines = row.lines.map(line => {
+        const blocked = index === 3 && line.id === 'b' || index === channels.length - 2
+        const state = phase === 'regular' ? (blocked ? 'failed' : 'ready') : phase
+        summary[state]++
+        return { ...line, state, available: state === 'ready', checked_at: 1760000000,
+          reason: state === 'failed' ? '演示线路连接超时' : '' }
+      }).filter(line => all || line.available)
+      return { ...row, lines }
+    }).filter(row => row.lines.length)
+    return { enabled: settings.enabled, channels: items, summary }
+  }
   await page.addInitScript(() => {
     // Native HLS events only. Real decoding is covered separately.
     Object.defineProperties(HTMLVideoElement.prototype, {
@@ -55,13 +70,25 @@ async function check(width) {
     if (!key.startsWith('/api/live/')) return route.fulfill({ json: fixture.api(url, method, data) ?? {} })
     calls.push({ key, method, data })
     let result = settings
-    if (key === '/api/live/channels') result = { enabled: settings.enabled, channels }
+    if (key === '/api/live/channels') result = listing(url.searchParams.get('include_unavailable') === 'true')
+    else if (key === '/api/live/network') {
+      if (method === 'PATCH') Object.assign(network, data, { effective: data.mode === 'profile' ? 'proxy' : 'direct' })
+      result = network
+    } else if (key === '/api/live/network/compare') {
+      result = { direct: { ok: false, ms: 6000, reason: '直连测试超时' }, proxy: { ok: true, ms: 51, reason: '读取分片成功' } }
+    } else if (key.endsWith('/probe')) result = { started: true }
+    else if (key === '/api/live/sources/domestic') {
+      settings.enabled = true
+      settings.sources.push({ id: 's0', kind: 'builtin', directory: 'domestic', name: '精选测试目录', updated_at: 1760000000,
+        count: 2, summary: { ready: 1, pending: 0, failed: 1 }, enabled: true, pending_hosts: [] })
+    }
     else if (key === '/api/live/sources/builtin') {
       settings.enabled = true
       settings.sources.push({ id: 's1', kind: 'builtin', name: '公开目录', updated_at: 1760000000,
-        count: channels.length, enabled: true, pending_hosts: ['video.test', 'other.test'], pending_channels: { 'video.test': names.slice(0, 7) } })
+        count: channels.length, summary: listing(true).summary, enabled: true, pending_hosts: ['video.test', 'other.test'], pending_channels: { 'video.test': names.slice(0, 7) } })
     } else if (key === '/api/live/sources/s1') {
-      settings.sources[0].pending_hosts = settings.sources[0].pending_hosts.filter(host => !data.allow_hosts.includes(host))
+      const source = settings.sources.find(item => item.id === 's1')
+      source.pending_hosts = source.pending_hosts.filter(host => !data.allow_hosts.includes(host))
     } else if (key === '/api/live/sources/preview') result = { ticket: 'fake-ticket', channels, skipped: 1, hosts: ['test.example'] }
     else if (key === '/api/live/sources' && method === 'POST') {
       settings.sources.push({ id: 's2', kind: 'file', name: '自定义频道', updated_at: 1760000000, count: 5, enabled: true, pending_hosts: [] })
@@ -83,7 +110,15 @@ async function check(width) {
   try {
     await page.goto(root + '/live')
     await page.getByText('电视直播尚未启用').waitFor()
+    assert.equal(await page.locator('.live-official a').count(), 0)
     await page.getByRole('link', { name: '打开电视直播设置' }).click()
+    await click('启用精选频道')
+    const domestic = page.locator('article.live-source-row').filter({ hasText: '精选测试目录' })
+    await domestic.waitFor()
+    assert.equal(await domestic.getByRole('button', { name: '刷新' }).count(), 0)
+    await domestic.getByRole('button', { name: '检测来源' }).click()
+    await page.getByText('已请求检测，结果将自动更新。').waitFor()
+    assert.ok(calls.some(c => c.key === '/api/live/sources/s0/probe'))
     await click('一键启用国内频道')
     await page.getByText('公开目录').waitFor()
     await capture('settings')
@@ -105,7 +140,46 @@ async function check(width) {
     await click('确认导入并启用')
     await page.getByText('自定义频道', { exact: true }).waitFor()
     assert.deepEqual(calls.find(c => c.key === '/api/live/sources' && c.method === 'POST').data, { ticket: 'fake-ticket' })
+    await page.getByLabel('查找频道').fill('浙江')
+    await page.getByLabel('检测状态').selectOption('failed')
+    await page.getByText('未通过 · 演示线路连接超时').waitFor()
+    await capture('checks')
+    await click('重新检测')
+    await page.getByText('已请求检测，结果将自动更新。').waitFor()
+    assert.ok(calls.some(c => c.key === '/api/live/channels/ch_3/probe'))
+    await click('对照测试')
+    assert.ok(await page.getByRole('button', { name: '开始测试' }).isDisabled())
+    await page.getByLabel('测试代理').selectOption('test_proxy')
+    await click('开始测试')
+    await page.getByText('直连测试超时').waitFor()
+    await page.getByText('读取分片成功').waitFor()
+    await capture('compare')
+    assert.deepEqual(calls.find(c => c.key === '/api/live/network/compare').data, { channel_id: 'ch_3', line_id: 'b', profile_id: 'test_proxy' })
+    assert.ok(!calls.some(c => c.key === '/api/live/network' && c.method === 'PATCH'))
+    await page.getByRole('dialog').getByRole('button', { name: '返回' }).click()
+    await page.locator('#live-mode').selectOption('profile')
+    await page.locator('#live-profile').selectOption('test_proxy')
+    await click('保存直播网络')
+    await page.getByText('已保存直播网络。').waitFor()
+    assert.deepEqual(calls.find(c => c.key === '/api/live/network' && c.method === 'PATCH').data, { mode: 'profile', profile_id: 'test_proxy' })
+    phase = 'pending'
     await page.getByRole('link', { name: '前往直播' }).click()
+    await page.getByText('正在检测直播线路').waitFor()
+    assert.equal(serial, 0)
+    assert.deepEqual(await page.locator('.live-official a').evaluateAll(links => links.map(link => link.href)),
+      ['https://tv.cctv.com/live/cctv1/index.shtml', 'https://tv.cctv.com/live/cctv13/index.shtml'])
+    phase = 'regular'
+    if (width !== 390) await click('刷新频道')
+    await page.locator('.live-on').waitFor({ timeout: 9000 })
+    assert.equal(await page.locator('.live-official a').count(), 0)
+    assert.equal(await page.locator('.live-row').count(), channels.length - 1)
+    await click('显示全部线路')
+    await page.getByText('地方测试台 17', { exact: true }).waitFor()
+    await page.getByText('演示线路二 · 未通过 · 演示线路连接超时').first().waitFor()
+    await capture('unavailable')
+    await click('只看已通过')
+    await page.getByText('地方测试台 17', { exact: true }).waitFor({ state: 'hidden' })
+    assert.equal(serial, 1)
     await page.locator('.live-on').waitFor()
     await capture('live')
     const nav = page.locator('.nav-channels a')
@@ -140,6 +214,17 @@ async function check(width) {
     await page.getByText('播放直播').waitFor()
     assert.ok(calls.some(c => c.method === 'DELETE'))
     assert.ok(calls.some(c => c.key.endsWith('/feedback') && c.data.height === 1080))
+    phase = 'failed'
+    const sessionsBefore = serial
+    await page.reload()
+    await page.getByText('暂无通过检测的频道').waitFor()
+    await click('显示全部线路')
+    await page.getByText('地方测试台 17', { exact: true }).waitFor()
+    assert.equal(serial, sessionsBefore)
+    await page.getByRole('button', { name: '尝试播放演示线路二' }).first().click()
+    await page.locator('.live-on').waitFor()
+    assert.equal(calls.filter(c => c.key === '/api/live/sessions').at(-1).data.line_id, 'b')
+    await click('停止播放')
     mode = 'children'
     const before = calls.length
     await page.reload()

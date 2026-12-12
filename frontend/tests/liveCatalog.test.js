@@ -1,0 +1,115 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as Vue from 'vue'
+import { initialChannel } from '../src/livePlayback.js'
+import { lineCounts, lineResult, missingCctv, summaryText, useLiveCatalog } from '../src/liveCatalog.js'
+import { loadSfc } from './helpers/loadSfc.js'
+import { deferred, flush, nodeText, renderHarness } from './helpers/renderHarness.js'
+
+const line = state => ({ id: state, name: '线路', available: state === 'ready', state, reason: state === 'failed' ? '连接超时' : '' })
+const channel = (id, state) => ({ id, name: '测试一台', aliases: [], lines: [line(state)] })
+const feed = (channels, summary = lineCounts(channels)) => ({ enabled: true, channels, summary })
+test('pending and failed lines are manual only and never hide external CCTV options', () => {
+  const channels = [channel('cctv_1', 'pending'), channel('cctv_13', 'failed')]
+  assert.equal(initialChannel(channels), undefined)
+  assert.equal(summaryText(lineCounts(channels)), '已通过 0 · 检测中 1 · 未通过 1')
+  assert.equal(lineResult(channels[1].lines[0]), '未通过 · 连接超时')
+  assert.equal(missingCctv(channels).length, 2)
+  channels[0].lines.push(line('ready'))
+  assert.deepEqual(missingCctv(channels).map(item => item.href), ['https://tv.cctv.com/live/cctv13/index.shtml'])
+  assert.equal(initialChannel(channels), channels[0])
+})
+test('poll pending results without overlapping requests, stop after checks and ignore late data', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const pending = deferred(), late = deferred()
+  const results = [feed([], { ready: 0, pending: 1, failed: 0 }), pending.promise, late.promise]
+  const paths = [], updates = []
+  const catalog = useLiveCatalog({
+    request: async path => { paths.push(path); return results.shift() },
+    onUpdate: automatic => updates.push(automatic),
+  })
+  await catalog.refresh()
+  t.mock.timers.tick(15000)
+  assert.deepEqual(paths, ['/api/live/channels', '/api/live/channels'])
+  assert.equal(catalog.loading.value, false)
+  pending.resolve(feed([channel('one', 'ready')]))
+  await flush()
+  assert.equal(catalog.channels.value[0].id, 'one')
+  t.mock.timers.tick(15000)
+  assert.equal(paths.length, 2)
+  const previous = catalog.refresh(true)
+  catalog.clear()
+  late.resolve(feed([channel('old', 'ready')]))
+  await previous
+  assert.equal(paths.at(-1), '/api/live/channels?include_unavailable=true')
+  assert.deepEqual(catalog.channels.value, [])
+  assert.deepEqual(updates, [false, true])
+})
+test('poll ready lines throughout rechecks and stop as soon as they finish', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let count = 0, rechecking = true
+  const catalog = useLiveCatalog({ request: async () => {
+    count++
+    return { ...feed([channel('one', rechecking ? 'ready' : 'failed')]), rechecking }
+  } })
+  await catalog.afterProbe()
+  for (let i = 0; i < 21; i++) { t.mock.timers.tick(5000); await flush() }
+  assert.equal(count, 22)
+  assert.equal(catalog.summary.value.pending, 0)
+  rechecking = false
+  t.mock.timers.tick(5000); await flush()
+  assert.equal(catalog.summary.value.failed, 1)
+  t.mock.timers.tick(10000); await flush()
+  assert.equal(count, 23)
+  await catalog.afterProbe()
+  t.mock.timers.tick(10000); await flush()
+  assert.equal(count, 24)
+})
+test('refresh failure preserves prior list and filters, older servers have bounded probe polling', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let count = 0
+  const catalog = useLiveCatalog({ request: async () => {
+    if (++count === 2) throw new Error('刷新失败')
+    return feed([channel('one', count > 15 ? 'failed' : 'ready')])
+  } })
+  await catalog.refresh()
+  await catalog.refresh(true)
+  assert.equal(catalog.showAll.value, false)
+  assert.equal(catalog.channels.value[0].id, 'one')
+  assert.equal(catalog.error.value, '刷新失败')
+  await catalog.afterProbe()
+  for (let i = 0; i < 20; i++) { t.mock.timers.tick(5000); await flush() }
+  assert.equal(catalog.summary.value.failed, 1)
+  assert.equal(count, 21)
+  assert.equal(catalog.error.value, '')
+})
+test('comparison needs an explicit profile and cannot change the saved live network', async t => {
+  const calls = []
+  const api = async (path, opts) => {
+    calls.push({ path, body: opts.body && JSON.parse(opts.body), method: opts.method })
+    if (path.endsWith('/compare')) return { direct: { ok: false, ms: 4000, reason: '直连超时' }, proxy: { ok: true, ms: 82, reason: '分片可用' } }
+    return { mode: 'inherit', profile_id: null, effective: 'direct', profiles: [{ id: 'profile', name: '共享代理' }] }
+  }
+  const component = await loadSfc(new URL('../src/components/LiveChecks.vue', import.meta.url), {
+    vue: { ...Vue, vModelText: {}, vModelSelect: {} },
+    '../api.js': { api },
+    './JzDialog.vue': { default: { setup: (_, { slots }) => () => Vue.h('section', [...slots.default(), ...slots.footer()]) } },
+  })
+  const ui = renderHarness(component, feed([channel('cctv_1', 'failed')]))
+  t.after(() => ui.app.unmount())
+  const button = name => ui.find(node => node.type === 'button' && nodeText(node) === name)
+  await flush()
+  assert.match(ui.text(), /未通过 · 连接超时/)
+  button('对照测试').props.onClick()
+  await flush()
+  assert.ok(button('开始测试').props.disabled)
+  ui.find(node => node.props.id === 'live-test-profile').props['onUpdate:modelValue']('profile')
+  await flush()
+  button('开始测试').props.onClick()
+  await flush()
+  assert.match(ui.text(), /直连超时/)
+  assert.match(ui.text(), /分片可用/)
+  assert.equal(calls.length, 2)
+  assert.deepEqual(calls[1], { path: '/api/live/network/compare', method: 'POST',
+    body: { channel_id: 'cctv_1', line_id: 'failed', profile_id: 'profile' } })
+})

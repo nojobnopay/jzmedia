@@ -26,6 +26,8 @@ def main(base, adaptive=False):
     from app.live import catalog, sources, storage, gateway
     from app.main import app
 
+    primary_failed = threading.Event()
+
     class Handler(SimpleHTTPRequestHandler):
         extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".ts": "video/mp2t",
                           ".m3u8": "application/vnd.apple.mpegurl"}
@@ -37,13 +39,15 @@ def main(base, adaptive=False):
             pass
 
         def do_GET(self):
-            if self.path == "/offline.m3u8":
-                self.send_error(403)
-            else:
-                try:
-                    super().do_GET()
-                except (BrokenPipeError, ConnectionResetError):
-                    pass  # A cancelled tune can interrupt an in-flight segment.
+            if self.path == "/primary.m3u8":
+                if primary_failed.is_set():
+                    self.send_error(403)
+                    return
+                self.path = "/hd.m3u8" if adaptive else "/stream.m3u8"
+            try:
+                super().do_GET()
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # A cancelled tune can interrupt an in-flight segment.
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as upstream:
         threading.Thread(target=upstream.serve_forever, daemon=True).start()
@@ -71,7 +75,7 @@ def main(base, adaptive=False):
 #EXTINF:-1,测试一台
 http://live.invalid:{port}/master.m3u8
 #EXTINF:-1,测试二台 (1080p)
-http://live.invalid:{port}/offline.m3u8
+http://live.invalid:{port}/primary.m3u8
 #EXTINF:-1,测试二台 (720p)
 http://live.invalid:{port}/stream.m3u8
 """
@@ -109,6 +113,11 @@ http://live.invalid:{port}/stream.m3u8
             async def stats(request, call_next):
                 if request.url.path == "/api/fixture-live-stats":
                     return JSONResponse(gateway.registry.stats())
+                if request.method == "POST" and request.url.path == "/api/fixture-live-fail":
+                    # Keep the approved source and both successful checks intact.
+                    # The real player must discover the outage at tune time.
+                    primary_failed.set()
+                    return JSONResponse({"primary_failed": True})
                 return await call_next(request)
 
             with socket.socket() as listener:

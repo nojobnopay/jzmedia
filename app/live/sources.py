@@ -9,11 +9,13 @@ import uuid
 from .. import secrets as credentials
 from ..network.client import NetworkRequestError, create_client
 from ..network.guard import NetworkOperation, NetworkOperationError, operation_context
+from ..network.models import NetworkRule, SourceNetworkPolicy
 from ..network.policy import NetworkPolicyError
 from ..network.targets import TargetPolicy, TargetPolicyError
 from ..online import diagnostic_probes
-from ..store.online_network import online_network_snapshot
-from . import LiveError, catalog, gateway, storage
+from ..store.online import OnlineNotFound
+from ..store.online_network import live_network_rule, online_network_snapshot
+from . import LiveError, catalog, domestic, gateway, storage
 
 
 _tickets = {}
@@ -48,11 +50,17 @@ class MediaTargets(TargetPolicy):
             raise
 
 
-def network_client(sid, hosts, purpose):
-    with storage.connection() as db:
-        state = online_network_snapshot(db, sid, candidate={"id": sid})
+def network_client(sid, hosts, purpose, *, route=None):
+    try:
+        with storage.connection() as db:
+            rule = live_network_rule(db) if route is None else NetworkRule.model_validate(route)
+            state = online_network_snapshot(db, sid, candidate={"id": sid},
+                                            candidate_policy=SourceNetworkPolicy(default=rule))
+    except (ValueError, OnlineNotFound):
+        raise NetworkPolicyError("invalid_network_configuration") from None
     policy = diagnostic_probes.snapshot(state, purpose)
-    targets = MediaTargets if purpose == "media" else TargetPolicy
+    # A temporary comparison cannot add unapproved CDN hosts to the review queue.
+    targets = MediaTargets if purpose == "media" and route is None else TargetPolicy
     return create_client(policy, targets=targets(sid, list(hosts), dns_timeout_seconds=3))
 
 
@@ -117,7 +125,8 @@ def refresh(sid, *, builtin=False):
         if builtin:
             previous = (storage.source(db, sid) if db.execute("SELECT 1 FROM live_sources WHERE id=?", (sid,)).fetchone()
                         else None)
-            address, name, kind = catalog.BUILTIN_URL, "国内公开频道", "builtin"
+            address, name, kind = (("", "国内电视台精选", "builtin") if sid == catalog.DOMESTIC_ID
+                                   else (catalog.BUILTIN_URL, "国内公开频道", "builtin"))
         else:
             previous = storage.source(db, sid)
             if previous["kind"] == "file" or not previous["enabled"] or not storage.enabled(db):
@@ -130,7 +139,7 @@ def refresh(sid, *, builtin=False):
             db.execute("UPDATE live_sources SET enabled=1,revision=revision+1 WHERE id=?", (sid,))
         return
     try:
-        playlist = download(sid, address, kind == "builtin")
+        playlist = domestic.playlist() if sid == catalog.DOMESTIC_ID else download(sid, address, kind == "builtin")
         storage.publish(sid, name, kind, address, playlist, previous=previous, activate=builtin)
     except LiveError as exc:
         if previous:

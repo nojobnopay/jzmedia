@@ -80,14 +80,29 @@ outline: 2
 | 接口 | 用途 |
 | --- | --- |
 | `GET /sources`、`PATCH /settings` | 管理员读取来源、更新总开关 `enabled` |
-| `POST /sources/builtin` | 启用国内目录和总开关 |
+| `POST /sources/domestic`、`POST /sources/builtin` | 分别启用随版本附带的国内电视台精选、iptv-org 中国区目录。两者独立，任一操作都会开启直播 |
 | `POST /sources/preview`、`POST /sources` | 提交名称 `name` 及 `url` 或 `content`。核对频道和主机后，用同一观看身份提交一次性 `ticket` |
 | `PATCH /sources/{id}`、`POST /sources/{id}/refresh`、`DELETE /sources/{id}` | 修改 `enabled`、批准待审的 `allow_hosts`、立即刷新或移除来源 |
-| `GET /channels` | 返回总开关及获准频道，包含分组、台号、别名、收藏、最近观看和线路。线路的 `available` 表示未处于冷却期 |
-| `PUT /channels/{id}/favorite`、`POST /channels/{id}/probe` | 更新收藏 `enabled` 或启动有限的后台测速 |
+| `GET /channels` | 返回总开关及频道的分组、台号、别名、收藏、最近观看和线路。默认只返回有可用线路的频道及其可用线路 |
+| `PUT /channels/{id}/favorite` | 提交目标状态 `enabled`，返回 `favorite` |
+| `POST /channels/{id}/probe`、`POST /sources/{id}/probe` | 请求后台复检一个频道或整个来源。整源复检需要管理权限 |
+| `GET /network`、`PATCH /network` | 管理员读取或更新直播专用的连接方式 |
+| `POST /network/compare` | 管理员对同一条已批准的线路分别测试直连和指定代理 |
 | `POST /sessions` | 用 `channel_id`、可选 `line_id`、`quality`（auto、hd、smooth）和 `exclude_line_ids` 创建会话。返回频道、线路、会话标识及同源 HLS 地址 |
 | `GET/HEAD /sessions/{id}/media`、`GET/HEAD /sessions/{id}/resources/{rid}` | 读取主清单以及会话专属子清单或分片 |
 | `POST /sessions/{id}/feedback`、`DELETE /sessions/{id}` | 上报 `event`（playing、stall、failed），可带 `height` 及 `startup_ms`。退出时删除本机会话 |
+
+### 直播来源和线路状态
+
+- `GET /sources` 的每个来源有 `directory`，精选为 `domestic`，社区目录为 `iptv-org`，自定义订阅和文件为 `null`。`count` 按获准主机上的频道去重计数。`pending_hosts` 和 `pending_channels` 用于审核新主机。
+- 每个来源的 `summary` 及直播开启时 `GET /channels` 顶层的 `summary` 均按线路统计 `ready`、`pending`、`failed`。后者统计所有已启用来源中获准的线路，在列表过滤前计数。手动复检仍在排队或执行时，顶层 `rechecking` 为真。直播关闭时 `enabled` 和 `rechecking` 为假，列表为空，三项计数为零。
+- `GET /channels?include_unavailable=true` 另列待检和失败线路，不放宽主机审批。线路包含 `state`、`reason`、`checked_at`（Unix 秒，未检测为 0），只有 `state=ready` 时 `available` 为真。旧服务端可能只提供 `available`，客户端需兼容缺少检测字段和汇总的响应。
+- 复检返回 `{"started":true}` 表示已提交请求。30 秒内的重复请求会合并，没有新增待检任务时返回 `{"started":false}`。结果从频道接口读取，判定规则见[直播线路检测](playback.md#直播线路检测)。
+
+### 直播网络
+
+- `PATCH /network` 提交 `mode`，取值为 `inherit`（跟随服务默认）、`direct` 或 `profile`。仅 `profile` 需要指定已保存的共享代理 `profile_id`。读写均返回 `mode`、`profile_id`、可选代理 `profiles`（仅含 `id` 和 `name`）与实际连接方式 `effective`（`direct` 或 `proxy`）。
+- `POST /network/compare` 提交 `channel_id`、`line_id`、`profile_id`，结果中的 `direct` 和 `proxy` 各含 `ok`、耗时 `ms` 和 `reason`。测试不接受任意 URL，不保存连接方式，也不更新线路检测结果。
 
 ## 在线来源配置
 
@@ -167,7 +182,7 @@ outline: 2
 
 档案必需 `name`、`mode`。`proxy` 档案还需 `proxy_url`；账号密码使用只写的 `username/password` 字段，不能嵌在地址中。可配置连接/读取超时、每池连接数和 CA 路径；完整参数范围及凭据更新语义见[配置参考](../getting-started/configuration.md#在线来源的网络策略)。未知字段、显式 `null`、错误类型或不匹配的档案引用返回 `422`，不存在的来源或档案返回 `404`。错误不反射提交的凭据或地址。
 
-每次 `POST` 创建独立档案，不按名称或地址去重；复用时引用已有 ID，编辑时对该 ID 发起 `PATCH`。档案可被多个来源及应用默认共用，更新会影响后续采用它的新网络快照。`DELETE` 的引用检查包括来源默认、各用途规则和应用默认；即使某条规则当前未被采用或其来源停用，保存的引用仍需先解除。界面的空白认证字段表示省略对应 `PATCH` 字段，与 API 显式提交空串替换的含义不同。
+每次 `POST` 创建独立档案，不按名称或地址去重。复用时引用已有 ID，编辑时对该 ID 发起 `PATCH`。档案可被多个来源、应用默认及[电视直播](#电视直播)共用。更新会影响后续采用它的新网络快照，改变直播正在使用的网络连接还会撤销直播会话。`DELETE` 检查来源默认、各用途规则、应用默认和直播网络的引用。即使规则当前未被采用或来源停用，保存的引用仍需先解除。界面的空白认证字段表示省略对应 `PATCH` 字段，与 API 显式提交空串替换的含义不同。
 
 规则格式为 `{mode:"inherit"|"direct"|"proxy",profile_id:null|"np_..."}`；`inherit` 不能带档案，`proxy` 必须引用代理档案，`direct` 可不带档案或引用直连档案。例如将 API 设为代理、媒体设为直连时，提交两个对应用途规则；其它用途保持继承。
 

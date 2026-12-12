@@ -64,6 +64,7 @@ test('deleting a referenced proxy shows a recovery action and retains the profil
   assert.equal(requests.length, 0)
   await click(ui, '确认删除')
   assert.equal(state.profiles.length, 1)
+  assert.match(ui.text(), /直播网络、来源网络规则或服务默认/)
   assert.match(ui.text(), /请先将相关连接改为直连或其它代理/)
   assert.equal(ui.text().includes('private upstream'), false)
 })

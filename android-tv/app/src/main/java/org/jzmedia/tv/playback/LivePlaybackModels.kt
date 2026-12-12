@@ -1,5 +1,9 @@
 package org.jzmedia.tv.playback
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import org.jzmedia.tv.data.LiveCatalog
 import org.jzmedia.tv.data.LiveChannel
 import org.jzmedia.tv.data.LiveQuality
 
@@ -24,9 +28,46 @@ internal data class LivePlaybackState(
     val error: String? = null,
     val favoritePending: Boolean = false,
     val notice: String = "",
+    val checking: Boolean = false,
+    val refreshing: Boolean = false,
+    val catalogNote: String = "",
+    val retained: LiveChannel? = null,
 ) {
-    val channel get() = channels.firstOrNull { it.id == selected }
+    val channel get() = channels.firstOrNull { it.id == selected } ?: retained?.takeIf { it.id == selected }
     val resolution get() = if (width > 0 && height > 0) "$width × $height" else ""
+
+    /** A catalog update is independent of the playing session, even if its channel left the list. */
+    fun withCatalog(catalog: LiveCatalog): LivePlaybackState {
+        val pending = catalog.summary?.pending ?: 0
+        val failed = catalog.summary?.failed ?: 0
+        val note = when {
+            pending > 0 -> "还有 $pending 条线路正在检测，可稍后刷新频道。"
+            failed > 0 -> "$failed 条线路检测失败，可在网页设置的“电视直播”查看原因。"
+            else -> "当前有 ${catalog.channels.size} 个可用频道。"
+        }
+        val keep = channel?.takeUnless { old -> catalog.channels.any { it.id == old.id } }
+        return copy(channels = catalog.channels, retained = keep?.copy(lines = emptyList()),
+            checking = false, refreshing = false, catalogNote = note)
+    }
+}
+
+internal fun LiveCatalog.emptyMessage(): String = when {
+    !enabled -> "直播未开启，请先在网页设置的“电视直播”中开启。"
+    (summary?.failed ?: 0) > 0 -> "目前没有通过检测的线路，请在网页设置的“电视直播”检查失败原因。"
+    else -> "暂无可用频道，请在网页设置的“电视直播”中添加或检查直播源。"
+}
+
+/** Only poll before first tune. A ready channel always wins over pending checks for other lines. */
+internal suspend fun awaitLiveCatalog(fetch: suspend () -> LiveCatalog, onChecking: (Int) -> Unit,
+                                      wait: suspend () -> Unit = { delay(5000) }): LiveCatalog {
+    while (true) {
+        val catalog = fetch()
+        currentCoroutineContext().ensureActive()
+        val pending = catalog.summary?.pending ?: 0
+        if (!catalog.enabled || catalog.channels.isNotEmpty() || pending <= 0) return catalog
+        onChecking(pending)
+        wait()
+    }
 }
 
 private fun normalizedName(value: String) = value.lowercase().filter { it.isLetterOrDigit() }

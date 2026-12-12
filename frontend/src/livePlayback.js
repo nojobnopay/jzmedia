@@ -16,7 +16,7 @@ export function channelsIn(rows, group, term) {
 export function initialChannel(rows) {
   const ready = rows.filter(row => row.lines.some(line => line.available))
   return channelsIn(ready, '最近', '')[0] ||
-    ready.find(row => /^cctv1(?!\d)/.test(normalized(row.name))) || ready[0] || rows[0]
+    ready.find(row => /^cctv1(?!\d)/.test(normalized(row.name))) || ready[0]
 }
 export function adjacentChannel(rows, id, delta) {
   const index = rows.findIndex(row => row.id === id)
@@ -127,13 +127,15 @@ export function useLivePlayback(video, { request = api, loadHls = () => import('
       const failed = line.value || requestedLine
       if (failed && recover) attempt.finalReport = feedback('failed')
       retire()
-      const alternative = row.lines.some(l => l.id !== failed && !excluded.has(l.id))
+      const alternative = row.lines.some(l => l.available && l.id !== failed && !excluded.has(l.id))
       if (recover && attempts < 2 && (alternative || attempts === 0)) {
         if (failed && alternative) excluded.add(failed)
         attempts++
         selectedLine.value = alternative ? '' : requestedLine
         status.value = alternative ? 'switching' : 'reconnecting'
-        delay = setTimeout(() => start(row, selectedLine.value), alternative ? 0 : 700)
+        // The failure report has removed this line from automatic selection.
+        // Retry it explicitly once without changing the viewer’s quality preference.
+        delay = setTimeout(() => start(row, alternative ? '' : failed), alternative ? 0 : 700)
       } else {
         status.value = 'error'
         error.value = reason

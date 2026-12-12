@@ -252,6 +252,29 @@ test('opening a source network retains inherited defaults and explicit per-purpo
   assert.equal(requests.some(call => call.path === '/api/online/network/profiles' && call.method === 'POST'), false)
 })
 
+test('adding a shared proxy works with VOD disabled and does not change any network rule', async t => {
+  const { ui, requests, draft } = await mount(t, { onlineEnabled: false })
+  assert.equal(button(ui, '添加代理').props.disabled, false)
+  await click(ui, '添加代理')
+  assert.equal(element(ui, 'online-profile-clear'), undefined)
+  assert.equal(draft.dirty(), false)
+  await field(ui, 'online-profile-name', '  家庭代理  ')
+  await field(ui, 'online-profile-host', 'proxy.example')
+  await field(ui, 'online-profile-username', 'demo')
+  await field(ui, 'online-profile-password', 'isolated-secret')
+  assert.equal(draft.dirty(), true)
+  await submit(ui, 'data-online-proxy-form')
+  assert.deepEqual(requests.filter(r => r.method !== 'GET').map(({ path, method, body }) => ({ path, method, body })), [{
+    path: '/api/online/network/profiles', method: 'POST',
+    body: { mode: 'proxy', name: '家庭代理', proxy_url: 'http://proxy.example:7890', username: 'demo', password: 'isolated-secret' },
+  }])
+  assert.equal(draft.dirty(), false)
+  assert.equal(element(ui, 'online-profile-password'), undefined)
+  assert.ok(button(ui, '编辑代理 家庭代理'))
+  assert.match(nodeText(element(ui, 'online-service-default')), /家庭代理/)
+  assert.doesNotMatch(ui.text(), /isolated-secret/)
+})
+
 test('new proxy retry reuses the created profile and preserves explicit API direct routing', async t => {
   const configured = policy(); configured.api = { mode: 'direct', profile_id: null }
   const { ui, requests } = await mount(t, { sourcePolicy: configured, policyFailures: 1 })

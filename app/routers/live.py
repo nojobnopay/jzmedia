@@ -11,7 +11,7 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from .. import secrets
-from ..live import LiveError, catalog, gateway, playback, sources, storage
+from ..live import LiveError, catalog, checks, gateway, playback, sources, storage
 from ..online import gateway as relay, service
 from ..store.online_state import OnlineStateError
 
@@ -102,6 +102,12 @@ def builtin():
     return storage.sources()
 
 
+@router.post("/sources/domestic")
+def domestic():
+    sources.refresh(catalog.DOMESTIC_ID, builtin=True)
+    return storage.sources()
+
+
 @router.post("/sources/preview")
 def preview(body: Preview, request: Request):
     return sources.preview(service.capture_access(request), body.name, body.url, body.content)
@@ -127,6 +133,11 @@ def refresh(source_id: Identifier):
     return storage.sources()
 
 
+@router.post("/sources/{source_id}/probe")
+def probe_source(source_id: Identifier):
+    return {"started": checks.request(source=source_id)}
+
+
 @router.delete("/sources/{source_id}")
 def delete_source(source_id: Identifier):
     storage.delete_source(source_id)
@@ -135,8 +146,8 @@ def delete_source(source_id: Identifier):
 
 
 @router.get("/channels")
-def channels(request: Request):
-    return storage.channels(service.capture_access(request))
+def channels(request: Request, include_unavailable: bool = False):
+    return storage.channels(service.capture_access(request), include_unavailable)
 
 
 @router.put("/channels/{channel_id}/favorite")
@@ -145,11 +156,11 @@ def favorite(channel_id: Identifier, body: Toggle, request: Request):
 
 
 @router.post("/channels/{channel_id}/probe")
-async def probe(channel_id: Identifier, request: Request):
-    access = await run_in_threadpool(service.capture_access, request)
-    if not await run_in_threadpool(storage.lines, access, channel_id):
+def probe(channel_id: Identifier, request: Request):
+    access = service.capture_access(request)
+    if not storage.lines(access, channel_id):
         raise LiveError("live_channel_missing", "频道已下线", 404)
-    return {"started": playback.probe(access, channel_id)}
+    return {"started": checks.request(channel=channel_id)}
 
 
 @router.post("/sessions", status_code=201)

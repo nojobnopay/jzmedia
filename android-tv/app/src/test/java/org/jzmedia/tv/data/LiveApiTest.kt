@@ -54,16 +54,18 @@ class LiveApiTest {
             server.enqueue(MockResponse().setBody("""{"enabled":true,"channels":[
                 {"id":"local","number":20,"name":"本地台","group":"地方台","favorite":false,"lines":[]},
                 {"id":"cctv_1","number":1,"name":"CCTV-1","group":"央视","aliases":["央视一套"],"favorite":true,
-                 "last_played":1700000010,"lines":[{"id":"line2","name":"主线","height":null,"available":true}]}]}"""))
+                 "last_played":1700000010,"lines":[{"id":"line1","name":"待重试","available":false},
+                    {"id":"line2","name":"主线","height":null,"available":true}]}]}"""))
             val catalog = live.catalog()
             expect("GET", "channels")
             assertTrue(catalog.enabled)
-            assertEquals(listOf(1, 20), catalog.channels.map { it.number })
+            assertNull(catalog.summary)
+            assertEquals(listOf(1), catalog.channels.map { it.number })
             val channel = catalog.channels.first()
             assertEquals(listOf("央视一套"), channel.aliases)
             assertTrue(channel.available)
             assertNull(channel.lines.single().height)
-            assertFalse(catalog.channels.last().available)
+            assertEquals("line2", channel.lines.single().id)
             server.enqueue(MockResponse().setBody("""{"favorite":false}"""))
             assertFalse(live.favorite(channel.id, false))
             assertFalse(expect("PUT", "channels/cctv_1/favorite").getBoolean("enabled"))
@@ -88,6 +90,18 @@ class LiveApiTest {
             live.release(active.id)
             expect("DELETE", "sessions/$sid")
             Unit
+        }
+    }
+
+    @Test fun catalogUsesDefaultVerifiedListAndReadsLineCountsEvenWithoutChannels() = runBlocking {
+        MockWebServer().use { server ->
+            val live = LiveApi(connect(server))
+            server.enqueue(MockResponse().setBody("""{"enabled":true,"channels":[],
+                "summary":{"ready":0,"pending":4,"failed":2}}"""))
+            val catalog = live.catalog()
+            assertEquals("/jz/api/live/channels", server.takeRequest().path)
+            assertEquals(LiveSummary(0, 4, 2), catalog.summary)
+            assertTrue(catalog.channels.isEmpty())
         }
     }
 

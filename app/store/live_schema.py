@@ -1,5 +1,13 @@
 """Live channel identities and device state survive a subscription refresh."""
 
+CHECK_SCHEMA = """CREATE TABLE IF NOT EXISTS live_checks (
+    line_id TEXT PRIMARY KEY REFERENCES live_lines(id) ON DELETE CASCADE,
+    state TEXT NOT NULL CHECK(state IN ('pending','ready','failed')),
+    reason TEXT NOT NULL DEFAULT '', checked_at INTEGER NOT NULL DEFAULT 0,
+    next_at INTEGER NOT NULL DEFAULT 0, requested_at INTEGER NOT NULL DEFAULT 0,
+    failures INTEGER NOT NULL DEFAULT 0
+)"""
+
 LIVE_SCHEMA = (
     """CREATE TABLE IF NOT EXISTS live_sources (
         id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('builtin','url','file')),
@@ -18,6 +26,7 @@ LIVE_SCHEMA = (
     )""",
     "CREATE INDEX IF NOT EXISTS live_lines_source ON live_lines(source_id)",
     "CREATE INDEX IF NOT EXISTS live_lines_channel ON live_lines(channel_id)",
+    CHECK_SCHEMA,
     """CREATE TABLE IF NOT EXISTS live_health (
         line_id TEXT PRIMARY KEY REFERENCES live_lines(id) ON DELETE CASCADE,
         checked_at INTEGER NOT NULL DEFAULT 0, cooldown_until INTEGER NOT NULL DEFAULT 0,

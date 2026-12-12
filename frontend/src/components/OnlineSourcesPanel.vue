@@ -120,7 +120,7 @@ import { useRoute } from 'vue-router'
 import { api } from '../api.js'
 import { catalogueReceiptHint, safeHomepage, sourceHostDraft, useOnlineHostMigration } from '../useOnlineHostMigration.js'
 import { OPEN_CATALOG_BASE, choiceNetworkRule, networkRuleChoice, onlineCatalogError, onlineRouteTarget } from '../onlineCatalog.js'
-import { SOURCE_NETWORK_PURPOSES, emptyOnlineSourceForm, resolveSourceNetworkChoice,
+import { SOURCE_NETWORK_PURPOSES, emptyOnlineSourceForm, emptyProxyForm, resolveSourceNetworkChoice,
   networkChoiceSummary, proxyProfilePayload } from '../onlineSourceNetwork.js'
 import { useSettingsDraft } from '../settingsDrafts.js'
 import EmptyState from './EmptyState.vue'
@@ -163,7 +163,6 @@ const checkedHostItem = computed(() => validId(hostExternalId.value) ? hostExter
 const hostReturnTarget = computed(() => ({ path: '/online', query: { source: hostSource.value?.id, item: checkedHostItem.value } }))
 const networkTarget = ref(null), networkLoading = ref(false)
 const networkSource = ref(null), networkChoices = ref({}), savedNetwork = ref(''), networkError = ref('')
-const emptyProxyForm = () => ({ protocol: 'http', host: '', port: '7890', username: '', password: '' })
 const proxyForm = ref(emptyProxyForm())
 const profilesDetails = ref(null)
 const profilesEditor = ref(null), profilesBusy = ref(false), profilesDirty = ref(false)
@@ -229,6 +228,10 @@ useSettingsDraft({ section: 'sec-online', label: '在线视频源', edit: focusT
   discard: () => { discoveryOpen.value = false; cancelEditor(); cancelNetwork(); cancelHostCheck(); profilesEditor.value?.discard() } })
 function invalidateNetworkResults() { invalidateHostResult(); sourceTestGeneration++; sourceChecks.value = {} }
 function profileUpdated(profile) {
+  if (!profiles.value.some(item => item.id === profile.id)) {
+    profiles.value.push(profile)
+    return
+  }
   profiles.value = profiles.value.map(item => item.id === profile.id ? profile : item)
   invalidateNetworkResults()
 }

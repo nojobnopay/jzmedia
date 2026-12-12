@@ -13,6 +13,7 @@ from . import LiveError
 
 BUILTIN_URL = "https://iptv-org.github.io/iptv/countries/cn.m3u"
 BUILTIN_ID = "src_" + hashlib.sha256(BUILTIN_URL.encode()).hexdigest()[:32]
+DOMESTIC_ID = "src_" + hashlib.sha256(b"jzmedia/selected-cn/v1").hexdigest()[:32]
 MAX_BYTES = 2 * 1024 * 1024
 MAX_LINES = 5000
 MAX_HOSTS = 128
