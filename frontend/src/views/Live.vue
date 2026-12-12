@@ -82,9 +82,9 @@
             :loading="favoriteBusy" :aria-pressed="current.favorite" @click="favorite(current)" />
         </footer>
         <p v-if="notice" role="status" class="live-notice">{{ notice }}</p>
-        <JzDialog v-if="panel === 'guide'" title="频道列表" presentation="drawer" :assistant-entry="false"
-          teleport-disabled @close="panel = ''">
-          <LiveChannels :rows="rows" :pages="pages" :active="current.id" :playing="status === 'playing'" v-model:group="group" v-model:term="term" @select="choose"
+        <JzDialog v-if="panel === 'guide'" title="频道列表" presentation="drawer" mask-class="live-guide-mask" :assistant-entry="false"
+          teleport-disabled @vue:mounted="nextTick(() => drawer?.focusList())" @close="panel = ''">
+          <LiveChannels ref="drawer" :rows="rows" :pages="pages" :active="current.id" :playing="status === 'playing'" v-model:group="group" v-model:term="term" @select="choose"
             :show-all="showAll" :probing="probing" @probe="probeChannel" @external="leaveForPage" />
         </JzDialog>
         <JzDialog v-if="panel === 'settings'" title="画质与线路" size="small" class="live-quality-dialog" mask-class="live-sheet" :assistant-entry="false"
@@ -138,7 +138,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '../api.js'
 import { isChildren, registerViewingPlaybackCleanup, viewing } from '../viewing.js'
 import { createPlaybackPageLifecycle } from '../playbackLifecycle.js'
@@ -161,7 +161,9 @@ const { channels, pages: configuredPages, enabled, loading, refreshing, showAll,
 const pages = computed(() => enabled.value ? guidePages(channels.value, configuredPages.value) : [])
 const group = ref('全部'), term = ref(''), panel = ref('')
 const rows = computed(() => channelsIn(channels.value, group.value, term.value))
-const stage = ref(null), video = ref(null)
+// Browsing the guide must not change the order used by previous/next.
+let tunedGuide = null
+const stage = ref(null), video = ref(null), drawer = ref(null)
 const { current, quality, selectedLine, line, status, error, generation, height, muted,
   tune, stop, probe, resume, toggleMute, diagnostics } = useLivePlayback(video)
 const preference = computed(() => selectedLine.value ? '手动' : qualities[quality.value].replace('优先', ''))
@@ -183,6 +185,7 @@ function syncChannel() {
   if (!enabled.value) {
     panel.value = ''
     current.value = null
+    tunedGuide = null
     leftForPage.value = false
     stop()
     return
@@ -238,6 +241,10 @@ function leaveForPage() {
   stop()
 }
 function choose(row, requestedLine) {
+  tunedGuide = group.value === '最近' ? null : { group: group.value, term: term.value }
+  play(row, requestedLine)
+}
+function play(row, requestedLine) {
   leftForPage.value = false
   panel.value = ''
   notice.value = ''
@@ -247,13 +254,20 @@ function choose(row, requestedLine) {
   if (!fullscreen.value && stage.value?.getBoundingClientRect().top < 0) stage.value.scrollIntoView({ block: 'start' })
 }
 function step(delta) {
-  const scope = rows.value.length && group.value !== '最近' ? rows.value : channels.value
-  const ready = scope.filter(row => row.lines.some(item => item.available))
-  if (ready.length) choose(adjacentChannel(ready, current.value.id, delta))
+  const scope = tunedGuide && channelsIn(channels.value, tunedGuide.group, tunedGuide.term)
+  if (!scope?.some(row => row.id === current.value.id)) tunedGuide = null
+  const ready = (tunedGuide ? scope : channels.value).filter(row => row.lines.some(item => item.available))
+  const next = ready.length && adjacentChannel(ready, current.value.id, delta)
+  if (!next || next.id === current.value.id) return
+  if (fullscreen.value) {
+    group.value = tunedGuide?.group || '全部'
+    term.value = tunedGuide?.term || ''
+  }
+  play(next)
 }
 function chooseQuality(value) {
   quality.value = value
-  choose(current.value)
+  play(current.value)
 }
 function lineQuality(item) {
   if (!item.height) return ''
@@ -268,7 +282,7 @@ function keydown(event) {
   if (event.key === 'Tab' && stage.value) reveal()
   if (!current.value || !safe.value || loading.value || !stage.value ||
     event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || activeFocusTraps.value ||
-    event.target.closest?.('input,select,textarea,[contenteditable],nav')) return
+    event.target.closest?.('input,select,textarea,[contenteditable],nav,.live-guide')) return
   if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return
   event.preventDefault()
   step(event.key === 'ArrowUp' ? -1 : 1)
@@ -305,6 +319,7 @@ function clear() {
   notice.value = probing.value = ''
   panel.value = ''
   current.value = null
+  tunedGuide = null
   term.value = ''
   group.value = '全部'
   return stop()

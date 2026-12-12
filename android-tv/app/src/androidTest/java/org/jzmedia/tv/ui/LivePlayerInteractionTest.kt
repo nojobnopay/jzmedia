@@ -65,9 +65,10 @@ class LivePlayerInteractionTest {
         InstrumentationRegistry.getInstrumentation().waitForIdleSync()
     }
 
-    private fun press(code: Int) {
+    private fun press(code: Int, release: Boolean = true) {
         val start = SystemClock.uptimeMillis()
-        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+        val actions = if (release) listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP) else listOf(KeyEvent.ACTION_DOWN)
+        for (action in actions) {
             scenario.onActivity {
                 it.dispatchKeyEvent(KeyEvent(start, SystemClock.uptimeMillis(), action, code, 0, 0,
                     KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_DPAD))
@@ -79,6 +80,76 @@ class LivePlayerInteractionTest {
     private fun back() {
         scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         settle()
+    }
+
+    // From the channel list, preview a category on the left, then enter its rows.
+    private fun browseCategory(index: Int) {
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        repeat(index) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+    }
+
+    @Test fun railPreviewsAndRemembersEachListWithoutChangingTheChannel() = mounted {
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        browseCategory(1) // Favorites contains only channel two.
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        press(KeyEvent.KEYCODE_DPAD_CENTER) // Enter All, with focus back on channel three.
+        assertTrue(tunes.isEmpty())
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf(3), tunes)
+    }
+
+    @Test fun emptyRecentGroupKeepsTheRemoteInTheCategoryRail() = mounted {
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        browseCategory(2)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(tunes.isEmpty())
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf(2), tunes)
+    }
+
+    @Test fun missingReleaseWhenOpeningGuideDoesNotSwallowTheNextConfirm() = mounted {
+        press(KeyEvent.KEYCODE_DPAD_CENTER, release = false)
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue(tunes.isEmpty())
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf(2), tunes)
+    }
+
+    @Test fun onlyConfirmedGroupAffectsFullScreenChannelStepping() {
+        state.value = state.value.copy(channels = channels.map { it.copy(favorite = it.number != 2) })
+        mounted {
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            browseCategory(1)
+            back()
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            assertEquals(listOf(2), tunes)
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            browseCategory(1)
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            assertEquals(listOf(2, 1, 3), tunes)
+        }
+    }
+
+    @Test fun longListReopensAtThePreviouslyFocusedChannel() {
+        state.value = state.value.copy(channels = (1..60).map {
+            channels.first().copy(id = "tv$it", number = it, name = "频道$it")
+        })
+        mounted {
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            repeat(18) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+            back()
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            assertTrue(tunes.isEmpty())
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            assertEquals(listOf(19), tunes)
+        }
     }
 
     @Test fun keyReleaseDoesNotTuneAndReturningToChannelListRestoresFocus() = mounted {
@@ -96,7 +167,7 @@ class LivePlayerInteractionTest {
 
     @Test fun groupsSettingsNumbersAndBackDoNotTuneUntilConfirmed() = mounted {
         press(KeyEvent.KEYCODE_DPAD_LEFT)
-        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        browseCategory(1)
         assertEquals(emptyList<Int>(), tunes)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf(2), tunes)
@@ -117,7 +188,7 @@ class LivePlayerInteractionTest {
         browserAvailable = false
         mounted {
             press(KeyEvent.KEYCODE_DPAD_CENTER)
-            press(KeyEvent.KEYCODE_DPAD_LEFT)
+            browseCategory(6)
             assertTrue(opened.isEmpty())
             press(KeyEvent.KEYCODE_DPAD_CENTER)
             assertEquals(listOf(page), opened)
@@ -140,13 +211,13 @@ class LivePlayerInteractionTest {
         }
     }
 
-    @Test fun manualChannelChangeKeepsTheOfficialPagesShortcut() {
+    @Test fun manualChannelChangeKeepsTheOfficialPagesCategory() {
         state.value = state.value.copy(officialPages = listOf(page))
         mounted {
             press(KeyEvent.KEYCODE_DPAD_DOWN)
             assertEquals(listOf(2), tunes)
             press(KeyEvent.KEYCODE_DPAD_LEFT)
-            press(KeyEvent.KEYCODE_DPAD_LEFT)
+            browseCategory(6)
             press(KeyEvent.KEYCODE_DPAD_CENTER)
             assertEquals(listOf(page), opened)
             assertEquals(listOf(2), tunes)
@@ -158,7 +229,7 @@ class LivePlayerInteractionTest {
         state.value = state.value.copy(officialPages = listOf(page, custom))
         mounted {
             press(KeyEvent.KEYCODE_DPAD_CENTER)
-            press(KeyEvent.KEYCODE_DPAD_LEFT)
+            browseCategory(6)
             press(KeyEvent.KEYCODE_DPAD_DOWN)
             press(KeyEvent.KEYCODE_DPAD_CENTER)
             assertTrue(opened.isEmpty())
@@ -177,7 +248,7 @@ class LivePlayerInteractionTest {
         state.value = state.value.copy(officialPages = listOf(custom))
         mounted {
             press(KeyEvent.KEYCODE_DPAD_CENTER)
-            press(KeyEvent.KEYCODE_DPAD_LEFT)
+            browseCategory(6)
             press(KeyEvent.KEYCODE_DPAD_CENTER)
             assertTrue(opened.isEmpty())
             state.value = state.value.copy(officialPages = listOf(custom.copy(url = custom.url + "2")))

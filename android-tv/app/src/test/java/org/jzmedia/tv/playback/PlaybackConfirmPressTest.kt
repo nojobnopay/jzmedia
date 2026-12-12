@@ -38,6 +38,14 @@ class PlaybackConfirmPressTest {
         assertFalse(press.consume(center, released = false))
     }
 
+    @Test fun freshPressPassesThroughWhenFocusChangeLostThePreviousRelease() {
+        val press = PlaybackConfirmPress()
+        press.handle(center)
+        assertTrue(press.consume(center, released = false, firstDown = false))
+        assertFalse(press.consume(center, released = false, firstDown = true))
+        assertFalse(press.consume(center, released = true))
+    }
+
     @Test fun unrelatedKeysPassThroughWithoutDiscardingTheHandledConfirm() {
         val press = PlaybackConfirmPress()
         press.handle(center)

@@ -87,7 +87,7 @@ internal fun initialLiveChannel(channels: List<LiveChannel>): LiveChannel? {
 }
 
 internal const val OFFICIAL_GROUP = "官网直播"
-internal val liveGroups = listOf("全部", "收藏", "最近", "央视", "卫视", "地方台", "搜索")
+internal val liveGroups = listOf("全部", "收藏", "最近", "央视", "卫视", "地方台")
 
 internal fun liveGroupPages(pages: List<LiveOfficialPage>, group: String, query: String): List<LiveOfficialPage> =
     when (group) {

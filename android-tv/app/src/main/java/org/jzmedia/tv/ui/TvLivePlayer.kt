@@ -26,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
@@ -104,6 +102,9 @@ internal fun LivePlayerContent(state: LivePlaybackState,
     var panel by remember(channel == null && !hasPages) { mutableStateOf(LivePanel.NONE) }
     var group by remember(hasPages) { mutableStateOf(liveGroups.first()) }
     var query by remember { mutableStateOf("") }
+    // Browsing the rail must not change which channels the full-screen up/down keys cycle through.
+    var tunedGroup by remember { mutableStateOf(liveGroups.first()) }
+    var tunedQuery by remember { mutableStateOf("") }
     var draft by remember { mutableStateOf<String?>(null) }
     var digits by remember { mutableStateOf("") }
     var toast by remember { mutableStateOf("") }
@@ -111,7 +112,7 @@ internal fun LivePlayerContent(state: LivePlaybackState,
     val focus = remember { FocusRequester() }
     val primaryAction = remember { FocusRequester() }
     val confirm = remember { PlaybackConfirmPress() }
-    val focusedChannels = remember { mutableMapOf<String, String>() }
+    val guide = remember { LiveGuideMemory() }
     val choices = remember(state.channels, group, query) { liveGroupChannels(state.channels, group, query) }
     val pages = remember(state.officialPages, group, query) { liveGroupPages(state.officialPages, group, query) }
     var pendingPage by remember(pages) { mutableStateOf<LiveOfficialPage?>(null) }
@@ -131,12 +132,17 @@ internal fun LivePlayerContent(state: LivePlaybackState,
         toast = ""
         pendingPage = page
     }
-    fun select(next: LiveChannel, mode: LiveQuality = state.quality, line: String? = null) {
+    fun play(next: LiveChannel, mode: LiveQuality = state.quality, line: String? = null) {
         panel = LivePanel.NONE
         digits = ""
         toast = ""
-        focusedChannels[group] = next.id
         tune(next, mode, line)
+    }
+    fun select(next: LiveChannel) {
+        tunedGroup = group
+        tunedQuery = query
+        guide.focused[group] = next.id
+        play(next)
     }
     fun submitNumber() {
         val next = state.channels.firstOrNull { it.number == digits.toIntOrNull() }
@@ -149,8 +155,16 @@ internal fun LivePlayerContent(state: LivePlaybackState,
         }
     }
     fun step(direction: Int) {
-        val rows = if (choices.any { it.id == state.selected }) choices else state.channels
-        adjacentLiveChannel(rows, state.selected, direction)?.let { if (it.id != state.selected) select(it) }
+        val scope = liveGroupChannels(state.channels, tunedGroup, tunedQuery)
+        val inGroup = scope.any { it.id == state.selected }
+        val rows = if (inGroup) scope else state.channels
+        adjacentLiveChannel(rows, state.selected, direction)?.let { next ->
+            if (next.id != state.selected) {
+                group = if (inGroup) tunedGroup else liveGroups.first()
+                if (group == "搜索") query = tunedQuery
+                select(next)
+            }
+        }
     }
     LaunchedEffect(digits) { if (digits.isNotEmpty()) { delay(1400); submitNumber() } }
     LaunchedEffect(toast) { if (toast.isNotEmpty()) { delay(2500); toast = "" } }
@@ -175,7 +189,8 @@ internal fun LivePlayerContent(state: LivePlaybackState,
     Box(Modifier.fillMaxSize().background(Color.Black).onPreviewKeyEvent { event ->
         val key = event.nativeKeyEvent
         val code = key.keyCode
-        if (confirm.consume(code, key.action == KeyEvent.ACTION_UP)) return@onPreviewKeyEvent true
+        if (confirm.consume(code, key.action == KeyEvent.ACTION_UP,
+                firstDown = key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0)) return@onPreviewKeyEvent true
         if (key.action != KeyEvent.ACTION_DOWN || draft != null || pendingPage != null ||
             (channel == null && panel == LivePanel.NONE)) return@onPreviewKeyEvent false
         val digit = when (code) {
@@ -195,16 +210,13 @@ internal fun LivePlayerContent(state: LivePlaybackState,
                 } else false
             }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (panel == LivePanel.CHANNELS) return@onPreviewKeyEvent false
                 if (key.repeatCount == 0) {
                     val left = code == KeyEvent.KEYCODE_DPAD_LEFT
-                    panel = when (panel) {
-                        LivePanel.NONE -> if (left) LivePanel.CHANNELS else LivePanel.SETTINGS
-                        LivePanel.CHANNELS -> {
-                            val next = groups.indexOf(group) + if (left) -1 else 1
-                            group = groups[(next + groups.size) % groups.size]
-                            LivePanel.CHANNELS
-                        }
-                        LivePanel.SETTINGS -> LivePanel.NONE
+                    panel = when {
+                        panel == LivePanel.SETTINGS -> LivePanel.NONE
+                        left -> LivePanel.CHANNELS
+                        else -> LivePanel.SETTINGS
                     }
                 }
                 true
@@ -238,7 +250,7 @@ internal fun LivePlayerContent(state: LivePlaybackState,
                         else -> "重试"
                     }
                     TvAction(retryLabel, {
-                        if (channel == null) reload() else select(channel, line = state.line.takeIf { state.manual })
+                        if (channel == null) reload() else play(channel, line = state.line.takeIf { state.manual })
                     }, if (offerPages) Modifier else Modifier.focusRequester(primaryAction), icon = "refresh")
                     if (channel != null) Text("左键选台 · 右键更换线路 · 返回退出", color = Muted)
                 }
@@ -259,15 +271,12 @@ internal fun LivePlayerContent(state: LivePlaybackState,
         } else if (confirming != null) {
             ConfirmLivePage(confirming, Modifier.align(Alignment.Center), { open(confirming) }, { pendingPage = null })
         } else if (panel == LivePanel.CHANNELS) {
-            key(group, query) {
-                LiveChannelPanel(group, choices, pages, state.selected, focusedChannels[group], query,
-                    onFocus = { focusedChannels[group] = it }, onSelect = { select(it) }, onSearch = { draft = query },
-                    showPages = if (hasPages && group != OFFICIAL_GROUP) ::showPages else null, onPage = ::choosePage,
-                    onSettings = { panel = LivePanel.SETTINGS })
-            }
+            LiveChannelPanel(groups, group, choices, pages, state, query, guide,
+                onGroup = { group = it }, onSelect = ::select, onSearch = { draft = query },
+                onPage = ::choosePage, onSettings = { panel = LivePanel.SETTINGS })
         } else if (channel != null) {
             LiveSettings(state, channel, Modifier.align(Alignment.CenterEnd),
-                onFavorite = { favorite(channel) }, onTune = { mode, line -> select(channel, mode, line) },
+                onFavorite = { favorite(channel) }, onTune = { mode, line -> play(channel, mode, line) },
                 onReload = { if (state.error != null) panel = LivePanel.NONE; reload() })
         }
         if (digits.isNotBlank() || toast.isNotBlank()) {
@@ -280,6 +289,7 @@ internal fun LivePlayerContent(state: LivePlaybackState,
         OnlineSearchKeyboardDialog(input, { draft = onlineSearchInput(it) }, onSubmit = {
             query = input.trim()
             draft = null
+            guide.resetSearch()
             group = "搜索"
         }, onClose = { draft = null }, title = "搜索直播频道", fieldName = "频道名称、别名或号码")
     }
@@ -296,59 +306,6 @@ private fun ConfirmLivePage(page: LiveOfficialPage, modifier: Modifier, onOpen: 
         Text(requireNotNull(page.customHost), style = MaterialTheme.typography.titleMedium)
         TvAction("前往官网", onOpen, Modifier.focusRequester(requester), primary = true)
         TvAction("取消", onCancel)
-    }
-    LaunchedEffect(Unit) { withFrameNanos { }; requester.requestFocus() }
-}
-
-@Composable
-private fun LiveChannelPanel(group: String, channels: List<LiveChannel>, pages: List<LiveOfficialPage>,
-                             playing: String?, lastFocused: String?,
-                             query: String, onFocus: (String) -> Unit, onSelect: (LiveChannel) -> Unit,
-                             showPages: (() -> Unit)?, onPage: (LiveOfficialPage) -> Unit,
-                             onSearch: () -> Unit, onSettings: () -> Unit) {
-    val target = remember {
-        listOf(lastFocused, playing).firstOrNull { id ->
-            channels.any { it.id == id && it.available } || pages.any { it.url == id }
-        } ?: channels.firstOrNull { it.available }?.id ?: pages.firstOrNull()?.url
-    }
-    val requester = remember { FocusRequester() }
-    val index = channels.indexOfFirst { it.id == target }.takeIf { it >= 0 }
-        ?: pages.indexOfFirst { it.url == target }.takeIf { it >= 0 }?.plus(channels.size) ?: 0
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = index.coerceAtLeast(0))
-    Column(Modifier.fillMaxHeight().widthIn(max = 380.dp).fillMaxWidth()
-        .background(DesignTokens.Background.copy(alpha = .92f)).padding(horizontal = 24.dp, vertical = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("$group · ${channels.size + pages.size} 个频道", style = MaterialTheme.typography.headlineMedium)
-        Text(if (pages.isNotEmpty()) "标有“官网”的频道将在浏览器打开" else "左右切换分类 · 上下选台 · 确定播放", color = Muted)
-        TvAction(if (group == "搜索" && query.isNotBlank()) "搜索 · $query" else "搜索频道", onSearch,
-            if (target == null) Modifier.focusRequester(requester) else Modifier, maxLines = 1, icon = "search")
-        if (showPages != null) TvAction(OFFICIAL_GROUP, showPages)
-        if (channels.isEmpty() && pages.isEmpty()) Text(when (group) {
-            "搜索" -> if (query.isBlank()) "输入频道名称、别名或号码" else "没有匹配的频道"
-            "收藏" -> "在播放设置中收藏常看的频道"
-            "最近" -> "播放频道后会出现在这里"
-            else -> "此分类还没有频道"
-        }, color = Muted)
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(channels, key = { it.id }) { channel ->
-                val label = "${channel.number}   ${channel.name}" + when {
-                    !channel.available -> " · 暂不可用"
-                    channel.favorite -> " · 已收藏"
-                    else -> ""
-                }
-                TvAction(label, { onSelect(channel) }, Modifier.fillMaxWidth()
-                    .then(if (target == channel.id) Modifier.focusRequester(requester) else Modifier)
-                    .onFocusChanged { if (it.isFocused) onFocus(channel.id) }, selected = channel.id == playing,
-                    enabled = channel.available, fillContent = true, focusScale = 1.03f)
-            }
-            items(pages, key = { it.url }) { page ->
-                TvAction("${page.name} · 官网", { onPage(page) }, Modifier.fillMaxWidth()
-                    .then(if (target == page.url) Modifier.focusRequester(requester) else Modifier)
-                    .onFocusChanged { if (it.isFocused) onFocus(page.url) }, fillContent = true, focusScale = 1.03f)
-            }
-        }
-        if (playing != null) TvAction("播放设置", onSettings, icon = "settings")
     }
     LaunchedEffect(Unit) { withFrameNanos { }; requester.requestFocus() }
 }

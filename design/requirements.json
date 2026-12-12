@@ -4773,6 +4773,239 @@
       "source_excerpt": "Poster(api, posterPath(row), title, Modifier.size(58.dp, 87.dp), showPlaceholderLabel = false)"
     },
     {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/LiveChannelPanel.kt:TvIcon:0",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/LiveChannelPanel.kt",
+      "line": 137,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "asset",
+      "feature": "通用控件与导航",
+      "element": "TvIcon",
+      "purpose": "\"search\", Modifier.size(18.dp)",
+      "assets": [
+        "search"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "size(18.dp)",
+        "unit": "dp",
+        "profile": "tv-icon",
+        "specification": "默认24dp，调用Modifier.size优先；品牌字标76×23dp另见品牌export",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvIcon.kt",
+          "design/tokens.json"
+        ],
+        "modifier_expressions": [
+          "size(18.dp)"
+        ],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvIcon(\"search\", Modifier.size(18.dp))"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/LiveChannelPanel.kt:TvIcon:1",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/LiveChannelPanel.kt",
+      "line": 151,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "asset",
+      "feature": "通用控件与导航",
+      "element": "TvIcon",
+      "purpose": "\"settings\", Modifier.size(18.dp)",
+      "assets": [
+        "settings"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "size(18.dp)",
+        "unit": "dp",
+        "profile": "tv-icon",
+        "specification": "默认24dp，调用Modifier.size优先；品牌字标76×23dp另见品牌export",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvIcon.kt",
+          "design/tokens.json"
+        ],
+        "modifier_expressions": [
+          "size(18.dp)"
+        ],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvIcon(\"settings\", Modifier.size(18.dp))"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/LiveChannelPanel.kt:Button:2",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/LiveChannelPanel.kt",
+      "line": 250,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "Button",
+      "purpose": "onClick, modifier.fillMaxWidth().heightIn(min = ItemHeight).semantics { this.selected = selected } .focusProperties { canFocus = enabled }, enabled = enabled, colors = tvButtonColo",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "fillMaxWidth(); heightIn(min = ItemHeight)",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [
+          "fillMaxWidth()",
+          "heightIn(min = ItemHeight)"
+        ],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "Button(onClick, modifier.fillMaxWidth().heightIn(min = ItemHeight).semantics { this.selected = selected } .focusProperties { canFocus = enabled }, enabled = enabled, colors = tvBut"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/LiveChannelPanel.kt:TvIcon:3",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/LiveChannelPanel.kt",
+      "line": 281,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "asset",
+      "feature": "通用控件与导航",
+      "element": "TvIcon",
+      "purpose": "\"heart-filled\", Modifier.size(16.dp)",
+      "assets": [
+        "heart-filled"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "size(16.dp)",
+        "unit": "dp",
+        "profile": "tv-icon",
+        "specification": "默认24dp，调用Modifier.size优先；品牌字标76×23dp另见品牌export",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvIcon.kt",
+          "design/tokens.json"
+        ],
+        "modifier_expressions": [
+          "size(16.dp)"
+        ],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvIcon(\"heart-filled\", Modifier.size(16.dp))"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/LiveChannelPanel.kt:TvIcon:4",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/LiveChannelPanel.kt",
+      "line": 286,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "asset",
+      "feature": "通用控件与导航",
+      "element": "TvIcon",
+      "purpose": "\"play\", Modifier.size(16.dp)",
+      "assets": [
+        "play"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "size(16.dp)",
+        "unit": "dp",
+        "profile": "tv-icon",
+        "specification": "默认24dp，调用Modifier.size优先；品牌字标76×23dp另见品牌export",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvIcon.kt",
+          "design/tokens.json"
+        ],
+        "modifier_expressions": [
+          "size(16.dp)"
+        ],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvIcon(\"play\", Modifier.size(16.dp))"
+    },
+    {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:0",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
       "line": 109,
@@ -10093,7 +10326,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:0",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt",
-      "line": 234,
+      "line": 246,
       "platforms": [
         "android-tv"
       ],
@@ -10135,14 +10368,14 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:1",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt",
-      "line": 240,
+      "line": 252,
       "platforms": [
         "android-tv"
       ],
       "category": "control",
       "feature": "播放",
       "element": "TvAction",
-      "purpose": "retryLabel, { if (channel == null) reload() else select(channel, line = state.line.takeIf { state.manual }) }, if (offerPages) Modifier else Modifier.focusRequester(primaryAction),",
+      "purpose": "retryLabel, { if (channel == null) reload() else play(channel, line = state.line.takeIf { state.manual }) }, if (offerPages) Modifier else Modifier.focusRequester(primaryAction), i",
       "assets": [
         "refresh"
       ],
@@ -10174,12 +10407,12 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(retryLabel, { if (channel == null) reload() else select(channel, line = state.line.takeIf { state.manual }) }, if (offerPages) Modifier else Modifier.focusRequester(primar"
+      "source_excerpt": "TvAction(retryLabel, { if (channel == null) reload() else play(channel, line = state.line.takeIf { state.manual }) }, if (offerPages) Modifier else Modifier.focusRequester(primaryA"
     },
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:2",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt",
-      "line": 297,
+      "line": 307,
       "platforms": [
         "android-tv"
       ],
@@ -10221,7 +10454,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:3",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt",
-      "line": 298,
+      "line": 308,
       "platforms": [
         "android-tv"
       ],
@@ -10263,225 +10496,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:4",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt",
-      "line": 323,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "播放",
-      "element": "TvAction",
-      "purpose": "if (group == \"搜索\" && query.isNotBlank()) \"搜索 · $query\" else \"搜索频道\", onSearch, if (target == null) Modifier.focusRequester(requester) else Modifier, maxLines = 1, icon = \"search\"",
-      "assets": [
-        "search"
-      ],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(if (group == \"搜索\" && query.isNotBlank()) \"搜索 · $query\" else \"搜索频道\", onSearch, if (target == null) Modifier.focusRequester(requester) else Modifier, maxLines = 1, icon = \"s"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:5",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt",
       "line": 325,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "播放",
-      "element": "TvAction",
-      "purpose": "OFFICIAL_GROUP, showPages",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(OFFICIAL_GROUP, showPages)"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:6",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt",
-      "line": 340,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "播放",
-      "element": "TvAction",
-      "purpose": "label, { onSelect(channel) }, Modifier.fillMaxWidth() .then(if (target == channel.id) Modifier.focusRequester(requester) else Modifier) .onFocusChanged { if (it.isFocused) onFocus(",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "fillMaxWidth()",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [
-          "fillMaxWidth()"
-        ],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(label, { onSelect(channel) }, Modifier.fillMaxWidth() .then(if (target == channel.id) Modifier.focusRequester(requester) else Modifier) .onFocusChanged { if (it.isFocused)"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:7",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt",
-      "line": 346,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "播放",
-      "element": "TvAction",
-      "purpose": "\"${page.name} · 官网\", { onPage(page) }, Modifier.fillMaxWidth() .then(if (target == page.url) Modifier.focusRequester(requester) else Modifier) .onFocusChanged { if (it.isFocused) o",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "fillMaxWidth()",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [
-          "fillMaxWidth()"
-        ],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"${page.name} · 官网\", { onPage(page) }, Modifier.fillMaxWidth() .then(if (target == page.url) Modifier.focusRequester(requester) else Modifier) .onFocusChanged { if (it.isF"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:8",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt",
-      "line": 351,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "播放",
-      "element": "TvAction",
-      "purpose": "\"播放设置\", onSettings, icon = \"settings\"",
-      "assets": [
-        "settings"
-      ],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"播放设置\", onSettings, icon = \"settings\")"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:9",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt",
-      "line": 368,
       "platforms": [
         "android-tv"
       ],
@@ -10521,9 +10536,9 @@
       "source_excerpt": "TvAction(when { state.favoritePending -> \"正在保存…\" channel.favorite -> \"取消收藏\" else -> \"收藏频道\" }, onFavorite, Modifier.focusRequester(requester))"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:10",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:5",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt",
-      "line": 377,
+      "line": 334,
       "platforms": [
         "android-tv"
       ],
@@ -10565,9 +10580,9 @@
       "source_excerpt": "TvAction(quality.label, { onTune(quality, null) }, Modifier.fillMaxWidth(), selected = quality == state.quality, fillContent = true)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:11",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:6",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt",
-      "line": 381,
+      "line": 338,
       "platforms": [
         "android-tv"
       ],
@@ -10609,9 +10624,9 @@
       "source_excerpt": "TvAction(\"自动选线\", { onTune(state.quality, null) }, Modifier.fillMaxWidth(), selected = !state.manual, fillContent = true)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:12",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:7",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt",
-      "line": 383,
+      "line": 340,
       "platforms": [
         "android-tv"
       ],
@@ -10653,9 +10668,9 @@
       "source_excerpt": "TvAction(line.name + if (!line.available) \" · 暂不可用\" else \"\", { onTune(state.quality, line.id) }, Modifier.fillMaxWidth(), selected = line.id == state.line, enabled = line.available"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:13",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:8",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt",
-      "line": 388,
+      "line": 345,
       "platforms": [
         "android-tv"
       ],
@@ -24856,17 +24871,35 @@
           },
           {
             "source": "frontend/src/styles/live.css",
-            "line": 21,
-            "selector": ".live-groups .jz-button",
+            "line": 57,
+            "selector": ".live-groups .jz-button, .live-list .live-row, .live-pages a",
             "values": {
-              "padding-inline": "2px",
-              "font-size": "var(--jz-font-m)",
-              "min-height": "var(--jz-control-current)"
+              "width": "100%",
+              "min-height": "48px",
+              "padding": "var(--jz-gap-xs) var(--jz-gap-m)",
+              "font-size": "var(--jz-font-body)"
             }
           },
           {
             "source": "frontend/src/styles/live.css",
-            "line": 44,
+            "line": 67,
+            "selector": ".live-groups .jz-button",
+            "values": {
+              "padding-inline": "2px",
+              "font-size": "var(--jz-font-l)"
+            }
+          },
+          {
+            "source": "frontend/src/styles/live.css",
+            "line": 123,
+            "selector": ".live-groups .jz-button",
+            "values": {
+              "font-size": "var(--jz-font-m)"
+            }
+          },
+          {
+            "source": "frontend/src/styles/live.css",
+            "line": 135,
             "selector": ".live-overlay .jz-button",
             "values": {
               "min-width": "var(--jz-touch-target)",
@@ -24875,18 +24908,10 @@
           },
           {
             "source": "frontend/src/styles/live.css",
-            "line": 88,
+            "line": 193,
             "selector": ".live-message .jz-button",
             "values": {
               "padding-inline": "var(--jz-gap-xs)"
-            }
-          },
-          {
-            "source": "frontend/src/styles/live.css",
-            "line": 94,
-            "selector": ".live-groups .jz-button",
-            "values": {
-              "padding-inline": "0"
             }
           },
           {
@@ -25022,7 +25047,7 @@
             }
           }
         ],
-        "value": "gap:8px, min-height:var(--jz-control-current), padding:8px 16px, font-size:var(--jz-font-m) / width:var(--jz-control-current), min-width:var(--jz-control-current), padding:0, aspect-ratio:1 / min-width:var(--jz-touch-target), min-height:var(--jz-touch-target) / max-width:100% / min-height:34px, padding:6px 12px / min-height:44px / min-width:var(--jz-touch-target) / padding-inline:4px, gap:4px / min-width:var(--jz-touch-target) / padding-inline:2px, font-size:var(--jz-font-m), min-height:var(--jz-control-current) / min-width:var(--jz-touch-target), min-height:var(--jz-touch-target) / padding-inline:var(--jz-gap-xs) / padding-inline:0 / min-height:var(--jz-touch-target) / min-height:var(--jz-control-current) / max-width:100% / height:2px / font-size:var(--jz-font-s) / max-width:100% / width:100%, padding:0 / padding-inline:var(--jz-gap-xs) / padding-inline:var(--jz-gap-s) / padding:2px var(--jz-gap-xs) / min-height:44px / min-height:44px / min-height:44px / min-height:44px / gap:2px, min-width:0, min-height:44px, padding:var(--jz-gap-s) / min-height:44px"
+        "value": "gap:8px, min-height:var(--jz-control-current), padding:8px 16px, font-size:var(--jz-font-m) / width:var(--jz-control-current), min-width:var(--jz-control-current), padding:0, aspect-ratio:1 / min-width:var(--jz-touch-target), min-height:var(--jz-touch-target) / max-width:100% / min-height:34px, padding:6px 12px / min-height:44px / min-width:var(--jz-touch-target) / padding-inline:4px, gap:4px / min-width:var(--jz-touch-target) / width:100%, min-height:48px, padding:var(--jz-gap-xs) var(--jz-gap-m), font-size:var(--jz-font-body) / padding-inline:2px, font-size:var(--jz-font-l) / font-size:var(--jz-font-m) / min-width:var(--jz-touch-target), min-height:var(--jz-touch-target) / padding-inline:var(--jz-gap-xs) / min-height:var(--jz-touch-target) / min-height:var(--jz-control-current) / max-width:100% / height:2px / font-size:var(--jz-font-s) / max-width:100% / width:100%, padding:0 / padding-inline:var(--jz-gap-xs) / padding-inline:var(--jz-gap-s) / padding:2px var(--jz-gap-xs) / min-height:44px / min-height:44px / min-height:44px / min-height:44px / gap:2px, min-width:0, min-height:44px, padding:var(--jz-gap-s) / min-height:44px"
       },
       "target": {
         "policy_touch_min_css_px": 44,
@@ -28413,61 +28438,12 @@
       ],
       "accessible_name_owner": "搜索频道",
       "classification": "native control",
-      "source_excerpt": "<input v-model=\"term\" type=\"search\" aria-label=\"搜索频道\" placeholder=\"搜索频道或台号\" maxlength=\"100\" />"
+      "source_excerpt": "<input ref=\"search\" v-model=\"term\" type=\"search\" aria-label=\"搜索频道\" placeholder=\"搜索频道或台号\" maxlength=\"100\" />"
     },
     {
-      "id": "frontend/src/components/LiveChannels.vue:JzButton:6",
+      "id": "frontend/src/components/LiveChannels.vue:JzButton:11",
       "source": "frontend/src/components/LiveChannels.vue",
-      "line": 8,
-      "platforms": [
-        "web",
-        "mobile-web"
-      ],
-      "category": "control",
-      "feature": "通用控件与导航",
-      "element": "JzButton",
-      "purpose": "官网直播",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "unit": "CSS px",
-        "profile": "web-button",
-        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
-        "measurement_status": "source specification; browser acceptance records actual geometry",
-        "source": [
-          "frontend/src/components/JzButton.vue",
-          "design/tokens.json"
-        ],
-        "overrides": [
-          {
-            "source": "frontend/src/styles/live.css",
-            "line": 16,
-            "selector": ".live-guide .live-website",
-            "values": {
-              "padding-inline": "var(--jz-gap-s)"
-            }
-          }
-        ],
-        "value": "min-height:40px desktop / 44px touch"
-      },
-      "target": {
-        "policy_touch_min_css_px": 44,
-        "measurement_status": "not inferred from source"
-      },
-      "states": [
-        "normal",
-        "focus",
-        "disabled",
-        "selected"
-      ],
-      "accessible_name_owner": "visible text, title or enclosing media caption",
-      "classification": "shared design component",
-      "source_excerpt": "<JzButton v-if=\"pages.length\" class=\"live-website\" :aria-pressed=\"group === '官网直播'\" @click=\"group = group === '官网直播' ? '全部' : '官网直播'\">"
-    },
-    {
-      "id": "frontend/src/components/LiveChannels.vue:JzButton:9",
-      "source": "frontend/src/components/LiveChannels.vue",
-      "line": 13,
+      "line": 14,
       "platforms": [
         "web",
         "mobile-web"
@@ -28488,7 +28464,7 @@
           "design/tokens.json"
         ],
         "overrides": [],
-        "value": "min-height:36px desktop / 44px touch"
+        "value": "min-height:40px desktop / 44px touch"
       },
       "target": {
         "policy_touch_min_css_px": 44,
@@ -28502,10 +28478,10 @@
       ],
       "accessible_name_owner": "visible text, title or enclosing media caption",
       "classification": "shared design component",
-      "source_excerpt": "<JzButton v-for=\"name in groups\" :key=\"name\" size=\"compact\" variant=\"ghost\" :aria-pressed=\"group === name\" @click=\"group = name\">"
+      "source_excerpt": "<JzButton v-for=\"name in categories\" :key=\"name\" variant=\"ghost\" :aria-pressed=\"group === name\" @click=\"group = name\">"
     },
     {
-      "id": "frontend/src/components/LiveChannels.vue:JzButton:13",
+      "id": "frontend/src/components/LiveChannels.vue:JzButton:14",
       "source": "frontend/src/components/LiveChannels.vue",
       "line": 20,
       "platforms": [
@@ -28544,7 +28520,7 @@
       "source_excerpt": "<JzButton @click=\"term = ''; group = '全部'\">"
     },
     {
-      "id": "frontend/src/components/LiveChannels.vue:JzButton:15",
+      "id": "frontend/src/components/LiveChannels.vue:JzButton:16",
       "source": "frontend/src/components/LiveChannels.vue",
       "line": 23,
       "platforms": [
@@ -28554,7 +28530,7 @@
       "category": "control",
       "feature": "通用控件与导航",
       "element": "JzButton",
-      "purpose": "{{ String(row.number).padStart(2, '0') }} {{ row.name }} 正在看 l.available)\" class=\"live-availability\">尝试播放 1\" class=\"live-availability\">{{ row.lines.length }} 线",
+      "purpose": "row.name",
       "assets": [],
       "dynamic_expression": null,
       "display_size": {
@@ -28569,13 +28545,30 @@
         "overrides": [
           {
             "source": "frontend/src/styles/live.css",
-            "line": 31,
-            "selector": ".live-list .live-row",
+            "line": 57,
+            "selector": ".live-groups .jz-button, .live-list .live-row, .live-pages a",
             "values": {
               "width": "100%",
-              "gap": "var(--jz-gap-l)",
-              "min-height": "52px",
-              "padding": "var(--jz-gap-s) var(--jz-gap-l)"
+              "min-height": "48px",
+              "padding": "var(--jz-gap-xs) var(--jz-gap-m)",
+              "font-size": "var(--jz-font-body)"
+            }
+          },
+          {
+            "source": "frontend/src/styles/live.css",
+            "line": 82,
+            "selector": ".live-list .live-row",
+            "values": {
+              "gap": "var(--jz-gap-m)"
+            }
+          },
+          {
+            "source": "frontend/src/styles/live.css",
+            "line": 122,
+            "selector": ".live-list .live-row, .live-pages a",
+            "values": {
+              "gap": "var(--jz-gap-s)",
+              "padding-inline": "var(--jz-gap-s)"
             }
           }
         ],
@@ -28592,10 +28585,10 @@
       ],
       "accessible_name_owner": "visible text, title or enclosing media caption",
       "classification": "shared design component",
-      "source_excerpt": "<JzButton class=\"live-row\" variant=\"ghost\" :aria-current=\"row.id === active ? 'true' : undefined\" @click=\"$emit('select', row)\">"
+      "source_excerpt": "<JzButton class=\"live-row\" variant=\"ghost\" :data-channel=\"row.id\" :title=\"row.name\" :aria-current=\"row.id === active ? 'true' : undefined\" @click=\"$emit('select', row)\">"
     },
     {
-      "id": "frontend/src/components/LiveChannels.vue:AppIcon:18",
+      "id": "frontend/src/components/LiveChannels.vue:AppIcon:19",
       "source": "frontend/src/components/LiveChannels.vue",
       "line": 27,
       "platforms": [
@@ -28621,6 +28614,43 @@
           "frontend/src/components/Spinner.vue"
         ],
         "overrides": [],
+        "value": "15"
+      },
+      "target": null,
+      "states": [
+        "normal"
+      ],
+      "accessible_name_owner": "decorative; surrounding control/text owns accessible name",
+      "classification": "shared design component",
+      "source_excerpt": "<AppIcon v-if=\"row.favorite\" class=\"live-favorite\" name=\"heart-filled\" :size=\"15\" />"
+    },
+    {
+      "id": "frontend/src/components/LiveChannels.vue:AppIcon:21",
+      "source": "frontend/src/components/LiveChannels.vue",
+      "line": 29,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "asset",
+      "feature": "通用控件与导航",
+      "element": "AppIcon",
+      "purpose": "播放",
+      "assets": [
+        "play"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-icon",
+        "specification": "AppIcon默认20 / PlayerIcon默认22 / Spinner默认16；调用:size优先；SVG viewBox保持24×24；Spinner沿同一r9/1.7描边用CSS淡轨道承托圆弧，200ms后显现；减少动态效果时静态；在线局部反馈16/20、播放器等待32 CSS px",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/AppIcon.vue",
+          "frontend/src/components/PlayerIcon.vue",
+          "frontend/src/components/Spinner.vue"
+        ],
+        "overrides": [],
         "value": "16"
       },
       "target": null,
@@ -28629,12 +28659,12 @@
       ],
       "accessible_name_owner": "decorative; surrounding control/text owns accessible name",
       "classification": "shared design component",
-      "source_excerpt": "<AppIcon v-if=\"row.favorite\" name=\"heart-filled\" :size=\"16\" />"
+      "source_excerpt": "<AppIcon name=\"play\" :size=\"16\" />"
     },
     {
-      "id": "frontend/src/components/LiveChannels.vue:JzButton:25",
+      "id": "frontend/src/components/LiveChannels.vue:JzButton:28",
       "source": "frontend/src/components/LiveChannels.vue",
-      "line": 35,
+      "line": 37,
       "platforms": [
         "web",
         "mobile-web"
@@ -28671,9 +28701,9 @@
       "source_excerpt": "<JzButton v-if=\"row.lines.length > 1\" size=\"compact\" variant=\"ghost\" :aria-label=\"'尝试播放' + item.name\" @click=\"$emit('select', row, item.id)\">"
     },
     {
-      "id": "frontend/src/components/LiveChannels.vue:JzButton:26",
+      "id": "frontend/src/components/LiveChannels.vue:JzButton:29",
       "source": "frontend/src/components/LiveChannels.vue",
-      "line": 38,
+      "line": 40,
       "platforms": [
         "web",
         "mobile-web"
@@ -28711,9 +28741,9 @@
       "source_excerpt": "<JzButton size=\"compact\" :disabled=\"!!probing\" :loading=\"probing === row.id\" @click=\"$emit('probe', row)\">"
     },
     {
-      "id": "frontend/src/components/LiveChannels.vue:a:29",
+      "id": "frontend/src/components/LiveChannels.vue:a:32",
       "source": "frontend/src/components/LiveChannels.vue",
-      "line": 43,
+      "line": 45,
       "platforms": [
         "web",
         "mobile-web"
@@ -28743,7 +28773,7 @@
       ],
       "accessible_name_owner": "visible text, title or enclosing media caption",
       "classification": "semantic link",
-      "source_excerpt": "<a v-for=\"page in visiblePages\" :key=\"page.url\" :href=\"page.url\" target=\"_blank\" rel=\"noopener noreferrer\" @click=\"$emit('external')\" @auxclick.middle=\"$emit('external')\">"
+      "source_excerpt": "<a v-for=\"page in visiblePages\" :key=\"page.url\" :href=\"page.url\" :data-channel=\"page.url\" target=\"_blank\" rel=\"noopener noreferrer\" @click=\"$emit('external')\" @auxclick.middle=\"$em"
     },
     {
       "id": "frontend/src/components/LiveChecks.vue:RouterLink:2",
@@ -63828,7 +63858,7 @@
         "overrides": [
           {
             "source": "frontend/src/styles/live.css",
-            "line": 47,
+            "line": 138,
             "selector": ".live-controls .live-resolution",
             "values": {
               "gap": "4px",
@@ -63958,7 +63988,7 @@
         "overrides": [
           {
             "source": "frontend/src/styles/live.css",
-            "line": 66,
+            "line": 168,
             "selector": ".live-quality-dialog .live-choice",
             "values": {
               "width": "100%",
@@ -63967,7 +63997,7 @@
           },
           {
             "source": "frontend/src/styles/live.css",
-            "line": 68,
+            "line": 170,
             "selector": ".live-choice strong",
             "values": {
               "font-size": "var(--jz-font-body)"
@@ -63975,7 +64005,7 @@
           },
           {
             "source": "frontend/src/styles/live.css",
-            "line": 69,
+            "line": 171,
             "selector": ".live-choice small",
             "values": {
               "font-size": "var(--jz-font-m)"
@@ -64061,7 +64091,7 @@
         "overrides": [
           {
             "source": "frontend/src/styles/live.css",
-            "line": 66,
+            "line": 168,
             "selector": ".live-quality-dialog .live-choice",
             "values": {
               "width": "100%",
@@ -64070,7 +64100,7 @@
           },
           {
             "source": "frontend/src/styles/live.css",
-            "line": 68,
+            "line": 170,
             "selector": ".live-choice strong",
             "values": {
               "font-size": "var(--jz-font-body)"
@@ -64078,7 +64108,7 @@
           },
           {
             "source": "frontend/src/styles/live.css",
-            "line": 69,
+            "line": 171,
             "selector": ".live-choice small",
             "values": {
               "font-size": "var(--jz-font-m)"

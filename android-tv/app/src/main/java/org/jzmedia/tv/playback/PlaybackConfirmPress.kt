@@ -6,9 +6,10 @@ internal class PlaybackConfirmPress {
 
     fun handle(keyCode: Int) { handledKey = keyCode }
 
-    fun consume(keyCode: Int, released: Boolean): Boolean {
+    fun consume(keyCode: Int, released: Boolean, firstDown: Boolean = false): Boolean {
         if (handledKey != keyCode) return false
-        if (released) handledKey = null
-        return true
+        // The focus handoff can lose the release. A fresh press belongs to the new target.
+        if (released || firstDown) handledKey = null
+        return !firstDown
     }
 }
