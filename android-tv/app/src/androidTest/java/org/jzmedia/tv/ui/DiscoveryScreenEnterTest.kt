@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -51,7 +52,7 @@ class DiscoveryScreenEnterTest {
     private val hint = "想看什么电影或剧集？"
     private val openedDetails = mutableListOf<Long>()
 
-    private fun openEditor(server: MockWebServer): InputConnection {
+    private fun openPage(server: MockWebServer) {
         // Use the private session's in-memory history and text input on every device.
         val api = JzApi(server.url("/").toString(), viewing = ViewingSession(mode = "private"), initialAiDiscovery = true)
         instrumentation.setInTouchMode(true)
@@ -77,11 +78,21 @@ class DiscoveryScreenEnterTest {
             }
         }
         rule.onNodeWithText("智能找片").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithText("文字搜索").assertIsFocused()
+        rule.onNodeWithContentDescription(hint).assertDoesNotExist()
+    }
+
+    private fun editorView() = (rule.onNodeWithContentDescription(hint).fetchSemanticsNode().root as ViewRootForTest).view
+
+    private fun openEditor(server: MockWebServer): InputConnection {
+        openPage(server)
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
         val field = rule.onNodeWithContentDescription(hint)
         field.performTouchInput { click() }
         field.assertIsFocused()
+        val view = editorView()
         val connection = rule.runOnIdle {
-            checkNotNull(rule.activity.currentFocus?.onCreateInputConnection(EditorInfo())) {
+            checkNotNull(view.onCreateInputConnection(EditorInfo())) {
                 "智能找片应提供 Android 输入连接"
             }.also { assertTrue(it.commitText(query, 1)) }
         }
@@ -104,6 +115,23 @@ class DiscoveryScreenEnterTest {
         rule.onNodeWithText("1. 合成测试片").assertIsDisplayed()
         rule.onNodeWithText("输入片名首字母").assertDoesNotExist()
         assertEquals(1, server.requestCount)
+    }
+
+    @Test fun movingThroughSearchDoesNotOpenAnEditorAndCancelReturnsFocus() {
+        MockWebServer().use { server ->
+            openPage(server)
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT)
+            rule.onNodeWithContentDescription(hint).assertDoesNotExist()
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_LEFT)
+            rule.onNodeWithText("文字搜索").assertIsFocused()
+            rule.onNodeWithContentDescription(hint).assertDoesNotExist()
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+            rule.onNodeWithContentDescription(hint).assertIsFocused()
+            rule.onNodeWithText("取消").performSemanticsAction(SemanticsActions.OnClick)
+            rule.onNodeWithContentDescription(hint).assertDoesNotExist()
+            rule.onNodeWithText("文字搜索").assertIsFocused()
+            assertEquals(0, server.requestCount)
+        }
     }
 
     @Test fun touchThenKeyboardEnterShowsSmartResults() {
@@ -131,11 +159,13 @@ class DiscoveryScreenEnterTest {
         MockWebServer().use { server ->
             val editor = openEditor(server)
             val downTime = SystemClock.uptimeMillis()
+            val dialog = editorView()
             fun deliverToWindow(action: Int) = rule.runOnIdle {
-                rule.activity.dispatchKeyEvent(KeyEvent(downTime, SystemClock.uptimeMillis(), action,
-                    KeyEvent.KEYCODE_ENTER, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD))
+                val event = KeyEvent(downTime, SystemClock.uptimeMillis(), action,
+                    KeyEvent.KEYCODE_ENTER, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD)
+                if (action == KeyEvent.ACTION_DOWN) dialog.dispatchKeyEvent(event) else rule.activity.dispatchKeyEvent(event)
             }
-            // Some keyboards deliver DOWN to the Activity, then request Search via the IME before UP.
+            // DOWN reaches the dialog, then the IME submits and UP reaches the Activity.
             deliverToWindow(KeyEvent.ACTION_DOWN)
             rule.runOnIdle { assertTrue(editor.performEditorAction(EditorInfo.IME_ACTION_SEARCH)) }
             verifyDiscovery(server)

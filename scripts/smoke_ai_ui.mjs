@@ -483,6 +483,39 @@ async function checkGlobalAssistant(go) {
   await checkAssistantSearch(go)
 }
 
+async function checkChatToolbar(panel) {
+  const layout = await panel.evaluate(root => {
+    const header = root.querySelector('.jz-dialog-header')
+    const controls = [...header.querySelectorAll('button, summary, .assistant-dock')].map(control => {
+      const box = control.getBoundingClientRect(), icon = control.querySelector('svg').getBoundingClientRect()
+      return { width: box.width, height: box.height, icon: [icon.width, icon.height],
+        x: icon.left + icon.width / 2, y: icon.top + icon.height / 2 }
+    })
+    const body = root.querySelector('.jz-dialog-body').getBoundingClientRect()
+    const turn = root.querySelector('.assistant-turn:last-child').getBoundingClientRect()
+    return { controls, fits: root.scrollWidth <= root.clientWidth + 1 && header.scrollWidth <= header.clientWidth + 1,
+      latestVisible: turn.top >= body.top - 1 && turn.bottom <= body.bottom + 1 }
+  })
+  const reset = panel.getByRole('button', { name: '新对话', exact: true })
+  assert.equal(await reset.getAttribute('title'), '新对话')
+  assert.equal(await reset.innerText(), '')
+  assert.ok(layout.fits)
+  assert.ok(layout.latestVisible, 'Opening a conversation reveals its latest question and short answer')
+  assert.equal(layout.controls.length, 4)
+  for (const [i, control] of layout.controls.entries()) {
+    assert.equal(control.width, 44)
+    assert.equal(control.height, 44)
+    assert.deepEqual(control.icon, [20, 20])
+    assert.equal(control.y, layout.controls[0].y)
+    if (i) assert.equal(control.x - layout.controls[i - 1].x, 44)
+  }
+  if (assistantOnly) {
+    const directory = path.join(project, 'output/playwright/assistant-panel/after')
+    const png = await page.screenshot({ animations: 'disabled', path: path.join(directory, 'new-chat-' + page.viewportSize().width + '.png') })
+    if (page.viewportSize().width === 320) await writeFile(path.join(directory, 'new-chat.png'), png)
+  }
+}
+
 async function checkChannelChat(go) {
   await page.setViewportSize(desktop)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -535,9 +568,28 @@ async function checkChannelChat(go) {
     settings.enabled = channel !== 'collections'
     const turn = await ask(question, channel, history)
     history.push(turn)
+    if (channel === 'movie') await checkChatToolbar(panel)
     if (channel === 'collections') await panel.getByText('本地回答', { exact: true }).waitFor()
     if (channel === 'online') {
       assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'Mobile chat fits its panel')
+      await panel.getByRole('textbox').press('Escape')
+      await launcher.click()
+      await panel.getByText(turn.answer, { exact: true }).waitFor()
+      const reset = panel.getByRole('button', { name: '新对话', exact: true })
+      await panel.getByRole('textbox').fill('未发送的追问')
+      await checkChatToolbar(panel)
+      await panel.getByRole('textbox').press('Escape')
+      await page.setViewportSize({ width: 320, height: 720 })
+      await launcher.click()
+      await panel.getByRole('textbox').fill('未发送的追问')
+      await checkChatToolbar(panel)
+      await reset.click()
+      const input = panel.getByRole('textbox', { name: '向小映提问' })
+      await input.waitFor()
+      assert.equal(await input.inputValue(), '')
+      assert.ok(await input.evaluate(el => el === document.activeElement))
+      assert.equal(await panel.locator('.assistant-turn').count(), 0)
+      history.splice(0, history.length, await ask('你好啊', 'online', []))
       await panel.getByRole('textbox').press('Escape')
     }
   }
@@ -1134,8 +1186,14 @@ async function checkSettingsAssistant(go) {
   assert.equal(await dialog.locator('.assistant-turn').count(), 0, 'Closing a pending request leaves a fresh chat on reopen')
   await dialog.getByRole('heading', { name: '小映', exact: true }).waitFor()
   const writesBeforeChat = requests.filter(r => r.method === 'PUT').length
+  await ask('帮我把字体调大一点')
+  await proposal.waitFor()
+  await dialog.getByRole('button', { name: '新对话', exact: true }).click()
+  await proposal.waitFor({ state: 'hidden' })
+  assert.equal(await dialog.locator('.assistant-turn').count(), 0)
   for (const { question, answer, reaction } of socialExamples) {
     await ask(question)
+    if (question === socialExamples[0].question) assert.deepEqual(requests.filter(r => r.path === assistantEndpoint).at(-1).body.history, [])
     const newest = dialog.locator('.assistant-turn').last()
     await newest.getByText(answer, { exact: true }).waitFor()
     assert.equal(await newest.getByRole('link').count(), 0, 'Small talk has no tutorial or settings links')

@@ -43,7 +43,8 @@ def clips(tmp_path_factory):
 
 
 @pytest.mark.parametrize("transport", ["mp4", "ts", "fmp4"])
-def test_real_download_publish_disconnect_and_local_playback(transport, clips, tmp_path, monkeypatch):
+@pytest.mark.parametrize("kind", ["tv", "movie"])
+def test_real_download_publish_disconnect_and_local_playback(transport, kind, clips, tmp_path, monkeypatch):
     root, ffmpeg = clips
     source_root = root if transport == "mp4" else root / transport
     entry_name = "entry.mp4" if transport == "mp4" else "entry.m3u8"
@@ -60,14 +61,18 @@ def test_real_download_publish_disconnect_and_local_playback(transport, clips, t
     online.update_online_settings(True)
     source = online.create_online_source({"name": "Synthetic source", "provider": "maccms", "enabled": True,
                                          "api_base_url": "https://synthetic.example/api/"})
-    item = online.upsert_online_item(source["id"], "fixture", "tv", "Synthetic cache show")
-    episode = online.upsert_online_episode(item["id"], "first", "Episode 1")
-    identity = {"source_id": source["id"], "item_id": item["id"], "kind": "episode",
-                "episode_id": episode["id"], "line_id": "ln_" + "1" * 32}
+    item = online.upsert_online_item(source["id"], "fixture", kind, "Synthetic media")
+    line = {"source_id": source["id"], "item_id": item["id"], "line_id": "ln_" + "1" * 32}
+    if kind == "tv":
+        episode = online.upsert_online_episode(item["id"], "first", "Episode 1")
+        identity = {**line, "kind": "episode", "episode_id": episode["id"]}
+        selection = {**line, "episode_ids": [episode["id"]]}
+    else:
+        selection = identity = {**line, "kind": "movie"}
     detail = {"source": {"id": source["id"], "name": source["name"], "provider": "maccms"},
-              "item": {"id": item["id"], "source_id": source["id"], "kind": "tv", "title": item["title"]},
+              "item": {"id": item["id"], "source_id": source["id"], "kind": kind, "title": item["title"]},
               "description": "Isolated generated media", "year": "", "poster_path": "", "attribution": [],
-              "lines": [{"id": identity["line_id"], "label": "Line", "entries": [{"label": "Episode 1",
+              "lines": [{"id": identity["line_id"], "label": "Line", "entries": [{"label": "Video",
                 "identity": identity, "transport": "mp4" if transport == "mp4" else "hls", "supported": True,
                 "reason": ""}]}]}
     monkeypatch.setattr(catalog, "detail", lambda *_args, **_kwargs: detail)
@@ -96,8 +101,7 @@ def test_real_download_publish_disconnect_and_local_playback(transport, clips, t
     client = TestClient(app)
     try:
         client.get("/api/viewing/session").raise_for_status()
-        response = client.post("/api/online/cache/tasks", json={"source_id": source["id"], "item_id": item["id"],
-            "line_id": identity["line_id"], "episode_ids": [episode["id"]]})
+        response = client.post("/api/online/cache/tasks", json=selection)
         assert response.status_code == 202, response.text
         cache_id = response.json()["tasks"][0]["id"]
         assert cache.run_next()
@@ -120,7 +124,10 @@ def test_real_download_publish_disconnect_and_local_playback(transport, clips, t
             "api_base_url": "https://replacement.example/api/", "enabled": False})
         assert migrated.status_code == 200 and migrated.json()["allowed_hosts"] == ["replacement.example"]
         count = len(reads)
-        assert client.get("/api/online/cache/items").json()["items"][0]["ready_count"] == 1
+        listing = client.get("/api/online/cache/items").json()["items"][0]
+        assert listing["kind"] == kind and listing["ready_count"] == 1
+        lookup = client.get("/api/online/cache/lookup", params={"source_id": source["id"], "external_id": "fixture"})
+        assert lookup.json()["entries"][0]["identity"] == identity
         snapshot = client.get(f'/api/online/cache/items/{item["id"]}')
         assert snapshot.status_code == 200 and snapshot.json()["external_id"] == "fixture"
         response = client.post("/api/online/sessions", json=identity, headers={"X-Online-Cache-Only": "true"})

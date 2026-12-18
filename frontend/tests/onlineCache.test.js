@@ -77,6 +77,44 @@ async function component(t, name, props, request, events = {}) {
 }
 const button = (ui, text) => ui.find(node => node.type === 'button' && nodeText(node) === text)
 
+const movie = { source_id: SOURCE, item_id: ITEM, line_id: LINE, kind: 'movie' }
+const movieLine = { id: LINE, label: '高清', entries: [{ supported: true, label: '正片', identity: movie }] }
+const movieDetail = { source: { id: SOURCE }, item: { id: ITEM, title: '合成电影', kind: 'movie' }, lines: [movieLine] }
+const movieTask = { ...entry(1), label: '正片', identity: movie }
+
+test('a movie confirms just the selected line, without episode controls or a duplicate task', async t => {
+  const calls = []
+  const request = async (path, options) => {
+    calls.push({ path, body: JSON.parse(options.body) })
+    return { tasks: [movieTask] }
+  }
+  const ui = await component(t, 'OnlineCacheDialog', { detail: movieDetail, line: movieLine,
+    entries: [{ ...movieTask, identity: { ...movie, line_id: 'ln_' + 'a'.repeat(32) } }] }, request)
+  assert.doesNotMatch(ui.text(), /选集|整剧/)
+  assert.equal(calls.length, 0)
+  await button(ui, '确认缓存').props.onClick()
+  assert.deepEqual(calls, [{ path: '/api/online/cache/tasks', body: movie }])
+  const cached = await component(t, 'OnlineCacheDialog', { detail: movieDetail, line: movieLine, entries: [movieTask] }, request)
+  assert.match(cached.text(), /此线路已缓存/)
+  assert.equal(button(cached, '确认缓存').props.disabled, true)
+  const blocked = await component(t, 'OnlineCacheDialog', { detail: movieDetail,
+    line: { ...movieLine, entries: [{ supported: false, identity: null }] } }, request)
+  assert.equal(button(blocked, '确认缓存').props.disabled, true)
+  assert.equal(cache.onlineCacheMovieEntry(movieDetail, { ...movieLine, entries: [...movieLine.entries, ...movieLine.entries] }), null)
+})
+
+test('movie cache groups and delete confirmation identify the selected version by line', async t => {
+  const listing = list([movieTask, { ...movieTask, id: 'alt', identity: { ...movie, line_id: 'ln_' + 'b'.repeat(32) }, line_label: '标清' }])
+  Object.assign(listing.items[0], { kind: 'movie', title: '合成电影' })
+  const ui = await component(t, 'OnlineCacheView', {}, async path => path === STORAGE_PATH ? storage : listing)
+  assert.ok(button(ui, '打开缓存电影'))
+  assert.match(ui.text(), /2 \/ 2 条线路已缓存/)
+  button(ui, '展开线路').props.onClick(); await flush()
+  ui.find(node => node.props['aria-label'] === '删除缓存 合成电影 标清').props.onClick(); await flush()
+  assert.match(ui.text(), /即将删除“合成电影 · 标清”的缓存/)
+  assert.ok(button(ui, '确认删除 1 项'))
+})
+
 test('cache dialog selects across 50-entry groups and submits the exact original episode IDs', async t => {
   const detail = show(123), calls = [], created = []
   const ui = await component(t, 'OnlineCacheDialog', { detail, line: detail.lines[0], entries: [entry(1)] }, async (path, options) => {

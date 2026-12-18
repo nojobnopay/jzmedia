@@ -16,7 +16,7 @@ data class OnlineCacheEntry(val identity: OnlineIdentity, val state: String) {
 
 data class OnlineCacheItem(val itemId: String, val sourceId: String, val title: String,
                            val sourceName: String, val readyCount: Int, val totalCount: Int,
-                           val stateCounts: Map<String, Int> = emptyMap()) {
+                           val stateCounts: Map<String, Int> = emptyMap(), val kind: String = "tv") {
     val hasActiveTasks: Boolean get() = activeCacheStates.any { (stateCounts[it] ?: 0) > 0 }
 
     companion object {
@@ -44,7 +44,8 @@ data class OnlineCacheItem(val itemId: String, val sourceId: String, val title: 
             require(counts.values.sumOf { it.toLong() } <= total && (counts["ready"] ?: ready) == ready)
             return OnlineCacheItem(checkedOnlineItem(value.getString("item_id")),
                 checkedOnlineSource(value.getString("source_id")), value.getString("title").also { require(it.length <= 512) },
-                value.getString("source_name").also { require(it.length <= 128) }, ready, total, counts)
+                value.getString("source_name").also { require(it.length <= 128) }, ready, total, counts,
+                value.optString("kind", "tv").also { require(it == "movie" || it == "tv") })
         }
     }
 }

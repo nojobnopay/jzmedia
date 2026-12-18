@@ -66,6 +66,55 @@ class OnlineScreenStateTest {
         assertEquals("", page.categorySelection("").categoryId)
     }
 
+    @Test fun categoryConfirmationOnlySubmitsChangedVisibleChoicesWithTheCommittedWordAndYear() {
+        val tree = onlineTaxonomy(listOf(OnlineCategory("tv", "剧集"), OnlineCategory("crime", "悬疑剧", "tv")))
+        val page = OnlineScreenState().apply {
+            acceptSources(OnlineSources(true, listOf(source.copy(browseSupported = true, searchFiltersSupported = true))))
+            query = "未提交"; year = "2026"
+            loadedSelection = OnlineCatalogSelection(source.id, "已提交", year = year)
+        }
+        assertNull(page.confirmCategory(tree, "unknown"))
+        assertNull(page.confirmCategory(tree, ""))
+        assertTrue(page.channelSelections.isEmpty())
+        val root = page.confirmCategory(tree, "tv")
+        assertEquals(OnlineCatalogSelection(source.id, "已提交", "tv", "2026", "descendants"), root)
+        page.loadedSelection = root
+        assertNull(page.confirmCategory(tree, "tv"))
+        assertEquals(OnlineCatalogSelection(source.id, "已提交", "crime", "2026"), page.confirmCategory(tree, "crime"))
+        assertEquals("未提交", page.query)
+        page.loadedSelection = OnlineCatalogSelection(source.id, categoryId = "crime", year = page.year)
+        assertEquals(OnlineCatalogSelection(source.id, categoryId = "tv", year = "2026"), page.confirmCategory(tree, "tv"))
+        page.acceptSources(OnlineSources(true, listOf(source.copy(browseSupported = true))))
+        page.loadedSelection = OnlineCatalogSelection(source.id, "旧服务搜索")
+        assertNull(page.confirmCategory(tree, "tv"))
+        assertTrue(page.channelSelections.isEmpty())
+    }
+
+    @Test fun rememberedChoicesAreScopedBySourceAndRootAndDiscardedWhenBindingsChange() {
+        val a = source.copy(browseSupported = true)
+        val b = a.copy(id = "src_" + "2".repeat(32))
+        val tree = onlineTaxonomy(listOf(OnlineCategory("tv", "剧集"), OnlineCategory("crime", "悬疑剧", "tv"),
+            OnlineCategory("city", "都市剧", "tv"), OnlineCategory("film", "电影")))
+        val page = OnlineScreenState()
+        val sources = OnlineSources(true, listOf(a, b), "a".repeat(64))
+        page.acceptSources(sources)
+        page.confirmCategory(tree, "crime")
+        page.confirmCategory(tree, "film")
+        page.confirmCategory(tree, "")
+        assertEquals(mapOf("tv" to "crime", "film" to "film"), page.channelSelections)
+        page.sourceId = b.id
+        assertTrue(page.channelSelections.isEmpty())
+        page.confirmCategory(tree, "city")
+        page.sourceId = a.id
+        assertEquals("crime", page.channelSelections["tv"])
+        page.acceptSources(sources.copy(items = listOf(a.copy(configurationToken = "new"), b)))
+        assertTrue(page.channelSelections.isEmpty())
+        page.sourceId = b.id
+        assertEquals("city", page.channelSelections["tv"])
+        page.acceptSources(sources.copy(scopeToken = "b".repeat(64)))
+        assertTrue(page.channelSelections.isEmpty())
+    }
+
     @Test fun submittingAWordPreservesFiltersAndSearchRootsIncludeAllTheirDescendants() {
         val page = OnlineScreenState().apply {
             sourceId = source.id; query = " 新片名 "; categoryId = "2"; year = "2026"
@@ -143,8 +192,8 @@ class OnlineScreenStateTest {
         assertEquals(4, onlineFocusItemIndex(page, "online:more-search"))
         assertEquals(4, onlineFocusItemIndex(page, "online:refresh-search"))
         page.sources = OnlineSources(true, listOf(source.copy(browseSupported = true)))
-        assertNull(onlineFocusItemIndex(page, "online:root:all"))
-        assertNull(onlineFocusItemIndex(page, "online:year:all"))
+        assertNull(onlineFocusItemIndex(page, "online:root"))
+        assertNull(onlineFocusItemIndex(page, "online:year"))
     }
     private val line = "ln_" + "3".repeat(32)
     private val otherLine = "ln_" + "4".repeat(32)
@@ -225,9 +274,21 @@ class OnlineScreenStateTest {
         page.resultColumns = 3
         assertEquals(6, onlineFocusItemIndex(page, "online:result:id10"))
         assertEquals(7, onlineFocusItemIndex(page, "online:next-search"))
-        assertEquals(1, onlineFocusItemIndex(page, "online:category:41"))
-        assertEquals(1, onlineFocusItemIndex(page, "online:year:2026"))
-        assertEquals(0, onlineFocusItemIndex(page, "online:source-button"))
+        assertEquals(1, onlineFocusItemIndex(page, "online:root"))
+        assertEquals(1, onlineFocusItemIndex(page, "online:year"))
+        assertEquals(1, onlineFocusItemIndex(page, "online:source-button"))
+        assertEquals(0, onlineFocusItemIndex(page, "online:search"))
+        assertNull(onlineFocusItemIndex(page, "online:keyboard"))
+        assertNull(onlineFocusItemIndex(page, "online:query"))
+    }
+
+    @Test fun secondarySectionsReturnToMoreAndYearChoicesPreserveCustomValues() {
+        for (section in listOf("history", "favorites")) assertEquals("online:tab:more", onlineSectionFocus(section))
+        for (section in listOf("search", "cache", "continue"))
+            assertEquals("online:tab:$section", onlineSectionFocus(section))
+        assertEquals(listOf("", "2026", "2025", "2024", "2023", "2022", "1999", "other"),
+            onlineYearChoices(2026, "1999").map { it.first })
+        assertEquals(1, onlineYearChoices(2026, "2026").count { it.first == "2026" })
     }
 
     @Test fun yearStatusRowsKeepResultFocusPositionsWithoutInventingUnsupportedFilterTargets() {
@@ -239,16 +300,16 @@ class OnlineScreenStateTest {
         assertEquals(3, onlineFocusItemIndex(page, "online:result:one"))
         assertEquals(4, onlineFocusItemIndex(page, "online:next-search"))
         assertEquals(2, onlineFocusItemIndex(page, "online:retry-search"))
-        assertNull(onlineFocusItemIndex(page, "online:root:all"))
-        assertNull(onlineFocusItemIndex(page, "online:year:all"))
+        assertNull(onlineFocusItemIndex(page, "online:root"))
+        assertNull(onlineFocusItemIndex(page, "online:year"))
 
         page.sources = OnlineSources(true, listOf(source.copy(yearFilterSupported = true)))
-        assertNull(onlineFocusItemIndex(page, "online:year:2026"))
+        assertNull(onlineFocusItemIndex(page, "online:year"))
         page.sources = OnlineSources(true, listOf(source.copy(browseSupported = true)))
-        assertEquals(1, onlineFocusItemIndex(page, "online:root:all"))
-        assertNull(onlineFocusItemIndex(page, "online:year:2026"))
+        assertEquals(1, onlineFocusItemIndex(page, "online:root"))
+        assertNull(onlineFocusItemIndex(page, "online:year"))
         page.sources = OnlineSources(true, listOf(source.copy(browseSupported = true, yearFilterSupported = true)))
-        assertEquals(1, onlineFocusItemIndex(page, "online:year:2026"))
+        assertEquals(1, onlineFocusItemIndex(page, "online:year"))
         assertEquals(3, onlineFocusItemIndex(page, "online:result:one"))
     }
 
@@ -275,12 +336,12 @@ class OnlineScreenStateTest {
     }
 
     @Test fun pendingFocusCannotOverrideANewerRemoteOrNavigationSelection() {
-        val ticket = OnlineFocusTicket(4, "online:root:tv", 9)
-        assertTrue(ticket.isCurrent(4, "online:root:tv", 9))
-        assertFalse(ticket.isCurrent(5, "online:root:tv", 9))
+        val ticket = OnlineFocusTicket(4, "online:root", 9)
+        assertTrue(ticket.isCurrent(4, "online:root", 9))
+        assertFalse(ticket.isCurrent(5, "online:root", 9))
         assertFalse(ticket.isCurrent(4, "nav:online", 10))
         // Returning to the same key does not revive the old ticket.
-        assertFalse(ticket.isCurrent(4, "online:root:tv", 11))
+        assertFalse(ticket.isCurrent(4, "online:root", 11))
     }
 
     @Test fun categoryLabelsKeepTheSourceHierarchyAndBoundBrokenParentChains() {
@@ -314,7 +375,6 @@ class OnlineScreenStateTest {
         assertEquals("", page.categoryId)
         assertNull(page.loadedSelection)
         assertTrue(page.cataloguePending)
-        assertEquals("", page.categoryRoot)
         assertTrue(page.channelSelections.isEmpty())
     }
 
@@ -356,9 +416,9 @@ class OnlineScreenStateTest {
         val page = OnlineScreenState()
         page.acceptSources(OnlineSources(true, listOf(source)))
         assertEquals(0, onlineFocusItemIndex(page, "online:search"))
-        assertNull(onlineFocusItemIndex(page, "online:category:41"))
+        assertNull(onlineFocusItemIndex(page, "online:root"))
         page.acceptSources(OnlineSources(true, listOf(source.copy(browseSupported = true))))
-        assertEquals(1, onlineFocusItemIndex(page, "online:category:41"))
+        assertEquals(1, onlineFocusItemIndex(page, "online:root"))
     }
 
     @Test fun leavingTheOnlinePageDuringALoadRestartsItOnTheNextMount() {

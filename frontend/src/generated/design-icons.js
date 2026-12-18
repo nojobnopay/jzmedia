@@ -496,6 +496,20 @@ export const iconRegistry = {
       "fillRule": "nonzero"
     }
   ],
+  "new-chat": [
+    {
+      "d": "M12 4H7a4 4 0 0 0-4 4v9a4 4 0 0 0 4 4h9a4 4 0 0 0 4-4v-5",
+      "fill": "none",
+      "stroke": "currentColor",
+      "fillRule": "nonzero"
+    },
+    {
+      "d": "M9 15l.8-3.6 8-8a2 2 0 0 1 2.8 2.8l-8 8Z",
+      "fill": "none",
+      "stroke": "currentColor",
+      "fillRule": "nonzero"
+    }
+  ],
   "organize": [
     {
       "d": "M4 3h6v5H4ZM14 16h6v5h-6ZM14 3h6v5h-6ZM7 8v10h7M7 12h10V8",

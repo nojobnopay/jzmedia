@@ -259,11 +259,11 @@ APK 将用户的播放 / 暂停意图与播放器缓冲状态分开，跳转、�
 
 电视按候选主机提供可用遥控器逐项切换的多选列表，默认全选，只有“确认添加”才提交 `hosts` 与 `expected_fingerprint`；确认前返回或取消不写配置。追加作用于当前服务的整个来源，保留已有主机和其它配置，发生变更后由服务端撤销该来源已有会话。`409 online_source_changed` 要求重新检查，不沿用旧指纹保存；保存成功但详情刷新失败时保留已保存状态，只重载详情，不重复追加。接口返回 `404` 时提示通过网页配置或升级服务端。连接、观看身份或当前详情变化后，旧检查和保存响应不能覆盖新页面。
 
-目录能力由 `/api/online/catalog/sources` 中每个来源的 `capabilities.browse` 显式声明，不从 `online_vod` 或版本号推断。支持时进入在线页面或切换来源自动请求 `/api/online/catalog/browse`，参数为 `source_id`、`page`、`category_id` 与可选 `year`；已选择来源后统一显示年份行；只有 `capabilities.browse=true` 且 `capabilities.year_filter=true` 时提供可操作的年份选项，否则显示“当前视频源暂未开放年份筛选”。年份由上游执行，可与分类组合；当前服务端为已核对的暴风接口及量子主站 JSON HTTPS 接口 `https://cj.lziapi.com/api.php/provide/vod/` 声明年份能力，未验证的来源只显示状态说明，不提交年份请求，不能按来源名称或其它量子域名推断支持。
+目录能力由 `/api/online/catalog/sources` 中每个来源的 `capabilities.browse` 显式声明，不从 `online_vod` 或版本号推断。支持时进入在线页面或切换来源自动请求 `/api/online/catalog/browse`，参数为 `source_id`、`page`、`category_id` 与可选 `year`；目录浏览仅在 `capabilities.browse=true` 且 `capabilities.year_filter=true` 时显示年份选项。年份由上游执行，可与分类组合；当前服务端为已核对的暴风接口及量子主站 JSON HTTPS 接口 `https://cj.lziapi.com/api.php/provide/vod/` 声明年份能力，未声明能力的来源不提交年份请求，不能按来源名称或其它量子域名推断支持。
 
 响应中的 `categories` 使用来源返回的 `id/name/parent_id`，电视不自行生成分类。无关键词的目录浏览中，父类“综合条目”仍请求父类自身 ID，不声称聚合子类。
 
-搜索内组合筛选由来源的 `capabilities.search_filters` 显式声明，缺省为 `false`，不从版本号、目录能力或年份能力推断。开放后，电视创建搜索会话，读取已收集结果；选择大类时提交包含全部后代的范围，具体细类按精确分类处理。分类、年份与已提交关键词同时生效，清除单项只取消该条件；编辑未提交的输入不改变当前结果。旧服务端或未开放的来源继续使用仅含来源、关键词和页码的 `/search`，搜索内筛选停用并说明需要升级或清空片名后浏览目录。仅开放样例允许在不支持目录浏览时空词查询。
+搜索内组合筛选由来源的 `capabilities.search_filters` 显式声明，缺省为 `false`，不从版本号、目录能力或年份能力推断。开放后，电视创建搜索会话，读取已收集结果；选择大类时提交包含全部后代的范围，具体细类按精确分类处理。分类、年份与已提交关键词同时生效，清除单项只取消该条件；编辑未提交的输入不改变当前结果。旧服务端或未开放的来源继续使用仅含来源、关键词和页码的 `/search`，隐藏搜索内筛选，选择“浏览”可回到目录。仅开放样例允许在不支持目录浏览时空词查询。
 
 搜索会话首次只读一页上游资料，电视展示前 20 条；切换筛选先读内存，不足时只启动一次有界补充。主动“加载更多”或“继续检索”才推进下一批，进行中的补充可用独立 GET 观察进度。`partial` 或 `loading` 的已找到数量不是最终总数，只有完整读取后才显示总数或无匹配内容。创建和补充 POST 不自动复试连接；离开、换词或换来源取消当前请求，晚响应受请求代际约束。会话读取或补充返回 `410` 时，同一次用户操作最多重建一次，保留词、分类和年份，清除旧代结果前缀；再次失败交由用户重试。接口字段、状态和服务端预算统一见[在线目录 API](../../docs/developer/api.md#在线目录)。
 
@@ -279,11 +279,13 @@ APK 将用户的播放 / 暂停意图与播放器缓冲状态分开，跳转、�
 
 ### 服务器本地缓存
 
-电视通过 `GET /api/online/cache/items?include_storage=false&include_entries=false` 浏览共享缓存。每部剧显示已完成和总集数，`state_counts` 提供下载、排队等状态的集数。旧服务端忽略查询参数时，电视从返回的 `entries` 汇总状态。
+电视通过 `GET /api/online/cache/items?include_storage=false&include_entries=false` 浏览共享缓存。列表按 `kind` 区分电影和剧集，电影统计缓存线路数，剧集统计分集数。`state_counts` 提供下载、排队等状态的任务数。旧服务端省略 `kind` 时按剧集处理，忽略查询参数时从返回的 `entries` 汇总状态。
 
-选中剧集后，电视通过 `/api/online/cache/items/{item_id}` 读取保存的详情与分集。缓存文件保存在服务器。详情响应顶层提供原始 `external_id`，内部 `detail` 保持目录详情的原字段；封面允许同源 `/api/online/cache/artwork/{item_id}`。搜索打开详情时先查询 `/api/online/cache/lookup?source_id=...&external_id=...`，没有缓存时再读取来源；旧服务端返回 404 时保留原目录流程。
+选中电影或剧集后，电视通过 `/api/online/cache/items/{item_id}` 读取保存的详情与缓存任务。缓存文件保存在服务器。详情响应顶层提供原始 `external_id`，内部 `detail` 保持目录详情的原字段；封面允许同源 `/api/online/cache/artwork/{item_id}`。搜索打开详情时先查询 `/api/online/cache/lookup?source_id=...&external_id=...`，没有缓存时再读取来源；旧服务端返回 404 时保留原目录流程。
 
 缓存播放仍提交原 `OnlinePlaybackIdentity`，增加请求头 `X-Online-Cache-Only:true`；首次、重试与会话续期都携带，服务端无完整缓存时返回 `409 online_cache_not_ready`，不自动回源。单个来源停用不阻止缓存播放，在线总开关、观看身份和儿童限制保持。缓存连播使用保存的原始顺序，下一集没有 ready 缓存时停止，用户明确选择联网后才请求来源并去掉该请求头。缓存删除及损坏会止播，不能自动重新联网打开。
+
+手动切集与自动连播共用相邻集查找逻辑。缓存播放通过保存的详情定位同线路的相邻项，禁止跳过不支持的分集。目标集独立读取断点并申请进度写入资格。手动切集不依赖连播偏好，也不会将当前集标记为播放完毕。切集取消或已离开播放器后丢弃迟到的结果。
 
 缓存列表、详情、请求和焦点沿用现有连接／观看代际隔离，返回恢复原条目及分集。下载、暂停和删除由网页管理；缓存接口字段及保护边界见[服务端本地缓存 API](../../docs/developer/api.md#在线剧集本地缓存)。
 

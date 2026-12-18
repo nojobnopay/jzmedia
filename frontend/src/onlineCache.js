@@ -1,4 +1,5 @@
 import { api } from './api.js'
+import { onlineEntryPlayable } from './onlineEpisodes.js'
 import { onlineIdentityKey, validateOnlineIdentity } from './onlinePlayback.js'
 
 const opaque = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.exec(value)?.[0] === value
@@ -19,14 +20,15 @@ export function onlineCacheError(error) {
     online_management_revoked: '管理验证已过期，请重新验证后重试。',
     online_cache_disabled: '本地缓存尚未启用，请在服务器配置缓存目录。',
     online_cache_not_found: '缓存已删除，请刷新列表。',
-    online_cache_item_not_found: '此剧的缓存已删除，请返回本地缓存列表。',
+    online_cache_item_not_found: '此内容的缓存已删除，请返回本地缓存列表。',
+    online_cache_item_changed: '来源内容已发生变化，请重新打开在线详情后选择。',
     online_cache_not_ready: '缓存尚未完成或已被删除，请刷新后重试。',
     online_cache_disk_full: '磁盘空间不足，请删除部分缓存后重试。',
     online_cache_insufficient_space: '磁盘可用空间不足，请删除部分缓存后重试。',
     online_cache_space_low: '已暂停：磁盘剩余空间不足，请清理缓存后继续。',
     online_cache_storage_unavailable: '缓存目录不可用，请检查服务器磁盘与目录权限。',
     online_cache_busy: '缓存任务正在处理，请稍后重试。',
-    online_cache_in_use: '此集正在播放，请停止播放后再删除。',
+    online_cache_in_use: '此内容正在播放，请停止播放后再删除。',
     online_cache_corrupt: '缓存文件缺失或损坏，请删除后重新缓存。',
     online_cache_duration_mismatch: '下载的视频时长不完整，请重试或选择其他线路。',
     online_cache_length_mismatch: '下载的文件不完整，请重试缓存。',
@@ -47,6 +49,12 @@ export function onlineCacheError(error) {
     online_source_disabled: '来源已停用，已有完整缓存仍可播放。',
     online_cache_unsupported: '此视频暂不支持完整缓存，请选择其他线路。',
   })[typeof error === 'string' ? error : error?.code] || '缓存操作未完成，请检查网络和磁盘后重试。'
+}
+export function onlineCacheMovieEntry(detail, line) {
+  if (detail?.item.kind !== 'movie' || line?.entries.length !== 1) return null
+  const [entry] = line.entries
+  return onlineEntryPlayable(entry, detail.item.id, line.id) && entry.identity.kind === 'movie'
+    && entry.identity.source_id === detail.source.id ? entry : null
 }
 export function onlineCachedEntry(entries, identity) {
   let key

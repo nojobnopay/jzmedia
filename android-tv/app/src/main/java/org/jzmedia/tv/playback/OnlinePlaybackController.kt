@@ -37,6 +37,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.jzmedia.tv.data.JzApi
 import org.jzmedia.tv.data.OnlineApi
 import org.jzmedia.tv.data.OnlineDescriptor
+import org.jzmedia.tv.data.OnlineEpisodeDirection
 import org.jzmedia.tv.data.onlineErrorMessage
 
 /** Online media always stays on its original timeline and is decoded by this TV. */
@@ -50,13 +51,13 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
     private val http = onlineMediaHttpClient(api)
     private val packets = Channel<Pair<OnlineProgressWriter, OnlineProgressSnapshot>>(Channel.CONFLATED)
     private val saves = writes.launch { for ((writer, snapshot) in packets) writer.save(snapshot) }
-    var state by mutableStateOf(OnlinePlaybackState(position = request.position))
+    var state by mutableStateOf(OnlinePlaybackState(position = request.position, localCache = request.localCache))
         private set
     private var disposed = false
     private var generation = 0
     private var preparation: Job? = null
-    private var nextJob: Job? = null
-    private var nextGeneration = 0
+    private var episodeJob: Job? = null
+    private var episodeGeneration = 0
     private var descriptor: OnlineDescriptor? = null
     private var writer = newWriter(request.scopeToken, request.writerRevision)
     private var endedHandled = false
@@ -138,7 +139,7 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
 
     private fun begin(position: Double, paused: Boolean, freshWriter: Boolean = false, prepared: OnlineDescriptor? = null) {
         if (disposed) return
-        cancelNext()
+        cancelEpisode()
         val ticket = ++generation
         preparation?.cancel()
         loadingSource = true; endedHandled = false
@@ -149,7 +150,7 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
         if (previous != null) writes.launch { deleteSession(previous.sessionId) }
         state = state.copy(loading = true, playing = false, firstFrame = false, ended = false, error = null,
             position = position, playWhenReady = !paused, seekable = false, networkPlayback = false, awaitingSeek = false,
-            audios = emptyList(), subtitles = emptyList(), next = null)
+            audios = emptyList(), subtitles = emptyList())
         prepared?.let { sessions.own(it.sessionId) }
         preparation = scope.launch {
             val lease = PlaybackSessionLease({ !disposed && generation == ticket }, ::deleteSession)
@@ -161,11 +162,12 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
                     writer = newWriter(saved?.scopeToken.orEmpty(), saved?.selectedProgress?.writerRevision ?: 0)
                 }
                 val result = lease.create({ withTimeout(45_000) {
-                    prepared ?: online.createSession(request.identity, cacheOnly = request.localCache)
+                    prepared ?: online.createSession(request.identity, cacheOnly = state.localCache)
                 } }) { it.sessionId }
                 sessions.own(result.sessionId)
                 descriptor = result
-                state = state.copy(networkPlayback = !request.localCache && !result.cached)
+                val cached = state.localCache || result.cached
+                state = state.copy(localCache = cached, networkPlayback = !cached)
                 // A decoded frame must never race final DELETE with an unfinished initial claim.
                 writer.prepare(result.sessionId)
                 if (disposed || generation != ticket) return@launch
@@ -179,10 +181,11 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) {
                 if (!disposed && generation == ticket) {
+                    cancelEpisode()
                     descriptor = null
                     val code = (error as? org.jzmedia.tv.data.ApiException)?.code.orEmpty()
                     state = state.copy(loading = false, playing = false, error = onlineErrorMessage(error),
-                        networkPlayback = !request.localCache && (state.networkPlayback || code in setOf(
+                        networkPlayback = !state.localCache && (state.networkPlayback || code in setOf(
                             "provider_timeout", "provider_upstream_error", "provider_network_error", "provider_media_unsupported")))
                 }
             } finally {
@@ -216,48 +219,43 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
         updatePosition()
         val completed = onlineCompletion(state.firstFrame, true, state.position, state.duration)
         endedHandled = true
-        state = state.copy(ended = true, playing = false, playWhenReady = false, loading = false,
-            nextLoading = request.autoplay && request.identity.kind == "episode" && completed)
+        state = state.copy(ended = true, playing = false, playWhenReady = false, loading = false)
         queueSave(completed)
         player.pause(); player.stop(); http.dispatcher.cancelAll()
         descriptor?.let { old -> writes.launch { deleteSession(old.sessionId) } }
         descriptor = null
-        if (!state.nextLoading) return
-        val ticket = ++nextGeneration
-        nextJob = scope.launch {
+        // A manual switch (including an unanswered network prompt) wins over a late ended event.
+        if (request.autoplay && completed && state.episode == null) selectEpisode(OnlineEpisodeDirection.Next)
+    }
+
+    fun selectEpisode(direction: OnlineEpisodeDirection) {
+        if (disposed || request.identity.kind != "episode" || state.error != null ||
+            state.episodeLoading != null || state.episode?.requiresNetwork == false) return
+        val ticket = ++episodeGeneration
+        state = state.copy(episodeLoading = direction, episode = null, notice = null)
+        episodeJob = scope.launch {
             try {
-                val candidate = resolveOnlineNext(online, request)
-                if (disposed || nextGeneration != ticket) return@launch
-                if (candidate == null) {
-                    state = state.copy(nextLoading = false, notice = "当前线路没有可连续播放的下一集，请手动选集。")
-                    return@launch
-                }
-                state = if (candidate.requiresNetwork) state.copy(nextLoading = false, networkNext = candidate.request,
-                    notice = "下一集尚未完成本地缓存。选择“联网播放下一集”后才会请求视频源。")
-                else state.copy(nextLoading = false, next = candidate.request)
+                val candidate = resolveOnlineEpisode(online, request.copy(localCache = state.localCache), direction)
+                if (disposed || episodeGeneration != ticket) return@launch
+                state = state.copy(episodeLoading = null, episode = candidate,
+                    notice = if (candidate == null) "当前线路没有可播放的${direction.label}。" else null)
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) {
-                if (!disposed && nextGeneration == ticket) state = state.copy(nextLoading = false,
-                    notice = "下一集未能加载，请手动选集。" + onlineErrorMessage(error))
+                if (!disposed && episodeGeneration == ticket) state = state.copy(episodeLoading = null,
+                    notice = "${direction.label}未能加载。" + onlineErrorMessage(error))
             }
         }
     }
 
-    fun cancelNext() {
-        nextGeneration++; nextJob?.cancel(); nextJob = null
-        if (!disposed) state = state.copy(nextLoading = false, next = null, networkNext = null)
-    }
-    fun consumeNetworkNext(): OnlinePlaybackRequest? {
-        if (disposed) return null
-        val value = state.networkNext ?: return null
-        cancelNext()
-        return value
+    fun cancelEpisode() {
+        episodeGeneration++; episodeJob?.cancel(); episodeJob = null
+        if (!disposed) state = state.copy(episodeLoading = null, episode = null)
     }
     /** A queued Compose effect must revalidate cancellation and may hand off only once. */
-    fun consumeNext(expected: OnlinePlaybackRequest): OnlinePlaybackRequest? {
-        if (disposed || state.next !== expected) return null
-        cancelNext()
-        return expected
+    fun consumeEpisode(expected: OnlineEpisode, allowNetwork: Boolean = false): OnlinePlaybackRequest? {
+        if (disposed || state.episode !== expected || expected.requiresNetwork && !allowNetwork) return null
+        cancelEpisode()
+        return expected.request
     }
     fun toggle() { setPlaying(!state.playWhenReady) }
     fun setPlaying(playing: Boolean) {
@@ -314,6 +312,7 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
         }
     }.getOrDefault(false)
     private fun rejectTracks(message: String) {
+        cancelEpisode()
         updatePosition(); queueSave()
         loadingSource = true
         player.pause(); player.stop(); http.dispatcher.cancelAll()
@@ -322,6 +321,7 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
         loadingSource = false
     }
     private fun playbackError(error: PlaybackException) {
+        cancelEpisode()
         val current = descriptor
         val now = System.currentTimeMillis() / 1000
         if (now - renewalWindow > 60) { renewalWindow = now; renewalAttempts = 0 }
@@ -352,7 +352,7 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
     fun close(): Job? {
         if (disposed) return exit
         updatePosition(); queueSave(state.ended && onlineCompletion(state.firstFrame, true, state.position, state.duration))
-        disposed = true; generation++; cancelNext()
+        disposed = true; generation++; cancelEpisode()
         preparation?.cancel(); descriptor = null
         player.pause(); http.dispatcher.cancelAll()
         player.stop(); mediaSession.release(); player.release()

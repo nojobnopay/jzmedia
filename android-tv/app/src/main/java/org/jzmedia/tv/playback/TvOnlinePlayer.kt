@@ -63,6 +63,7 @@ import kotlinx.coroutines.launch
 import org.jzmedia.tv.data.JzApi
 import org.jzmedia.tv.data.OnlineAlternative
 import org.jzmedia.tv.data.OnlineApi
+import org.jzmedia.tv.data.OnlineEpisodeDirection
 import org.jzmedia.tv.ui.Accent
 import org.jzmedia.tv.ui.Muted
 import org.jzmedia.tv.ui.TvAction
@@ -94,13 +95,16 @@ fun TvOnlinePlayer(api: JzApi, request: OnlinePlaybackRequest, onClose: () -> Un
         }
     }
     LaunchedEffect(state.playing) { playingChanged(state.playing) }
-    LaunchedEffect(controller, state.next) {
-        state.next?.let(controller::consumeNext)?.let { value -> controller.close(); next(value) }
+    fun switchEpisode(episode: OnlineEpisode, allowNetwork: Boolean) {
+        controller.consumeEpisode(episode, allowNetwork)?.let { value -> controller.close(); next(value) }
+    }
+    LaunchedEffect(controller, state.episode) {
+        state.episode?.let { switchEpisode(it, allowNetwork = false) }
     }
     val actions = remember(controller) {
         OnlinePlayerActions(controller::toggle, controller::setPlaying, controller::skip, controller::seek,
-            controller::retry, controller::cancelNext,
-            { controller.consumeNetworkNext()?.let { value -> controller.close(); next(value) } },
+            controller::retry, controller::selectEpisode, controller::cancelEpisode,
+            { switchEpisode(it, allowNetwork = true) },
             controller::setRate, controller::setTrack, ::leave)
     }
     key(controller) {
@@ -152,8 +156,9 @@ internal data class OnlinePlayerActions(
     val skip: (Double) -> Unit,
     val seek: (Double) -> Unit,
     val retry: () -> Unit,
-    val cancelNext: () -> Unit,
-    val playNetworkNext: () -> Unit,
+    val selectEpisode: (OnlineEpisodeDirection) -> Unit,
+    val cancelEpisode: () -> Unit,
+    val playNetworkEpisode: (OnlineEpisode) -> Unit,
     val setRate: (Float) -> Unit,
     val setTrack: (Int, OnlineTrackOption?) -> Unit,
     val close: () -> Unit,
@@ -181,13 +186,16 @@ internal fun OnlinePlayerContent(request: OnlinePlaybackRequest, state: OnlinePl
     val actionList = rememberLazyListState()
     val confirmPress = remember { PlaybackConfirmPress() }
     val canSeek = state.seekable && state.duration > 0 && !state.ended
+    val networkEpisode = state.episode?.takeIf { it.requiresNetwork }
+    val switchingEpisode = state.episodeLoading != null || state.episode != null
 
     fun controlFocus(name: String): Modifier = Modifier.onFocusChanged { if (it.isFocused) lastControl = name }
     fun togglePlayback() { if (state.ended) actions.retry() else actions.toggle() }
     fun focusedControlRemoved(): Boolean = when (lastControl) {
         "seek", "rewind", "forward" -> !canSeek
-        "cancel-next" -> !state.nextLoading
-        "network-next" -> state.networkNext == null
+        "cancel-episode" -> state.episodeLoading == null
+        "network-episode" -> networkEpisode == null
+        OnlineEpisodeDirection.Previous.name, OnlineEpisodeDirection.Next.name -> selecting
         "probe" -> retryAlternatives == null
         else -> lastControl.startsWith("alternative:") && alternatives.none { lastControl == "alternative:" + it.identity }
     }
@@ -225,7 +233,7 @@ internal fun OnlinePlayerContent(request: OnlinePlaybackRequest, state: OnlinePl
     LaunchedEffect(alternativeNotice != null) {
         if (alternativeNotice != null && (state.loading || state.awaitingSeek || !state.firstFrame)) controls = true
     }
-    LaunchedEffect(canSeek, state.nextLoading, state.networkNext != null, alternatives.map { it.identity }, retryAlternatives != null, controls, menu, state.error) {
+    LaunchedEffect(canSeek, state.episodeLoading, networkEpisode, selecting, alternatives.map { it.identity }, retryAlternatives != null, controls, menu, state.error) {
         // Only recover a control that disappeared; background next-episode work must not steal focus.
         if (controls && menu == null && state.error == null && focusedControlRemoved()) {
             withFrameNanos { }
@@ -236,8 +244,8 @@ internal fun OnlinePlayerContent(request: OnlinePlaybackRequest, state: OnlinePl
         if (state.ended || state.error != null) { stopSeekHold(); preview = null; controls = true }
         if (state.error != null) menu = null
     }
-    LaunchedEffect(controls, interaction, menu, state.playing, state.ended, state.error, preview, seekFocused) {
-        if (controls && state.playing && menu == null && !state.ended && state.error == null && preview == null && !seekFocused) {
+    LaunchedEffect(controls, interaction, menu, state.playing, state.ended, state.error, preview, seekFocused, switchingEpisode) {
+        if (controls && state.playing && menu == null && !state.ended && state.error == null && preview == null && !seekFocused && !switchingEpisode) {
             delay(6000); controls = false
         }
     }
@@ -247,7 +255,7 @@ internal fun OnlinePlayerContent(request: OnlinePlaybackRequest, state: OnlinePl
         when {
             menu != null -> menu = null
             preview != null -> preview = null
-            state.nextLoading -> actions.cancelNext()
+            switchingEpisode -> actions.cancelEpisode()
             controls && state.error == null -> controls = false
             else -> actions.close()
         }
@@ -286,7 +294,7 @@ internal fun OnlinePlayerContent(request: OnlinePlaybackRequest, state: OnlinePl
             .background(DesignTokens.SurfaceRaised).padding(24.dp)) { Text(when {
                 state.awaitingSeek -> "正在跳转…"
                 state.firstFrame -> "正在缓冲…"
-                request.localCache -> "正在准备本地缓存…"
+                state.localCache -> "正在准备本地缓存…"
                 else -> "正在准备在线原片…"
             }) }
         if (preview != null && !controls) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -298,7 +306,7 @@ internal fun OnlinePlayerContent(request: OnlinePlaybackRequest, state: OnlinePl
             .fillMaxWidth().background(Color.Black.copy(alpha = .88f)).padding(28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(request.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${if (request.localCache) "本地缓存" else "在线原片"} · ${state.transport.uppercase()} · 由本电视解码", color = Muted)
+            Text("${if (state.localCache) "本地缓存" else "在线原片"} · ${state.transport.uppercase()} · 由本电视解码", color = Muted)
             Box(Modifier.fillMaxWidth().height(48.dp).onFocusChanged {
                 seekFocused = it.isFocused
                 if (it.isFocused) lastControl = "seek"
@@ -333,7 +341,11 @@ internal fun OnlinePlayerContent(request: OnlinePlaybackRequest, state: OnlinePl
             if (seekFocused) Text("左右预选 · 确定跳转 · 返回取消 · 步长${playbackTime(seekUnit.toDouble())}", color = Muted)
             state.notice?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
             alternativeNotice?.let { Text(it, color = Muted) }
-            if (state.ended) Text(if (state.nextLoading) "播放结束，正在读取下一集…" else "播放结束")
+            if (state.ended) Text("播放结束")
+            state.episodeLoading?.let { Text("正在读取${it.label}…") }
+            networkEpisode?.let {
+                Text("${it.direction.label}尚未完成本地缓存。选择“联网播放${it.direction.label}”后才会请求视频源。", color = Muted)
+            }
             LazyRow(state = actionList, contentPadding = PaddingValues(6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 item("play") {
                     // One call site preserves the focused node across pause, resume and replay.
@@ -342,18 +354,34 @@ internal fun OnlinePlayerContent(request: OnlinePlaybackRequest, state: OnlinePl
                         Modifier.focusRequester(actionFocus).then(controlFocus("play")),
                         icon = if (state.ended) "replay" else if (state.playWhenReady) "pause" else "play")
                 }
+                if (request.identity.kind == "episode") {
+                    for (direction in OnlineEpisodeDirection.entries) {
+                        if (direction !in request.episodeDirections) continue
+                        item(direction.name) {
+                            TvAction(direction.label, { actions.selectEpisode(direction) },
+                                controlFocus(direction.name).focusProperties { canFocus = !selecting }, enabled = !selecting,
+                                icon = if (direction == OnlineEpisodeDirection.Previous) "previous" else "next")
+                        }
+                    }
+                }
+                if (networkEpisode != null) item("network-episode") {
+                    TvAction("联网播放${networkEpisode.direction.label}", { actions.playNetworkEpisode(networkEpisode) },
+                        controlFocus("network-episode"), icon = "forward")
+                }
                 item("rewind") { TvAction("后退10秒", { actions.skip(-10.0); interaction++ }, controlFocus("rewind").focusProperties { canFocus = canSeek }, enabled = canSeek, icon = "rewind") }
                 item("forward") { TvAction("前进10秒", { actions.skip(10.0); interaction++ }, controlFocus("forward").focusProperties { canFocus = canSeek }, enabled = canSeek, icon = "forward10") }
                 item("settings") { TvAction("播放设置", { menu = "settings" }, controlFocus("settings"), icon = "settings") }
+                if (state.episodeLoading != null) item("cancel-episode") {
+                    TvAction(if (state.ended && state.episodeLoading == OnlineEpisodeDirection.Next) "取消连续播放" else "取消切集",
+                        actions.cancelEpisode, controlFocus("cancel-episode"))
+                }
+                item("exit") { TvAction("退出播放", actions.close, controlFocus("exit"), icon = "close") }
                 items(alternatives, key = { "alternative:" + it.identity }) { target ->
-                    TvAction(alternativeLabel(target), { switchSource(target) }, controlFocus("alternative:" + target.identity), enabled = !selecting)
+                    TvAction(alternativeLabel(target), { switchSource(target) }, controlFocus("alternative:" + target.identity), enabled = !selecting && !switchingEpisode)
                 }
                 if (retryAlternatives != null) item("probe") {
                     TvAction(if (selecting) "取消切换" else "重新探测", retryAlternatives, controlFocus("probe"))
                 }
-                if (state.nextLoading) item("cancel-next") { TvAction("取消连续播放", actions.cancelNext, controlFocus("cancel-next")) }
-                if (state.networkNext != null) item("network-next") { TvAction("联网播放下一集", actions.playNetworkNext, controlFocus("network-next"), icon = "forward") }
-                item("exit") { TvAction("退出播放", actions.close, controlFocus("exit"), icon = "close") }
             }
         }
         state.error?.let { error -> Column(Modifier.align(Alignment.Center).widthIn(max = 920.dp)

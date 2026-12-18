@@ -22,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -31,7 +30,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -45,6 +43,8 @@ import org.jzmedia.tv.data.DiscoveryApi
 import org.jzmedia.tv.data.DiscoveryTarget
 import org.jzmedia.tv.data.JzApi
 
+private enum class DiscoveryEditor { Query, Correction, VoiceFallback }
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AiDiscoveryScreen(
@@ -52,16 +52,18 @@ internal fun AiDiscoveryScreen(
     onDetail: (DiscoveryTarget.Detail) -> Unit, onOnlineSearch: (String) -> Unit, isCurrent: () -> Boolean,
 ) {
     val context = LocalContext.current
-    val keyboard = LocalSoftwareKeyboardController.current
     val lifecycle = (context as? ComponentActivity)?.lifecycle
     val current by rememberUpdatedState(isCurrent)
     val service = remember(api) { DiscoveryApi(api) }
     val request = state.request
     val editable = request == null && !state.expired
     val inputFocus = remember { FocusRequester() }
+    val editFocus = remember { FocusRequester() }
+    val voiceFocus = remember { FocusRequester() }
     val restartFocus = remember { FocusRequester() }
     val retryFocus = remember { FocusRequester() }
-    var openKeyboard by remember { mutableIntStateOf(0) }
+    var editor by remember { mutableStateOf<DiscoveryEditor?>(null) }
+    var returnFocus by remember { mutableStateOf<FocusRequester?>(null) }
     var recognizerAvailable by remember(state) {
         mutableStateOf(discoverySpeechIntent().resolveActivity(context.packageManager) != null)
     }
@@ -72,13 +74,12 @@ internal fun AiDiscoveryScreen(
         if (voice.waiting) {
             val ok = answer.resultCode == Activity.RESULT_OK
             transcript = voice.finish(ok, answer.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS))
-            if (ok && transcript == null) openKeyboard++
+            if (ok && transcript == null) editor = DiscoveryEditor.VoiceFallback
         }
     }
     fun startInput() {
         if (!current() || state.request != null || state.expired || voice.waiting) return
         if (voiceAvailable && api.viewing?.protected != true && voice.launch()) {
-            keyboard?.hide()
             try {
                 launcher.launch(discoverySpeechIntent())
                 return
@@ -89,24 +90,21 @@ internal fun AiDiscoveryScreen(
             }
             voice.finish(false, null)
         }
-        openKeyboard++
+        editor = DiscoveryEditor.Query
     }
 
     LaunchedEffect(state) {
         withFrameNanos { }
         if (state.launchInput) {
             state.launchInput = false
-            startInput()
+            if (voiceAvailable) startInput()
         } else state.restore()
     }
-    LaunchedEffect(openKeyboard) {
-        if (openKeyboard == 0) return@LaunchedEffect
+    LaunchedEffect(returnFocus) {
+        val target = returnFocus ?: return@LaunchedEffect
         withFrameNanos { }
-        if (current() && state.request == null && !state.expired) {
-            inputFocus.requestFocus()
-            withFrameNanos { }
-            keyboard?.show()
-        }
+        if (current() && editable && editor == null) target.requestFocus()
+        returnFocus = null
     }
     // The system speech Activity can deliver its result during onStart, before foreground focus returns.
     LaunchedEffect(transcript) {
@@ -143,12 +141,6 @@ internal fun AiDiscoveryScreen(
         }
     }
     BackHandler(enabled = request != null) { state.stopCurrent() }
-    fun submit() {
-        if (!current() || voice.waiting || !editable || state.draft.isBlank()) return
-        enterPress.submitted()
-        keyboard?.hide()
-        state.submit()
-    }
 
     var notes by remember { mutableStateOf<List<String>?>(null) }
     val list = state.result
@@ -171,20 +163,14 @@ internal fun AiDiscoveryScreen(
             state.lastSearch?.let {
                 Text(it.query, style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
-            DiscoveryInput(state.draft, state::change,
-                if (list == null || state.editing) "想看什么电影或剧集？" else "继续说说你的要求",
-                Modifier.focusMemory(memory, "discovery:input", inputFocus), enabled = !state.expired,
-                readOnly = request != null, submit = ::submit)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TvAction(if (list != null && !state.editing) "追问" else "文字搜索", { editor = DiscoveryEditor.Query },
+                    Modifier.focusMemory(memory, "discovery:input", inputFocus), enabled = editable && !voice.waiting, icon = "search")
                 if (voiceAvailable) TvAction(if (list == null) "说出想看的" else "语音追问", ::startInput,
-                    Modifier.focusMemory(memory, "discovery:voice"), enabled = editable && !voice.waiting, icon = "ai")
-                TvAction(if (list != null && !state.editing) "追问" else "搜索", ::submit,
-                    Modifier.focusMemory(memory, "discovery:submit"), enabled = editable && state.draft.isNotBlank(), icon = "search")
+                    Modifier.focusMemory(memory, "discovery:voice", voiceFocus), enabled = editable && !voice.waiting, icon = "ai")
                 if (request != null) TvAction("取消", state::stopCurrent, icon = "close")
-                if (state.lastSearch != null && editable && !state.editing) TvAction("修改原话", {
-                    state.editLast()
-                    openKeyboard++
-                })
+                if (state.lastSearch != null && editable && !state.editing) TvAction("修改原话",
+                    { editor = DiscoveryEditor.Correction }, Modifier.focusMemory(memory, "discovery:edit", editFocus))
             }
             if (list?.source == "library") TvAction("查公开片目", state::searchPublic,
                 Modifier.focusMemory(memory, "discovery:public"), enabled = editable, icon = "search")
@@ -225,12 +211,35 @@ internal fun AiDiscoveryScreen(
                     val examples = if (entry == "tv") listOf("今年评分最高的 10 部剧集", "找几部我没看过的悬疑剧")
                         else listOf("今年评分最高的 10 部电影", "推荐几部我没看过的文艺片")
                     examples.forEach { example ->
-                        TvAction(example, { if (current()) { keyboard?.hide(); state.submit(example) } },
+                        TvAction(example, { if (current()) state.submit(example) },
                             Modifier.fillMaxWidth(), fillContent = true)
                     }
                 }
             }
         }
+    }
+    editor?.let { action ->
+        val correcting = action == DiscoveryEditor.Correction
+        DiscoverySearchDialog(
+            initial = if (correcting) state.lastSearch?.query.orEmpty() else state.draft,
+            followUp = list != null && !correcting && !state.editing,
+            enterPress = enterPress,
+            onClose = {
+                editor = null
+                returnFocus = when {
+                    correcting -> editFocus
+                    action == DiscoveryEditor.VoiceFallback && voiceAvailable -> voiceFocus
+                    else -> inputFocus
+                }
+            },
+            onSubmit = { text ->
+                if (editor == action && current() && !voice.waiting && editable) {
+                    editor = null
+                    // Canceling a correction must keep the next question on the original session.
+                    if (correcting) state.editLast()
+                    state.submit(text)
+                }
+            })
     }
     notes?.let { TextDialog("找片说明", it) { notes = null } }
 }

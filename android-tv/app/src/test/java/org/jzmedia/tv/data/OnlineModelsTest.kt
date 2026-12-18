@@ -277,11 +277,16 @@ class OnlineModelsTest {
             OnlineEntry("3", third, "hls", true, ""))
         val detail = OnlineDetail(OnlineSource(source, "Source", "maccms"), OnlineCatalogItem(item, source, "tv", "Show"),
             "", "", listOf(OnlineLine(line, "Line", entries)))
-        assertNull(detail.nextEpisode(first))
-        assertEquals(third, detail.nextEpisode(second)?.identity)
-        assertNull(detail.nextEpisode(third))
-        assertNull(detail.nextEpisode(first.copy(lineId = "ln_" + "9".repeat(32))))
-        assertNull(detail.copy(source = detail.source.copy(id = "src_" + "8".repeat(32))).nextEpisode(first))
+        assertNull(detail.adjacentEpisode(first, OnlineEpisodeDirection.Next))
+        assertEquals(third, detail.adjacentEpisode(second, OnlineEpisodeDirection.Next)?.identity)
+        assertNull(detail.adjacentEpisode(third, OnlineEpisodeDirection.Next))
+        assertTrue(detail.episodeDirections(first).isEmpty())
+        assertTrue(detail.episodeDirections(third).isEmpty())
+        assertEquals(first, detail.adjacentEpisode(second, OnlineEpisodeDirection.Previous)?.identity)
+        assertTrue(detail.episodeDirections(movie).isEmpty())
+        assertTrue(detail.episodeDirections(first.copy(episodeId = "ep_" + "8".repeat(32))).isEmpty())
+        assertNull(detail.adjacentEpisode(first.copy(lineId = "ln_" + "9".repeat(32)), OnlineEpisodeDirection.Next))
+        assertNull(detail.copy(source = detail.source.copy(id = "src_" + "8".repeat(32))).adjacentEpisode(first, OnlineEpisodeDirection.Next))
         assertEquals(first, detail.findEntry(first)?.identity)
         assertNull(detail.findEntry(second))
     }
@@ -295,8 +300,11 @@ class OnlineModelsTest {
             val last = entries.last().identity!!
             assertEquals("ep_" + (count - 1).toString(16).padStart(32, '0'), last.episodeId)
             assertEquals(entries.last(), detail.findEntry(last))
-            assertEquals(last, detail.nextEpisode(entries[count - 2].identity!!)?.identity)
-            assertNull(detail.nextEpisode(last))
+            assertEquals(last, detail.adjacentEpisode(entries[count - 2].identity!!, OnlineEpisodeDirection.Next)?.identity)
+            assertNull(detail.adjacentEpisode(last, OnlineEpisodeDirection.Next))
+            assertEquals(setOf(OnlineEpisodeDirection.Previous), detail.episodeDirections(last))
+            assertEquals(setOf(OnlineEpisodeDirection.Next), detail.episodeDirections(entries.first().identity!!))
+            assertEquals(entries[49], detail.adjacentEpisode(entries[50].identity!!, OnlineEpisodeDirection.Previous))
         }
     }
 

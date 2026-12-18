@@ -9,7 +9,7 @@ import threading
 import pytest
 
 from app import store
-from app.online import cache, cache_download, cache_files, hls, providers
+from app.online import cache, cache_download, cache_files, catalog, hls, providers
 from app.network.client import NetworkRequestError
 from app.store import _base, online, online_cache as ledger
 
@@ -43,6 +43,46 @@ def task(transport="mp4"):
              "total_resources": 0, "speed_bytes_per_second": 0, "error_code": "", "duration_seconds": None,
              "package": {}}
     return ledger.insert(value, cache._key(identity))
+
+
+def test_movie_tasks_require_an_exact_unambiguous_playable_line(monkeypatch):
+    source = online.create_online_source({"name": "Source", "provider": "maccms", "enabled": True,
+                                         "api_base_url": "https://cache.example.invalid/api/"})
+    movie = online.upsert_online_item(source["id"], "100", "movie", "Movie")
+    lines = []
+    for number in ("1", "2"):
+        line_id = "ln_" + number * 32
+        identity = {"kind": "movie", "source_id": source["id"], "item_id": movie["id"], "line_id": line_id}
+        lines.append({"id": line_id, "label": number, "entries": [
+            {"label": "Video", "supported": True, "identity": identity, "transport": "mp4"}]})
+    detail = {"item": movie, "source": {"id": source["id"], "name": source["name"]}, "lines": lines}
+    monkeypatch.setattr(catalog, "detail", lambda *_: detail)
+
+    def enqueue(line, episodes=None):
+        return cache.enqueue(source["id"], movie["id"], line["id"], episodes, access=None)["tasks"]
+
+    second = enqueue(lines[1])
+    assert second == enqueue(lines[1])
+    assert [row["identity"] for row in ledger.list_rows()] == [lines[1]["entries"][0]["identity"]]
+    # The provider stops offering line 2 when the user adds line 1.
+    saved_entries = lines[1]["entries"]
+    lines[1]["entries"] = [{"supported": False, "identity": None}]
+    assert enqueue(lines[0])[0]["id"] != second[0]["id"]
+    snapshot = cache.item_detail(movie["id"])["detail"]
+    assert snapshot["lines"][1]["entries"] == saved_entries
+    with pytest.raises(cache.CacheError, match="invalid_online_cache_request"):
+        enqueue(lines[0], ["ep_" + "1" * 32])
+    lines[0]["entries"].append(lines[0]["entries"][0])
+    with pytest.raises(cache.CacheError, match="online_cache_unsupported"):
+        enqueue(lines[0])
+    lines[0]["entries"] = [{"supported": False, "identity": None}]
+    with pytest.raises(cache.CacheError, match="online_cache_unsupported"):
+        enqueue(lines[0])
+    detail["item"] = online.upsert_online_item(source["id"], "100", "tv", "Replacement")
+    with pytest.raises(cache.CacheError, match="online_cache_item_changed"):
+        enqueue(lines[1])
+    with pytest.raises(cache.CacheError, match="invalid_online_cache_request"):
+        cache.enqueue(source["id"], detail["item"]["id"], lines[1]["id"], access=None)
 
 
 class Response:

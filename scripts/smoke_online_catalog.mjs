@@ -345,6 +345,10 @@ async function yearControl(page) {
   await select.waitFor()
   return select
 }
+async function applyDialogFilters(page) {
+  const apply = page.locator('[data-online-filters-apply]')
+  if (await apply.isVisible()) await apply.click()
+}
 async function categoryNavigation() {
   async function taxonomyScenario(taxonomy) {
     const response = await fetch(`${base}/api/fixture/scenario`, { method: 'POST',
@@ -366,6 +370,7 @@ async function categoryNavigation() {
     let button = page.locator(`[data-online-category="${id}"]:visible`).first()
     if (!await button.count()) button = (await categoryDialog(page)).locator(`[data-online-category="${id}"]`).first()
     await button.click()
+    await applyDialogFilters(page)
     await settled(page)
   }
   async function chooseChannel(page, id) {
@@ -376,6 +381,7 @@ async function categoryNavigation() {
       button = await channel.count() ? channel : dialog.locator(`[data-online-category="${id}"]`).first()
     }
     await button.click()
+    await applyDialogFilters(page)
     await settled(page)
   }
   async function chooseYear(page, year) {
@@ -385,8 +391,9 @@ async function categoryNavigation() {
     else {
       await select.selectOption('custom')
       await page.locator('[data-online-year-custom]').fill(year)
-      await page.getByRole('button', { name: '应用年份', exact: true }).click()
+      if (!await page.locator('[data-online-filters-apply]').isVisible()) await page.getByRole('button', { name: '应用年份', exact: true }).click()
     }
+    await applyDialogFilters(page)
     await settled(page)
   }
   async function resultIds(page) {
@@ -573,8 +580,10 @@ async function relatedRecommendations() {
         category = page.getByRole('dialog').locator('[data-online-category="31"]').first()
       }
       await category.click()
+      await applyDialogFilters(page)
       await settled(page)
       await (await yearControl(page)).selectOption('2024')
+      await applyDialogFilters(page)
       await settled(page)
       await page.getByRole('button', { name: '下一页', exact: true }).click()
       await page.locator('[data-online-result="academy-s2"]').waitFor()
@@ -1155,8 +1164,8 @@ async function detailExperience() {
         await page.locator('[data-online-categories-open]:visible').first().click()
         category = page.getByRole('dialog').locator('[data-online-category="31"]').first()
       }
-      await category.click(); await settled(page)
-      await (await yearControl(page)).selectOption('2025'); await settled(page)
+      await category.click(); await applyDialogFilters(page); await settled(page)
+      await (await yearControl(page)).selectOption('2025'); await applyDialogFilters(page); await settled(page)
       await page.getByRole('button', { name: '下一页', exact: true }).click(); await settled(page)
       const result = page.locator('[data-online-result="long-show"]')
       await result.waitFor(); await result.scrollIntoViewIfNeeded()

@@ -1316,6 +1316,30 @@
       "style": "outline"
     },
     {
+      "id": "new-chat",
+      "name": "新对话",
+      "category": "action",
+      "master": "design/icons/new-chat.svg",
+      "revision": 1,
+      "grid": [
+        24,
+        24
+      ],
+      "theme": "currentColor; semantic foreground from design/tokens.json",
+      "optical_variants": [],
+      "source": "依据 jzmedia 图标规范新绘",
+      "history": [
+        {
+          "revision": 1,
+          "date": "2026-12-18",
+          "change": "用开口圆角方框和铅笔表示小映开始新对话"
+        }
+      ],
+      "deprecated": false,
+      "replacement": null,
+      "style": "outline"
+    },
+    {
       "id": "organize",
       "name": "整理",
       "category": "action",

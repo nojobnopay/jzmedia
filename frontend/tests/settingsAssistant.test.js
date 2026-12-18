@@ -167,6 +167,35 @@ test('browsing shares only completed question and answer text across channels an
   assert.equal(calls[2].body.history.length, 2)
 })
 
+test('new chat clears shared browsing history and ignores a late search handoff', async t => {
+  const calls = [], late = deferred(), searches = []
+  const ui = await mount(t, async (path, options) => {
+    calls.push(options)
+    if (calls.length === 2) return late.promise
+    return { mode: 'local', answer: calls.length === 1 ? '旧回答' : '新回答' }
+  }, { channel: 'online', history: [], 'onUpdate:history': value => { ui.props.history = value },
+    onSearchMedia: text => searches.push(text) })
+  const reset = () => ui.find(el => el.type === 'button' && el.props['aria-label'] === '新对话')
+  await ui.ask('这个链接里的电影怎么缓存？')
+  assert.equal(reset().props.title, '新对话')
+  assert.equal(nodeText(reset()), '')
+  const waiting = ui.ask('找一下这部电影')
+  await flush()
+  await reset().props.onClick()
+  assert.ok(calls[1].signal.aborted)
+  assert.deepEqual(ui.props.history, [])
+  assert.equal(reset(), undefined)
+  assert.doesNotMatch(ui.text(), /旧回答|正在回复/)
+  await ui.ask('新问题')
+  assert.deepEqual(JSON.parse(calls[2].body), { channel: 'online', history: [], question: '新问题' })
+  late.resolve({ mode: 'local', answer: '迟到的回复', search_media: true })
+  await waiting
+  assert.deepEqual(searches, [])
+  assert.equal(ui.props.history.length, 1)
+  assert.match(ui.text(), /新回答/)
+  assert.doesNotMatch(ui.text(), /迟到/)
+})
+
 test('example chips prefill an editable draft; a composition Enter does not submit a model request', async t => {
   let sends = 0
   const ui = await mount(t, async path => {
@@ -327,7 +356,7 @@ async function diagnoseChat(t, { opts = {}, items = [diagnosisSource], diagnose 
     assert.fail(path)
   }
   const ui = await mount(t, request, { channel: 'online', diagnosisContext: details, ...opts })
-  const button = label => ui.find(el => el.type === 'button' && nodeText(el).includes(label))
+  const button = label => ui.find(el => el.type === 'button' && (el.props['aria-label'] === label || nodeText(el).includes(label)))
   const posts = ending => calls.filter(row => row.path.endsWith(ending) && row.body)
   return { ...ui, calls, button, posts }
 }
@@ -354,6 +383,7 @@ test('browsing uses the active episode, one text confirmation and readback; repl
   await ui.ask('同意')
   assert.deepEqual(ui.posts('/confirm').map(row => row.body), [{}])
   assert.equal(ui.posts('/api/ai/assistant').length, 1)
+  assert.ok(ui.button('新对话').props.disabled)
   write.resolve({ status: 'applied', answer: '已保存并复测目录', evidence: [] }); await flush()
   assert.match(ui.text(), /已保存并复测/)
   assert.equal(ui.calls.filter(call => call.path === '/api/online/sources').length, 2)

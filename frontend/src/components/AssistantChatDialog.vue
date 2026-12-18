@@ -3,6 +3,10 @@
     :close-label="browse ? '收起小映' : '关闭设置助手'" :label-by-subtitle="!browse" :docked="docked" :busy="applying" :corner="corner"
     info-label="对话隐私" :info="privacyText"
     @close="emit('close')" @update:corner="emit('update:corner', $event)">
+    <template #actions>
+      <JzButton v-if="conversation.length" variant="ghost" icon="new-chat" icon-only
+        aria-label="新对话" title="新对话" aria-description="清空当前对话并重新提问" :disabled="applying" @click="newChat" />
+    </template>
     <div ref="thread" class="assistant-thread" aria-label="聊天记录">
       <div v-if="browse && ($slots.welcome || $slots.preferences)" class="assistant-context-tools">
         <JzButton v-if="conversation.length" size="compact" variant="ghost" :aria-expanded="showPageTips"
@@ -173,6 +177,19 @@ function invalidate() {
   if (applying.value) discardAfterApply = true
   else discardSuggestion()
 }
+async function newChat() {
+  if (applying.value) return
+  invalidate()
+  turns.value = []
+  turnContext.value = null
+  question.value = ''
+  latest.value = null
+  showPageTips.value = false
+  await nextTick()
+  const body = thread.value?.parentElement
+  if (body) body.scrollTop = 0
+  if (panel.value?.canFocus()) input.value?.focus({ preventScroll: true })
+}
 watch([() => props.section, () => props.contextKey, () => props.channel], () => {
   invalidate()
   showPageTips.value = false
@@ -193,6 +210,7 @@ onMounted(async () => {
     void ask()
   }
   await nextTick()
+  if (browse.value && turns.value.length && !asking.value) revealLatestTurn()
   if (!panel.value?.canFocus() || !window.matchMedia('(pointer: fine) and (min-width: 701px)').matches) return
   if (document.activeElement === previouslyFocused || panel.value.element?.contains(document.activeElement)) {
     input.value?.focus({ preventScroll: true })
@@ -234,6 +252,12 @@ function setApplying(value) {
 function afterNavigation() { if (!props.docked) emit('close') }
 function keepLatest(el, index) {
   if (el && index === conversation.value.length - 1) latest.value = el
+}
+function revealLatestTurn() {
+  const body = thread.value?.parentElement
+  if (!body || !latest.value) return
+  const offset = latest.value.getBoundingClientRect().top - body.getBoundingClientRect().top
+  if (offset >= 0) body.scrollTop += offset - 10
 }
 
 async function ask(resume = false) {
@@ -296,11 +320,7 @@ async function ask(resume = false) {
     if (!request.signal.aborted && panel.value?.canFocus() && (document.activeElement === document.body ||
       panel.value?.element?.contains(document.activeElement))) {
       latest.value?.focus({ preventScroll: true })
-      const body = thread.value?.parentElement
-      if (body && latest.value) {
-        const offset = latest.value.getBoundingClientRect().top - body.getBoundingClientRect().top
-        if (offset >= 0) body.scrollTop += offset - 10
-      }
+      revealLatestTurn()
     }
     // A local answer may follow a service change in another tab or device.
     // Recheck the saved status without probing the provider or losing the reply.

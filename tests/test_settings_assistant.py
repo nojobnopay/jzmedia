@@ -57,6 +57,18 @@ def test_live_resolution_question_opens_the_switching_guide(client):
     assert "画质与线路" in result["answer"] and "2160p" in result["answer"]
 
 
+@pytest.mark.parametrize("question, topic, expected", [
+    ("这部电影为什么没有缓存的选项？", "online-cache", "确认缓存"),
+    ("电视上播放缓存的电视剧怎么切到下一集？", "online-tv-episodes", "遥控器"),
+    ("小映怎么开启新对话？", "assistant-tips", "面板顶部"),
+])
+def test_offline_assistant_finds_updated_help_after_pasting_a_link(client, question, topic, expected):
+    history = [{"question": "media-box.local:8080/online?source=src_test&item=628", "answer": "我没有打开链接。"}]
+    result = ask(client, question, section="sec-online", history=history).json()
+    assert result["mode"] == "local" and result["topics"][0]["id"] == topic
+    assert expected in result["answer"] and "media-box" not in str(result)
+
+
 def test_local_history_and_topic_switch(client):
     history = [{"question": "在哪里调整匹配规则？", "answer": "可以先选好视频库。"},
                {"question": "然后呢？", "answer": "可以继续。"}]
@@ -178,11 +190,16 @@ def test_invalid_output_links_actions_or_ranges_return_local_help(client, monkey
     r"\\server\private", r"我的位置是C:\movies", "AI_API_KEY='secret'", "sk-unit-test-key",
     "我的共享是192.168.0.1", "我的密钥用 abc123", "把密码改成fakepass",
 ])
-def test_private_question_or_history_never_calls_provider(client, monkeypatch, private):
+def test_private_question_never_reaches_provider_even_in_followups(client, monkeypatch, private):
     monkeypatch.setattr(assistant, "call_json", lambda *a: pytest.fail("private input reached provider"))
-    for result in (ask(client, private), ask(client, "还有呢？", history=[{"question": private, "answer": "好的"}])):
-        assert result.json()["mode"] == "local"
-        assert "本地手册" in result.json()["answer"] and private not in result.text
+    result = ask(client, private)
+    assert result.json()["mode"] == "local"
+    assert "本地手册" in result.json()["answer"] and private not in result.text
+    sent = mock_model(monkeypatch, "display")
+    safe = {"question": "在哪调整字体？", "answer": "打开显示设置。"}
+    history = [{"question": private, "answer": "好的"}, safe, {"question": "请告诉我", "answer": private}]
+    assert ask(client, "如何调大字号？", history=history).json()["mode"] == "ai"
+    assert len(sent) == 1 and sent[0]["history"] == [safe] and private not in str(sent)
 
 
 @pytest.mark.parametrize("question,reaction,keyword", [
@@ -269,7 +286,7 @@ def test_model_small_talk_cannot_smuggle_actions_or_references(client, monkeypat
 def test_private_history_and_management_protect_social_requests(client, monkeypatch):
     monkeypatch.setattr(assistant, "call_json", lambda *a: pytest.fail("unexpected model call"))
     private = ask(client, "给我笑一笑", history=[{"question": "密码：fake-secret", "answer": "收到。"}]).json()
-    assert private["mode"] == "local" and "fake-secret" not in str(private) and "reaction" not in private
+    assert private["mode"] == "social" and "fake-secret" not in str(private) and private["reaction"] == "smile"
     assert client.post("/api/viewing/password", json={"new_password": "123456"}).status_code == 200
     assert ask(client, "给我笑一笑").status_code == 403
 

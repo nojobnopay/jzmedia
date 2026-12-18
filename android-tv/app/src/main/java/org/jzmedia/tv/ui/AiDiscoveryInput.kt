@@ -4,21 +4,30 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
@@ -33,6 +42,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import org.jzmedia.tv.ui.generated.DesignTokens
@@ -61,6 +72,47 @@ internal class DiscoveryEnterPress {
         val handled = down != event.key || event.nativeKeyEvent.isCanceled
         down = null
         return handled
+    }
+}
+
+@Composable
+internal fun DiscoverySearchDialog(
+    initial: String, followUp: Boolean, enterPress: DiscoveryEnterPress,
+    onSubmit: (String) -> Unit, onClose: () -> Unit,
+) {
+    var text by remember { mutableStateOf(initial) }
+    val field = remember { FocusRequester() }
+    val height = tvDialogMaxHeight(.86f)
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val keyboard = LocalSoftwareKeyboardController.current
+        fun submit() {
+            if (text.isBlank()) return
+            enterPress.submitted()
+            keyboard?.hide()
+            onSubmit(text)
+        }
+        // The dialog owns its own window. Guard physical Enter in both windows
+        // when an IME action dismisses the editor before the key is released.
+        Column(Modifier.fillMaxWidth(.68f).heightIn(max = height)
+            .onPreviewKeyEvent(enterPress::intercept)
+            .background(Panel, RoundedCornerShape(DesignTokens.DialogRadius))
+            .verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(if (followUp) "继续追问" else "智能找片", style = MaterialTheme.typography.headlineSmall)
+            DiscoveryInput(text, { text = discoveryInputText(it) },
+                if (followUp) "继续说说你的要求" else "想看什么电影或剧集？",
+                Modifier.focusRequester(field), enabled = true, submit = ::submit)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TvAction(if (followUp) "追问" else "搜索", ::submit, enabled = text.isNotBlank(), icon = "search")
+                TvAction("取消", onClose)
+            }
+        }
+        LaunchedEffect(Unit) {
+            withFrameNanos { }
+            field.requestFocus()
+            withFrameNanos { }
+            keyboard?.show()
+        }
     }
 }
 

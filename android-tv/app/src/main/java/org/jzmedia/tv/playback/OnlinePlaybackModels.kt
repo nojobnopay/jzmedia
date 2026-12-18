@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jzmedia.tv.data.OnlineDescriptor
+import org.jzmedia.tv.data.OnlineEpisodeDirection
 import org.jzmedia.tv.data.OnlineIdentity
 
 /** Owned by the pending navigation until the target controller takes it, or the route closes. */
@@ -23,7 +24,9 @@ class PendingOnlineSession internal constructor(descriptor: OnlineDescriptor, pr
 data class OnlinePlaybackRequest(val identity: OnlineIdentity, val title: String, val externalId: String,
                                  val position: Double = 0.0, val scopeToken: String,
                                  val writerRevision: Long = 0, val autoplay: Boolean = false,
-                                 val localCache: Boolean = false, val preparedSession: PendingOnlineSession? = null) {
+                                 val localCache: Boolean = false, val preparedSession: PendingOnlineSession? = null,
+                                 val episodeDirections: Set<OnlineEpisodeDirection> =
+                                     if (identity.kind == "episode") OnlineEpisodeDirection.entries.toSet() else emptySet()) {
     init {
         require(position.isFinite() && position >= 0)
         require(writerRevision >= 0)
@@ -42,8 +45,8 @@ data class OnlinePlaybackState(val loading: Boolean = true, val playing: Boolean
                                val rate: Float = 1f, val transport: String = "",
                                val audios: List<OnlineTrackOption> = emptyList(),
                                val subtitles: List<OnlineTrackOption> = emptyList(),
-                               val nextLoading: Boolean = false, val next: OnlinePlaybackRequest? = null,
-                               val networkNext: OnlinePlaybackRequest? = null, val networkPlayback: Boolean = false,
+                               val episodeLoading: OnlineEpisodeDirection? = null, val episode: OnlineEpisode? = null,
+                               val localCache: Boolean = false, val networkPlayback: Boolean = false,
                                val awaitingSeek: Boolean = false)
 
 /** A native ended event plus a decoded frame is needed; high percentages never complete online progress. */

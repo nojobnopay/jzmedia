@@ -8,12 +8,13 @@
           <h2 :id="labelBySubtitle ? undefined : titleId">小映</h2>
           <div class="assistant-context"><span :id="labelBySubtitle ? titleId : undefined">{{ subtitle }}</span><template v-if="section"> · {{ section }}</template></div>
         </div>
+        <slot name="actions" />
         <details v-if="info" ref="privacy" class="assistant-privacy" @keydown.esc="dismissPrivacy" @focusout="leavePrivacy">
-          <summary :title="infoLabel" :aria-label="infoLabel"><AppIcon name="info" :size="17" /></summary>
+          <summary :title="infoLabel" :aria-label="infoLabel"><AppIcon name="info" /></summary>
           <p :id="id + '-info'">{{ info }}</p>
         </details>
         <label class="assistant-dock" title="停靠位置">
-          <AppIcon name="grid" :size="17" />
+          <AppIcon name="grid" />
           <select aria-label="停靠位置" :value="corner" @change="emit('update:corner', $event.target.value)">
             <option v-if="!corner" value="" disabled>自定义</option>
             <option value="top-left">左上角</option><option value="top-right">右上角</option>
@@ -73,12 +74,15 @@ defineExpose({
 .assistant-chat-mask .assistant-panel .jz-dialog-header { position: relative; align-items: center; gap: 0; padding: 8px 12px 8px 17px; border-color: var(--chat-line); }
 .assistant-chat-mask .assistant-panel .jz-dialog-heading { min-width: 0; }
 .assistant-chat-mask .assistant-panel .jz-dialog-heading h2 { margin: 0; color: var(--jz-text); font-size: 1rem; font-weight: 650; line-height: 1.3; }
-.assistant-chat-mask .assistant-panel .jz-dialog-close { width: 34px; min-width: 34px; min-height: 34px; margin: 0; padding: 0; border-radius: 50%; }
+.assistant-panel .jz-dialog-header :is(.jz-button, .assistant-privacy summary, .assistant-dock) {
+  flex: none; box-sizing: border-box; width: var(--jz-touch-target); min-width: var(--jz-touch-target);
+  height: var(--jz-touch-target); min-height: var(--jz-touch-target); margin: 0; padding: 0; border-radius: 50%;
+}
+.assistant-panel .jz-dialog-header .jz-button:focus-visible { outline-offset: -2px; }
 .assistant-chat-mask .assistant-panel .jz-dialog-body { flex: 1 1 auto; padding: 16px 14px; font-size: var(--jz-font-m); scrollbar-width: thin; }
-.assistant-chat-mask .assistant-panel .jz-dialog-footer { display: block; padding: 0 12px 12px; border-top: 0; }
+.assistant-chat-mask .assistant-panel .jz-dialog-footer { display: block; padding: 6px 12px 12px; border-top: 0; }
 @media (max-width: 700px), (pointer: coarse) {
   .assistant-chat-mask .assistant-panel .jz-dialog-header { padding: 6px 6px 6px 14px; }
-  .assistant-chat-mask .assistant-panel .jz-dialog-close { width: 44px; min-width: 44px; min-height: 44px; }
 }
 
 .assistant-thread { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; }
@@ -107,13 +111,10 @@ defineExpose({
 .assistant-heading { display: flex; align-items: center; min-width: 0; }
 .assistant-title { flex: 1; min-width: 0; }
 .assistant-context { margin-top: 2px; color: var(--jz-text-dim); font-size: var(--jz-font-s); line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.assistant-privacy summary, .assistant-dock { display: grid; place-items: center; position: relative; width: 34px; height: 34px; border-radius: 50%; color: var(--jz-text-dim); cursor: pointer; }
+.assistant-privacy summary, .assistant-dock { display: grid; place-items: center; position: relative; color: var(--jz-text-dim); cursor: pointer; }
 .assistant-privacy summary::-webkit-details-marker { display: none; }
-.assistant-privacy summary:hover, .assistant-privacy[open] summary, .assistant-dock:hover { color: var(--jz-text); background: var(--chat-line); }
+.assistant-privacy summary:hover, .assistant-privacy[open] summary, .assistant-dock:hover { color: var(--jz-text); background: var(--jz-surface-3); }
 .assistant-dock:focus-within, .assistant-privacy summary:focus-visible { outline: 2px solid var(--jz-link); outline-offset: -2px; }
 .assistant-dock select { position: absolute; inset: 0; width: 100%; min-height: 100%; opacity: 0; padding: 0; cursor: pointer; }
 .assistant-privacy p { position: absolute; z-index: 2; top: calc(100% - 3px); right: 12px; left: 12px; margin: 0; padding: 12px 14px; border: 1px solid var(--jz-border-strong); border-radius: 10px; background: var(--jz-surface-2); box-shadow: var(--jz-shadow-menu); font-size: var(--jz-font-m); line-height: 1.6; }
-@media (max-width: 700px), (pointer: coarse) {
-  .assistant-privacy summary, .assistant-dock { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
-}
 </style>

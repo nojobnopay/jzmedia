@@ -191,16 +191,23 @@ data class OnlineLine(val id: String, val label: String, val entries: List<Onlin
 data class OnlineAttribution(val label: String, val url: String) {
     companion object { fun fromJson(value: JSONObject) = OnlineAttribution(value.string("label", 512), value.string("url", 2048)) }
 }
+enum class OnlineEpisodeDirection(val offset: Int, val label: String) {
+    Previous(-1, "上一集"), Next(1, "下一集"),
+}
 data class OnlineDetail(val source: OnlineSource, val item: OnlineCatalogItem, val description: String,
                        val year: String, val lines: List<OnlineLine>, val attribution: List<OnlineAttribution> = emptyList(),
                        val posterPath: String? = null) {
     fun findEntry(identity: OnlineIdentity): OnlineEntry? = lines.firstOrNull { it.id == identity.lineId }
         ?.entries?.firstOrNull { it.supported && it.identity == identity }
-    fun nextEpisode(identity: OnlineIdentity): OnlineEntry? {
+    fun episodeDirections(identity: OnlineIdentity): Set<OnlineEpisodeDirection> =
+        OnlineEpisodeDirection.entries.filterTo(mutableSetOf()) { adjacentEpisode(identity, it) != null }
+
+    fun adjacentEpisode(identity: OnlineIdentity, direction: OnlineEpisodeDirection): OnlineEntry? {
         if (identity.kind != "episode" || item.kind != "tv" || item.id != identity.itemId || source.id != identity.sourceId) return null
         val entries = lines.firstOrNull { it.id == identity.lineId }?.entries ?: return null
         val index = entries.indexOfFirst { it.identity == identity }
-        return entries.getOrNull(index + 1)?.takeIf { index >= 0 && it.supported && it.identity?.kind == "episode"
+        if (index < 0) return null
+        return entries.getOrNull(index + direction.offset)?.takeIf { it.supported && it.identity != identity && it.identity?.kind == "episode"
             && it.identity.sourceId == identity.sourceId && it.identity.itemId == identity.itemId && it.identity.lineId == identity.lineId }
     }
     companion object { fun fromJson(value: JSONObject): OnlineDetail {

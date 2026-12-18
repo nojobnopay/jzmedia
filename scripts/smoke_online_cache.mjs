@@ -93,6 +93,102 @@ async function groupExpansion(card, expanded, phone = false) {
   }
   await card.locator(`[data-online-cache-toggle][aria-expanded="${expanded}"]`).waitFor()
 }
+async function checkDetailActions(page, width, count = 2) {
+  const [play, ...secondary] = await page.locator('.online-detail-actions > button').evaluateAll(buttons => buttons.map(button => {
+    const { left, right, top, bottom, width, height } = button.getBoundingClientRect()
+    return { left, right, top, bottom, width, height, fits: button.scrollWidth <= button.clientWidth + 1 }
+  }))
+  assert.equal(secondary.length, count)
+  if (width > 700) return assert.ok(secondary.every(button => button.top === play.top))
+  assert.ok(secondary.every(button => button.fits && button.height >= 44 && button.top > play.bottom
+    && button.top === secondary[0].top && button.width === secondary[0].width && button.height === secondary[0].height))
+  assert.equal(secondary[0].left, play.left)
+  assert.equal(secondary.at(-1).right, play.right)
+}
+async function checkMovieCache(base, width) {
+  reset()
+  const phone = width < 700, select = control => phone ? control.tap() : control.click()
+  const context = await browser.newContext({ viewport: { width, height: 900 }, isMobile: phone, hasTouch: phone, reducedMotion: 'reduce' })
+  const page = await context.newPage()
+  const movie = { ...detail, item: { ...detail.item, title: '群岛之间 · 电影', kind: 'movie' },
+    description: '隔离电影演示', lines: [LINE, 'ln_' + '4'.repeat(32)].map((line, index) => ({
+      id: line, label: '线路 ' + (index + 1), entries: [{ label: '正片', supported: true, transport: 'mp4',
+        identity: { source_id: SOURCE, item_id: ITEM, kind: 'movie', line_id: line } }],
+    })) }
+  const version = movie.lines[1], writes = [], rows = []
+  const unavailable = { id: 'ln_' + '5'.repeat(32), label: '不支持的线路',
+    entries: [{ label: '正片', supported: false, reason: 'unsupported_transport', identity: null }] }
+  movie.lines.push(unavailable)
+  try {
+    page.setDefaultTimeout(12000)
+    page.on('pageerror', error => report.errors.push(String(error)))
+    await context.route('**/*', route => {
+      const url = new URL(route.request().url()), key = url.pathname
+      if (url.origin !== base) { report.unexpected.push(url.href); return route.abort() }
+      if (key === '/api/online/catalog/search') return route.fulfill({ json: { source: movie.source, categories: [],
+        items: [{ external_id: 'movie', title: movie.item.title, kind: 'movie' }], total: 1, page: 1, page_count: 1 } })
+      if (key === '/api/online/catalog/detail') {
+        const id = url.searchParams.get('external_id')
+        return route.fulfill({ json: id === 'empty' ? { ...movie, lines: [] } : id === 'empty-tv' ? { ...detail, lines: [] } : movie })
+      }
+      if (key === '/api/online/cache/lookup' || key === '/api/online/cache/items/' + ITEM) {
+        return rows.length ? route.fulfill({ json: { enabled: true, detail: movie, external_id: 'movie', entries: rows } })
+          : route.fulfill({ status: 404, json: { code: 'online_cache_not_found' } })
+      }
+      if (key === '/api/online/cache/tasks') {
+        writes.push(route.request().postDataJSON())
+        rows.push({ ...entry(1, 'queued'), identity: version.entries[0].identity, label: '正片', line_label: version.label })
+        return route.fulfill({ status: 202, json: { tasks: rows } })
+      }
+      if (key === '/api/online/cache/items') return route.fulfill({ json: { enabled: true,
+        items: [{ ...cacheItem(ITEM, movie.item.title, rows, 'movie'), kind: 'movie' }] } })
+      return route.continue()
+    })
+    const create = page.getByRole('button', { name: '缓存电影', exact: true })
+    await page.goto(base + '/online?source=' + SOURCE + '&item=empty-tv')
+    await page.getByText('此来源暂无可播放线路').waitFor()
+    await checkDetailActions(page, width, 1)
+    await page.goto(base + '/online?source=' + SOURCE + '&item=empty')
+    await page.getByText(/无法缓存这部电影/).waitFor()
+    assert.equal(await create.isDisabled(), true)
+    await page.goto(base + '/online')
+    await page.locator('#online-query').fill(movie.item.title)
+    await page.locator('#online-query').press('Enter')
+    await select(page.locator('[data-online-result="movie"]'))
+    await select(page.locator(`[data-online-line="${unavailable.id}"]`))
+    assert.equal(await create.isDisabled(), true)
+    assert.match(await page.locator('[data-online-no-playable]').innerText(), /缓存.*选择其他线路/)
+    await select(page.locator(`[data-online-line="${version.id}"]`))
+    assert.equal(await create.isEnabled(), true)
+    await checkDetailActions(page, width)
+    await screenshot(page, 'movie-detail', width)
+    await select(create)
+    const dialog = page.getByRole('dialog', { name: '缓存电影' })
+    assert.match(await dialog.innerText(), /线路 2/)
+    assert.doesNotMatch(await dialog.innerText(), /整剧|选集/)
+    assert.equal(writes.length, 0)
+    await screenshot(page, 'movie-confirm', width)
+    await select(dialog.getByRole('button', { name: '确认缓存' }))
+    await page.locator('[data-online-entry-cache="queued"]').waitFor()
+    assert.deepEqual(writes, [version.entries[0].identity])
+    Object.assign(rows[0], { state: 'ready', downloaded_bytes: rows[0].total_bytes, completed_resources: rows[0].total_resources })
+    if (phone) await page.evaluate(() => localStorage.setItem('jz.prefs', JSON.stringify({ fontSize: 20 })))
+    await page.reload()
+    await page.locator('[data-online-entry-cache="ready"]').waitFor()
+    await checkDetailActions(page, width)
+    await screenshot(page, 'movie-ready-detail', width)
+    await select(page.getByRole('button', { name: '查看本地缓存' }))
+    await page.locator('[data-online-cache-play]').waitFor()
+    await screenshot(page, 'movie-cache', width)
+    await select(page.locator('[data-online-cache-play]'))
+    await page.waitForFunction(() => document.querySelector('.online-player-video')?.currentTime > .1)
+    const session = requests.find(row => row.key === '/api/online/sessions' && row.method === 'POST')
+    assert.equal(session.cache_only, 'true')
+    assert.equal(session.body.line_id, version.id)
+    report.checks.push({ case: 'movie-cache', width, selection: writes[0], cache_only: true })
+    console.log(`PASS movie cache ${width}px: search, second line, confirmation, local playback`)
+  } finally { await context.close() }
+}
 async function checkBulkCache(base, width) {
   reset()
   extraItems = makeBulkItems()
@@ -275,6 +371,7 @@ try {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${server.address().port}`
   browser = await chromium.launch({ headless: true })
+  for (const width of [1440, 390, 320]) await checkMovieCache(base, width)
   for (const width of [1440, 390]) {
     reset()
     const phone = width < 700
@@ -325,6 +422,7 @@ try {
     await page.locator('[data-online-cache-entry="cache_3"] [data-online-cache-state="queued"]').waitFor()
     await page.locator('[data-online-cache-detail]').click()
     await page.locator('[data-online-cache-detail-note]').waitFor()
+    await checkDetailActions(page, width)
     await page.locator('[data-online-cache-create]').click()
     const dialog = page.getByRole('dialog', { name: '缓存到本地' })
     await dialog.locator('[data-online-cache-select="4"]').check()

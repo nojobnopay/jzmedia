@@ -205,12 +205,12 @@ fun SearchScreen(api: JzApi, library: Long, initialKind: String, memory: FocusMe
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val keyboardWidth = (maxWidth * .3f).coerceIn(264.dp, 328.dp)
-            val keyboardStyle = MaterialTheme.typography.titleMedium
-            val minimumKeyHeight = maxOf(28.dp, with(LocalDensity.current) { keyboardStyle.lineHeight.toDp() } + 8.dp)
+            val compact = maxHeight < 440.dp || LocalDensity.current.fontScale > 1.15f
+            val oneLine = maxHeight < 360.dp
+            val keyboardStyle = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium
+            val minimumKeyHeight = maxOf(26.dp, with(LocalDensity.current) { keyboardStyle.lineHeight.toDp() } + 2.dp)
             // 腾讯式全键盘：36 键 6x6 常驻（字母+数字不分家，无折叠）
             val gridKeys = remember { TV_SEARCH_KEYS.chunked(6) }
-            val keyHeight = ((maxHeight - 230.dp) / gridKeys.size - 6.dp)
-                .coerceIn(minimumKeyHeight, maxOf(44.dp, minimumKeyHeight))
             // 顶行动作键的显式焦点链（首字母行按上键回来）
             val topClear = remember { FocusRequester() }
             val topDelete = remember { FocusRequester() }
@@ -220,15 +220,16 @@ fun SearchScreen(api: JzApi, library: Long, initialKind: String, memory: FocusMe
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
             }
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                Column(Modifier.width(keyboardWidth).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.fillMaxWidth().height(48.dp).background(Panel, RoundedCornerShape(DesignTokens.CornerRadius)).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                Column(Modifier.width(keyboardWidth).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
+                    Box(Modifier.fillMaxWidth().height(if (compact) 40.dp else 48.dp).background(Panel, RoundedCornerShape(DesignTokens.CornerRadius)).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
                         Text(query.ifEmpty { if (actorsMode) "输入姓名首字母" else "输入片名首字母" }, color = if (query.isEmpty()) Muted else DesignTokens.TextStrong,
-                            style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(if (actorsMode) "姓名首字母 / 全拼 / 英文" else "片名首字母 / 全拼 / 英文",
+                    val atLimit = query.codePointCount(0, query.length) >= SEARCH_QUERY_LIMIT
+                    if (!oneLine || !atLimit) Text(
+                        if (oneLine) "首字母 / 全拼 / 英文 · 右移看候选" else if (actorsMode) "姓名首字母 / 全拼 / 英文" else "片名首字母 / 全拼 / 英文",
                         style = MaterialTheme.typography.labelMedium, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    // 操作提示常显于按键区上方（原先在滚动区底部，矮屏下被顶出可视区）
-                    Text(if (query.codePointCount(0, query.length) >= SEARCH_QUERY_LIMIT) "最多输入 $SEARCH_QUERY_LIMIT 个字符" else "方向键选字母 · 右移看候选",
+                    if (!oneLine || atLimit) Text(if (atLimit) "最多输入 $SEARCH_QUERY_LIMIT 个字符" else "方向键选字母 · 右移看候选",
                         style = MaterialTheme.typography.labelMedium, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     // 顶行动做键：图标+文字（腾讯式），T9 二期再加第三键
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -250,9 +251,13 @@ fun SearchScreen(api: JzApi, library: Long, initialKind: String, memory: FocusMe
                                 },
                             icon = "backspace", centerLabel = true)
                     }
-                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(4.dp)) {
+                    // Use the space actually left by the query, hints and edit controls at this font scale.
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                        val gap = if (compact) 3.dp else 6.dp
+                        val keyHeight = ((maxHeight - 12.dp - gap * (gridKeys.size - 1)) / gridKeys.size)
+                            .coerceIn(minimumKeyHeight, maxOf(44.dp, minimumKeyHeight))
+                        Column(verticalArrangement = Arrangement.spacedBy(gap),
+                            modifier = Modifier.verticalScroll(rememberScrollState()).padding(4.dp)) {
                             gridKeys.forEachIndexed { rowIndex, group ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     group.forEachIndexed { column, letter ->

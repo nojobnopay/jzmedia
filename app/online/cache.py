@@ -1,4 +1,4 @@
-"""Service-wide, user-retained episode packages and their durable work queue."""
+"""Service-wide, user-retained online packages and their durable work queue."""
 
 import copy
 import hashlib
@@ -80,25 +80,30 @@ def enqueue(source_id, item_id, line_id, episode_ids=None, *, access):
     item = online_store.get_online_item(item_id)
     if item is None or item["source_id"] != source_id:
         raise CacheError("online_cache_item_not_found", 404)
-    if item["kind"] != "tv":
-        raise CacheError("online_cache_episodes_only", 422)
+    movie = item["kind"] == "movie"
+    if movie != (episode_ids is None):
+        raise CacheError("invalid_online_cache_request", 422)
     detail = catalog.detail(access, source_id, item["external_id"])
+    if detail["item"]["id"] != item_id or detail["item"]["kind"] != item["kind"]:
+        raise CacheError("online_cache_item_changed", 409)
     lines = [line for line in detail["lines"] if line["id"] == line_id]
     if len(lines) != 1:
         raise CacheError("online_cache_line_not_found", 404)
     line = lines[0]
     supported = [entry for entry in line["entries"] if entry.get("supported") and entry.get("identity")]
-    if episode_ids is not None:
+    if movie:
+        # Movie identity ends at the selected line. Never guess between
+        # versions or substitute a playable entry from another line.
+        if len(line["entries"]) != 1 or len(supported) != 1:
+            raise CacheError("online_cache_unsupported", 422)
+        chosen = supported
+    else:
         if not isinstance(episode_ids, list) or len(episode_ids) > 20000 or any(not isinstance(x, str) for x in episode_ids):
             raise CacheError("invalid_online_cache_request", 422)
         selected = set(episode_ids)
         chosen = [entry for entry in supported if entry["identity"].get("episode_id") in selected]
-        if item["kind"] == "movie" and not selected:
-            chosen = supported
-        elif len(chosen) != len(selected):
+        if len(chosen) != len(selected):
             raise CacheError("online_cache_episode_not_found", 404)
-    else:
-        chosen = supported
     if not chosen:
         raise CacheError("online_cache_no_episodes", 422)
     poster = _poster(access, detail)
@@ -169,6 +174,7 @@ def list_items(*, include_storage=True, include_entries=True):
         item_id = row["identity"]["item_id"]
         if item_id not in groups:
             groups[item_id] = {"item_id": item_id, "source_id": row["identity"]["source_id"],
+                               "kind": "movie" if row["identity"]["kind"] == "movie" else "tv",
                                "external_id": row["external_id"], "title": row["title"],
                                "source_name": row["source_name"], "poster_path": "", "ready_count": 0,
                                "total_count": 0}
@@ -237,7 +243,12 @@ def _retained_snapshot(rows):
             restored_line = {**old_line, "entries": []}
             _restore_snapshot_member(lines, old_lines, restored_line, lambda value: value["id"])
             line = next(value for value in lines if value["id"] == old_line["id"])
-        _restore_snapshot_member(line["entries"], old_line["entries"], old_entry, entry_identity)
+        if identity["kind"] == "movie":
+            # A movie line has just one identity. Replace an unavailable
+            # placeholder so the retained copy stays selectable on its own.
+            line["entries"] = [copy.deepcopy(old_entry)]
+        else:
+            _restore_snapshot_member(line["entries"], old_line["entries"], old_entry, entry_identity)
         present.add(key)
     return detail
 

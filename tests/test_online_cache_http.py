@@ -100,6 +100,13 @@ def test_cache_list_can_skip_storage_and_preserves_legacy_response(api, monkeypa
     assert len(storage_calls) == 2
 
 
+def test_cache_lookup_does_not_substitute_a_movie_for_a_series_with_the_same_external_id(api):
+    api.client.get("/api/viewing/session").raise_for_status()
+    online.upsert_online_item(api.source["id"], "show1", "movie", "Movie")
+    lookup = api.client.get("/api/online/cache/lookup", params={"source_id": api.source["id"], "external_id": "show1"})
+    assert lookup.status_code == 404
+
+
 def test_tv_cache_summary_matches_full_items_without_loading_storage_or_sending_episodes(api, monkeypatch):
     query = {"include_storage": "false", "include_entries": "false"}
     assert api.client.get("/api/online/cache/items", params=query).status_code == 401
@@ -129,7 +136,7 @@ def test_enqueue_stable_identity_contract_and_device_access(api):
     assert response.status_code == 202
     assert len(api.calls) == 1 and api.calls[0][1]["access"].owner
     for changes in ({"url": "https://secret.example/media?token=private-secret"}, {"episode_ids": ["../secret"]},
-                    {"episode_ids": []}, {"line_id": "file:///tmp/secret"}):
+                    {"episode_ids": []}, {"kind": "movie"}, {"line_id": "file:///tmp/secret"}):
         response = api.client.post("/api/online/cache/tasks", json={**api.body, **changes})
         assert response.status_code == 422 and response.json()["code"] == "invalid_online_cache_request"
         assert "private-secret" not in response.text

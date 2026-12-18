@@ -305,22 +305,24 @@ claim 不接收任意播放身份，而是核对 `session_id` 的设备归属。
 
 删除历史在同一事务中递增本设备、本模式的状态命名空间，返回新的 `scope_token`；旧 writer 与在途 claim 不能将删除的记录写回。客户端采纳新 token 只用于之后新的显式操作，其它旧页面须重新开始播放。数据键与写入期限见[在线收藏与观看进度](data.md#在线收藏与观看进度)。
 
-## 在线剧集本地缓存
+## 在线电影和剧集缓存 {#在线剧集本地缓存}
 
-`/api/online/cache` 管理服务端共享的持久剧集。读取需要有效设备观看会话；写操作还遵循管理验证及写令牌规则，儿童模式拒绝。在线总开关关闭后仍可读取快照、暂停和删除缓存；新增、继续、重试和播放要求总开关开启。单个来源停用不会阻止读取或播放已完成缓存。接口不接受媒体 URL 或磁盘路径，所有响应使用 `Cache-Control:no-store`。
+`/api/online/cache` 管理服务端共享的电影和剧集缓存。读取需要有效设备观看会话；写操作还遵循管理验证及写令牌规则，儿童模式拒绝。在线总开关关闭后仍可读取快照、暂停和删除缓存；新增、继续、重试和播放要求总开关开启。单个来源停用不会阻止读取或播放已完成缓存。接口不接受媒体 URL 或磁盘路径，所有响应使用 `Cache-Control:no-store`。
 
 | 请求 | 请求与返回 |
 |---|---|
-| `GET /api/online/cache/items` | `{enabled,items,storage}`，按剧分组的任务及磁盘容量 |
-| `GET /api/online/cache/items?include_storage=false` | `{enabled,items}`，只读取剧集及任务状态 |
-| `GET /api/online/cache/items?include_storage=false&include_entries=false` | 电视列表按剧返回 `ready_count`、`total_count` 和 `state_counts`，省略容量与逐集明细。各状态只列非零集数 |
+| `GET /api/online/cache/items` | `{enabled,items,storage}`，按节目分组的任务及磁盘容量 |
+| `GET /api/online/cache/items?include_storage=false` | `{enabled,items}`，只读取节目及任务状态 |
+| `GET /api/online/cache/items?include_storage=false&include_entries=false` | 电视列表按节目返回 `ready_count`、`total_count` 和 `state_counts`，省略容量与逐集明细。各状态只列非零任务数 |
 | `GET /api/online/cache/storage` | 与列表中 `storage` 字段相同的容量对象 |
-| `GET /api/online/cache/items/{item_id}` | `{enabled,external_id,detail,entries}`；保存的 `CatalogDetail` 及分集任务，不访问上游 |
-| `GET /api/online/cache/lookup?source_id=src_...&external_id=123` | 按来源和外部 ID 查快照；没有缓存返回 404 |
+| `GET /api/online/cache/items/{item_id}` | `{enabled,external_id,detail,entries}`；保存的 `CatalogDetail` 及缓存任务，不访问上游 |
+| `GET /api/online/cache/lookup?source_id=src_...&external_id=123` | 按来源和外部 ID 查快照。没有缓存或对应多个条目时返回 404 |
 | `GET /api/online/cache/artwork/{item_id}` | 持久本地封面；没有保存的封面返回 404 |
-| `POST /api/online/cache/tasks` | `{source_id,item_id,line_id,episode_ids}`；返回 `{tasks}`，按完整身份去重，202 接受 |
+| `POST /api/online/cache/tasks` | 电影提交 `{source_id,item_id,line_id,kind:"movie"}`，剧集提交 `{source_id,item_id,line_id,episode_ids}`。接受后返回 202 和 `{tasks}` |
 | `POST /api/online/cache/tasks/{task_id}/actions` | `{action:"pause"}`；也支持 `resume`、`retry` |
 | `POST /api/online/cache/entries/delete` | `{ids:[缓存ID]}`；返回 `{results:[{id,deleted,error_code}]}` |
+
+缓存列表的节目分组新增 `kind`（`movie` 或 `tv`）。旧服务端只支持剧集，客户端可将缺省值视为 `tv`。电影按所选线路提交，不传 `episode_ids`。服务端重新读取详情，核对内容类型和线路，只接受有唯一可播放条目的电影线路。重复请求按完整播放身份去重。
 
 任务条目包括 `id/task_id`、`identity`、`label/line_label`、`state`、`downloaded_bytes/total_bytes`、`completed_resources/total_resources`、`speed_bytes_per_second`、`error_code` 和 `duration_seconds`。状态为 `queued/downloading/paused/failed/ready/deleting`，总字节数尚未知时为 null。缓存成品及资源路径只在服务端保存；失败返回固定错误代码，不返回来源响应正文或签名地址。
 
@@ -860,14 +862,16 @@ AI 服务默认关闭。所有产生外部调用的入口使用 POST，沿用应
 | `GET /api/ai/settings` | 返回启用状态、服务商、地址、模型、超时、每日上限、`api_key_set/api_key_masked/api_key_source` 和当日 `usage`，不返回完整 Key |
 | `PATCH /api/ai/settings` | 部分更新 `enabled/provider/base_url/model/api_key/timeout_seconds/daily_limit`；完整校验成功才保存，保存后清空 AI 结果缓存 |
 | `POST /api/ai/check` | 使用已保存的有效配置做一次真实 JSON 输出检查；关闭智能辅助时也可显式测试，不使用缓存，计入当日次数 |
-| `POST /api/ai/assistant` | 浏览时显式提问，提交 `{channel, question, history?}`。频道接受 `movie`、`tv`、`collections`、`online` 和 `settings`。问题最多 500 字，历史最多四组 `{question, answer}`。响应含 `mode`（`social`、`ai` 或 `local`）、`answer` 和可为空的 `reaction`。普通模式下明确请求换址时，本地回复可附 `open_settings: "online_source"`，供网页将当前请求转交设置助手。网页通过 `X-Viewing-Mode` 传入提问时的观看模式。服务端核对实际观看权限，儿童和隐私浏览使用本地回复 |
+| `POST /api/ai/assistant` | 浏览时显式提问，提交 `{channel, question, history?}`。频道接受 `movie`、`tv`、`collections`、`online`、`search` 和 `settings`。问题最多 500 字，历史最多四组 `{question, answer}`。响应含 `mode`（`social`、`ai` 或 `local`）、`answer` 和可为空的 `reaction`。普通模式下明确请求换址时，本地回复可附 `open_settings: "online_source"`，供网页将当前请求转交设置助手。网页通过 `X-Viewing-Mode` 传入提问时的观看模式。服务端核对实际观看权限，儿童和隐私浏览使用本地回复 |
 | `POST /api/ai/settings-assistant` | 提交 `{question, section?, history?}`。设置答复返回 `answer`、`topics`、`mode` 和可选建议 `suggestion`。教程引用来自本版手册，配置更改须由用户在网页确认。日常互动返回 `mode: "social"`、空 `topics`、`suggestion: null` 和表演动作 `reaction`（`wave`、`smile`、`cry`、`dance` 或 `null`）。设置问题在模型不可用或答复校验失败时返回本地手册说明 |
 | `POST /api/ai/search` | `{q, kind:"movie"\|"tv", media_library_id?, library_id?}`；`q` 最多 500 字符，返回 `filters/summary/warnings` 供用户核对，不执行本地查询 |
 | `POST /api/ai/search/results` | `{q, kind?, kinds?, media_library_id?, library_id?, source?, session_id?, filters?}`。返回有序作品、范围、逐项依据、资料不足和追问标识。会话标识与设备 Cookie、进入页面、观看身份及库范围配套使用 |
 | `POST /api/ai/search/results/refresh` | 提交上次的 `session_id` 及同一页面与库范围，重新核实可见作品和观看状态，恢复返回位置。此请求不调用模型 |
 | `POST /api/ai/match` | `{kind:"movie"\|"tv", id}`；按该行所属视频库查候选，返回 `query/year/candidates/summary/warnings`，不更改绑定或媒体文件 |
 
-普通模式下，`movie` 或 `online` 频道的明确找片请求可收到 `mode: "local"` 和 `search_media: true`。网页将本次提交的 `question` 带入电影页的智能搜索，调用 `POST /api/ai/search/results` 查询当前媒体库。
+浏览与设置问答均由网页提供近期对话。选择“新对话”后，下一次请求的 `history` 为空。服务端在调用模型前排除问题或回答中检测到敏感内容的整轮问答。浏览助手在本地识别带 `source` 和 `item` 的在线详情链接，不访问粘贴的地址。
+
+普通模式下，`movie`、`online` 或 `search` 频道的明确找片请求可收到 `mode: "local"` 和 `search_media: true`。网页将本次提交的 `question` 带入电影页的智能搜索，调用 `POST /api/ai/search/results` 查询当前媒体库。
 
 设置对话可以在本地识别明确的在线视频源换址请求，返回 `suggestion.kind = "online_source"`。`template_id` 标识内置运营方模板，`api_base_url` 可携带用户指定的公开目录地址，两项均可为空。网页让用户核对已有来源、目标地址和勾选的域名替换，同一运营方模板的已知换址按镜像更新，其他地址由用户选择片库关系，再调用相应的管理接口。聊天响应本身只生成建议。
 

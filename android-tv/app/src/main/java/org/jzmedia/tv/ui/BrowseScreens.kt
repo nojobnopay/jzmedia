@@ -395,7 +395,8 @@ fun BrowseScreen(api: JzApi, kind: String, library: Long, refresh: Int, memory: 
         }
     }
     if (filtering) {
-        val snapshot = filters
+        // Freeze the opening selection through recompositions and activity recreation.
+        val openingFilters = rememberSaveable { ArrayList(filters) }
         FilterDrawer(
             api = api, kind = kind, library = library,
             genre = genre, region = region, year = year, decade = decade,
@@ -411,14 +412,14 @@ fun BrowseScreen(api: JzApi, kind: String, library: Long, refresh: Int, memory: 
             },
             onClose = {
                 filtering = false
-                if (filters != snapshot) focusResults = true
+                if (filters != openingFilters) focusResults = true
             },
         )
     }
 }
 
 /**
- * 左侧筛选抽屉：分组按钮一屏平铺、无子菜单，选中即时生效。
+ * 右侧筛选抽屉按组平铺选项，选中即时生效。
  * 焦点留在抽屉内；关闭时若有改动才把焦点交给结果区（由 BrowseScreen 的
  * focusResults 接管，避免每次点选都抢焦点）。
  */

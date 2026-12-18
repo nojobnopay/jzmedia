@@ -13,20 +13,20 @@
     <p v-if="actionError" class="online-cache-error" role="alert">{{ actionError }}</p>
     <OnlineSkeleton v-if="!loaded && !listError" variant="records" label="正在读取本地缓存…" />
     <EmptyState v-else-if="!loaded" state="error" title="本地缓存读取失败" :text="listError" data-online-cache-error retry @retry="refresh" />
-    <EmptyState v-else-if="!items.length" state="empty" title="还没有本地缓存" :text="enabled ? '打开在线剧集详情，选择一集、多集或整剧缓存。' : '在线点播已关闭，重新启用后可添加缓存。'"><JzButton @click="$emit('back')">浏览在线剧集</JzButton></EmptyState>
+    <EmptyState v-else-if="!items.length" state="empty" title="还没有本地缓存" :text="enabled ? '打开在线详情，选择线路后点“缓存电影”或“缓存剧集”。' : '在线点播已关闭，重新启用后可添加缓存。'"><JzButton @click="$emit('back')">浏览在线内容</JzButton></EmptyState>
     <template v-else>
-      <div class="online-cache-tools"><JzButton :disabled="busy || !selected.length" icon="trash" @click="confirmDelete(selected)">删除所选 {{ selected.length }} 集</JzButton><JzButton :disabled="busy" @click="selectAll">全选</JzButton><JzButton :disabled="busy || !selected.length" @click="selected = []">清空选择</JzButton></div>
+      <div class="online-cache-tools"><JzButton :disabled="busy || !selected.length" icon="trash" @click="confirmDelete(selected)">删除所选 {{ selected.length }} {{ batchUnit }}</JzButton><JzButton :disabled="busy" @click="selectAll">全选</JzButton><JzButton :disabled="busy || !selected.length" @click="selected = []">清空选择</JzButton></div>
       <div class="online-cache-items" :aria-busy="loading === 'refresh'">
         <article v-for="item in items" :key="item.item_id" class="online-cache-item" :data-online-cache-item="item.item_id">
           <header class="online-cache-item-heading">
             <OnlineArtwork :path="item.poster_path || ''" :title="item.title" />
-            <div class="online-cache-item-summary"><h2>{{ item.title }}</h2><p data-online-cache-summary>{{ summaries.get(item.item_id) }}</p><JzButton icon="play" :data-online-cache-detail="item.item_id" @click="$emit('detail', item)">打开缓存剧集</JzButton></div>
+            <div class="online-cache-item-summary"><h2>{{ item.title }}</h2><p data-online-cache-summary>{{ summaries.get(item.item_id) }}</p><JzButton icon="play" :data-online-cache-detail="item.item_id" @click="$emit('detail', item)">{{ item.kind === 'movie' ? '打开缓存电影' : '打开缓存剧集' }}</JzButton></div>
             <div class="online-cache-tools">
               <JzButton v-if="item.entries.length > 1" variant="ghost" :icon="isExpanded(item) ? 'chevron-up' : 'chevron-down'"
                 :aria-expanded="isExpanded(item)" :aria-controls="'cache-episodes-' + item.item_id"
-                :aria-label="(isExpanded(item) ? '收起分集 ' : '展开分集 ') + item.title"
-                :data-online-cache-toggle="item.item_id" @click="toggleExpanded(item.item_id)">{{ isExpanded(item) ? '收起分集' : '展开分集' }}</JzButton>
-              <JzButton icon="trash" :disabled="busy" :aria-label="'删除整剧缓存 ' + item.title" @click="confirmDelete(item.entries.map(entry => entry.id), item.title)">删除整剧</JzButton>
+                :aria-label="toggleLabel(item) + ' ' + item.title"
+                :data-online-cache-toggle="item.item_id" @click="toggleExpanded(item.item_id)">{{ toggleLabel(item) }}</JzButton>
+              <JzButton v-if="item.kind !== 'movie' || item.entries.length > 1" icon="trash" :disabled="busy" :aria-label="(item.kind === 'movie' ? '删除全部线路缓存 ' : '删除整剧缓存 ') + item.title" @click="confirmDelete(item.entries.map(entry => entry.id), item.title)">{{ item.kind === 'movie' ? '删除全部线路' : '删除整剧' }}</JzButton>
             </div>
           </header>
           <div :id="'cache-episodes-' + item.item_id" class="online-cache-episode-list" :hidden="!isExpanded(item)">
@@ -50,7 +50,7 @@
                   <JzButton v-if="['queued', 'downloading'].includes(row.entry.state)" :disabled="busy" @click="action(row.entry, 'pause')">暂停</JzButton>
                   <JzButton v-if="row.entry.state === 'paused'" :disabled="busy || !enabled" @click="action(row.entry, 'resume')">继续缓存</JzButton>
                   <JzButton v-if="row.entry.state === 'failed'" icon="refresh" :disabled="busy || !enabled" @click="action(row.entry, 'retry')">重试</JzButton>
-                  <JzButton icon="trash" :disabled="busy || row.entry.state === 'deleting'" :aria-label="'删除缓存 ' + row.entry.label" @click="confirmDelete([row.entry.id], item.title + ' · ' + row.entry.label)">删除</JzButton>
+                  <JzButton icon="trash" :disabled="busy || row.entry.state === 'deleting'" :aria-label="'删除缓存 ' + (item.kind === 'movie' ? item.title + ' ' + row.entry.line_label : row.entry.label)" @click="confirmDelete([row.entry.id], item.title + ' · ' + (item.kind === 'movie' ? row.entry.line_label : row.entry.label))">删除</JzButton>
                 </div>
               </div>
             </template>
@@ -59,8 +59,8 @@
       </div>
     </template>
     <JzDialog v-if="deleting" title="删除本地缓存" :busy="busy" :focus-active="!viewing.prompt" @close="deleting = null">
-      <div class="online-cache-confirm"><p>{{ deleting.label ? '即将删除“' + deleting.label + '”的缓存。' : '即将删除所选的 ' + deleting.ids.length + ' 集缓存。' }}</p><p>共 {{ deleting.ids.length }} 集，占用 {{ onlineCacheBytes(deleting.bytes) }}。</p><p>删除服务器上的缓存文件并取消对应下载任务，同一服务器的其他设备也会失去这些缓存。删除正在播放的集数会停止相关设备的播放。观看记录会保留。</p><p v-if="deleteError" class="online-cache-error" role="alert">{{ deleteError }}</p></div>
-      <template #footer><JzButton :disabled="busy" @click="deleting = null">保留缓存</JzButton><JzButton variant="danger" icon="trash" :loading="busy" :disabled="busy" data-online-cache-delete-confirm @click="remove">确认删除 {{ deleting.ids.length }} 集</JzButton></template>
+      <div class="online-cache-confirm"><p>{{ deleting.label ? '即将删除“' + deleting.label + '”的缓存。' : '即将删除所选缓存。' }}</p><p>共 {{ deleting.ids.length }} {{ batchUnit }}，占用 {{ onlineCacheBytes(deleting.bytes) }}。</p><p>删除服务器上的缓存文件并取消对应下载任务，同一服务器的其他设备也会失去这些缓存。删除正在播放的内容会停止相关设备的播放。观看记录会保留。</p><p v-if="deleteError" class="online-cache-error" role="alert">{{ deleteError }}</p></div>
+      <template #footer><JzButton :disabled="busy" @click="deleting = null">保留缓存</JzButton><JzButton variant="danger" icon="trash" :loading="busy" :disabled="busy" data-online-cache-delete-confirm @click="remove">确认删除 {{ deleting.ids.length }} {{ batchUnit }}</JzButton></template>
     </JzDialog>
   </section>
 </template>
@@ -83,12 +83,14 @@ const loaded = ref(!!props.initialList), loading = ref(''), listError = ref('')
 const storage = ref(null), storageLoading = ref(false), storageError = ref(''), actionError = ref('')
 const selected = ref([]), busy = ref(false), deleting = ref(null), deleteError = ref(''), title = ref(null)
 const expandedItems = reactive(new Set()), groupIndices = reactive(new Map())
+const batchUnit = computed(() => items.value.some(item => item.kind === 'movie') ? '项' : '集')
 const summaryStates = ['downloading', 'queued', 'paused', 'failed', 'deleting']
 const summaries = computed(() => new Map(items.value.map(item => {
   const counts = new Map()
   for (const entry of item.entries) counts.set(entry.state, (counts.get(entry.state) || 0) + 1)
-  const statuses = summaryStates.filter(state => counts.has(state)).map(state => `${counts.get(state)} 集${onlineCacheState(state)}`)
-  const summary = [item.source_name, `${item.ready_count} / ${item.total_count} 集已缓存`, ...statuses]
+  const unit = item.kind === 'movie' ? '条线路' : '集'
+  const statuses = summaryStates.filter(state => counts.has(state)).map(state => `${counts.get(state)} ${unit}${onlineCacheState(state)}`)
+  const summary = [item.source_name, `${item.ready_count} / ${item.total_count} ${unit}已缓存`, ...statuses]
   return [item.item_id, summary.filter(Boolean).join(' · ')]
 })))
 const groupsByItem = computed(() => new Map(items.value.filter(isExpanded).map(item => [item.item_id, onlineEpisodeGroups(item.entries)])))
@@ -101,6 +103,7 @@ const client = createOnlineCacheClient({ authorize: async () => {
 } })
 const storageClient = createOnlineCacheClient()
 function isExpanded(item) { return item.entries.length <= 1 || expandedItems.has(item.item_id) }
+function toggleLabel(item) { return (isExpanded(item) ? '收起' : '展开') + (item.kind === 'movie' ? '线路' : '分集') }
 function toggleExpanded(id) {
   if (expandedItems.has(id)) expandedItems.delete(id)
   else expandedItems.add(id)

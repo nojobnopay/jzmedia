@@ -9,7 +9,7 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import org.jzmedia.tv.playback.OnlinePlaybackRequest
-import org.jzmedia.tv.playback.resolveOnlineNext
+import org.jzmedia.tv.playback.resolveOnlineEpisode
 
 class OnlineCacheApiTest {
     private val source = "src_" + "1".repeat(32)
@@ -116,7 +116,7 @@ class OnlineCacheApiTest {
             try { client.preferredDetail(source, "show_1"); fail("Disabled snapshot must not open") }
             catch (error: ApiException) { assertEquals("online_disabled", error.code) }
             server.enqueue(reply(disabled))
-            try { resolveOnlineNext(client, request()); fail("Disabled snapshot must not continue") }
+            try { resolveOnlineEpisode(client, request(), OnlineEpisodeDirection.Next); fail("Disabled snapshot must not continue") }
             catch (error: ApiException) { assertEquals("online_disabled", error.code) }
             assertEquals(2, server.requestCount)
         }
@@ -132,6 +132,29 @@ class OnlineCacheApiTest {
         assertTrue(snapshot.isReady(identity(3)))
     }
 
+    @Test fun cachedMovieAcceptsNoEpisodeIdAndNeverLooksForNeighbors() = runBlocking {
+        val film = OnlineIdentity(source, item, "movie", lineId = line)
+        val row = summary().put("kind", "movie").put("total_count", 1)
+        assertEquals("movie", OnlineCacheLibrary.fromJson(library(row)).items.single().kind)
+        val movie = cache(listOf("ready"))
+        val detail = movie.getJSONObject("detail")
+        detail.getJSONObject("item").put("kind", "movie")
+        val entry = detail.getJSONArray("lines").getJSONObject(0).getJSONArray("entries").getJSONObject(0)
+        val identity = film.toJson().also { it.remove("episode_id") }
+        entry.put("identity", identity)
+        detail.getJSONArray("lines").getJSONObject(0).put("entries", JSONArray().put(entry))
+        movie.getJSONArray("entries").getJSONObject(0).put("identity", identity)
+        val parsed = OnlineCacheDetail.fromJson(movie).playableDetail()
+        assertNotNull(parsed.findEntry(film))
+        assertTrue(parsed.episodeDirections(film).isEmpty())
+        MockWebServer().use { server ->
+            val client = api(server)
+            for (direction in OnlineEpisodeDirection.entries)
+                assertNull(resolveOnlineEpisode(client, request().copy(identity = film), direction))
+            assertEquals(0, server.requestCount)
+        }
+    }
+
     @Test fun offlineArtworkMustBelongToTheSnapshotAndCrossItemEntriesAreRejected() {
         val wrongPoster = cache().also { it.getJSONObject("detail").put("poster_path", "/api/online/cache/artwork/itm_" + "9".repeat(32)) }
         try { OnlineCacheDetail.fromJson(wrongPoster); fail("Cross-item artwork") } catch (_: IllegalArgumentException) { }
@@ -142,7 +165,7 @@ class OnlineCacheApiTest {
     @Test fun cachedNextEpisodeReadsOnlyLocalSnapshotAndViewingState() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(reply(cache())); server.enqueue(reply(state()))
-            val next = resolveOnlineNext(api(server), request())!!
+            val next = resolveOnlineEpisode(api(server), request(), OnlineEpisodeDirection.Next)!!
             assertFalse(next.requiresNetwork)
             assertTrue(next.request.localCache)
             assertEquals(identity(2), next.request.identity)
@@ -152,10 +175,53 @@ class OnlineCacheApiTest {
         }
     }
 
+    @Test fun previousUsesItsOwnResumePositionAndWriterAndKeepsAutoplayOff() = runBlocking {
+        MockWebServer().use { server ->
+            val client = api(server)
+            val current = request().copy(identity = identity(2), position = 70.0, writerRevision = 42, autoplay = false)
+            for (completed in listOf(false, true)) {
+                val progress = JSONObject().put("identity", identity(1).toJson()).put("position", 33.0)
+                    .put("duration", 90).put("updated_at", 100).put("paused", true)
+                    .put("completed", completed).put("writer_revision", 7)
+                server.enqueue(reply(cache()))
+                server.enqueue(reply(state().put("selected_progress", progress)))
+                val previous = resolveOnlineEpisode(client, current, OnlineEpisodeDirection.Previous)!!
+                assertFalse(previous.requiresNetwork)
+                assertEquals(identity(1), previous.request.identity)
+                assertEquals(setOf(OnlineEpisodeDirection.Next), previous.request.episodeDirections)
+                assertEquals(if (completed) 0.0 else 33.0, previous.request.position, 0.001)
+                assertEquals(7L, previous.request.writerRevision)
+                assertFalse(previous.request.autoplay)
+                assertTrue(previous.request.localCache)
+                assertEquals("/prefix/api/online/cache/items/$item", server.takeRequest().path)
+                assertEquals("/prefix/api/online/state/items/$item?episode_id=${identity(1).episodeId}&line_id=$line",
+                    server.takeRequest().path)
+            }
+        }
+    }
+
+    @Test fun previousNeverSkipsAnUncachedEpisodeOrChangesViewingIdentity() = runBlocking {
+        MockWebServer().use { server ->
+            val client = api(server)
+            val current = request().copy(identity = identity(3))
+            server.enqueue(reply(cache(listOf("ready", "queued", "ready"))))
+            server.enqueue(reply(state()))
+            val previous = resolveOnlineEpisode(client, current, OnlineEpisodeDirection.Previous)!!
+            assertTrue(previous.requiresNetwork)
+            assertEquals(identity(2), previous.request.identity)
+            server.enqueue(reply(cache()))
+            server.enqueue(reply(state().put("scope_token", "b".repeat(64))))
+            try { resolveOnlineEpisode(client, current, OnlineEpisodeDirection.Previous); fail("Scope changed") }
+            catch (e: ApiException) { assertEquals("online_state_scope_changed", e.code) }
+            assertEquals(4, server.requestCount)
+            repeat(4) { assertFalse(server.takeRequest().path!!.contains("/catalog/")) }
+        }
+    }
+
     @Test fun anUncachedAdjacentEpisodeRequiresExplicitNetworkChoiceAndDoesNotSkipToTheNextReadyOne() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(reply(cache(listOf("ready", "paused", "ready")))); server.enqueue(reply(state()))
-            val next = resolveOnlineNext(api(server), request())!!
+            val next = resolveOnlineEpisode(api(server), request(), OnlineEpisodeDirection.Next)!!
             assertTrue(next.requiresNetwork)
             assertFalse(next.request.localCache)
             assertEquals(identity(2), next.request.identity)
@@ -167,7 +233,7 @@ class OnlineCacheApiTest {
     @Test fun aDeletedCacheStopsContinuousPlaybackWithoutTryingTheProvider() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setResponseCode(404).setBody("{}"))
-            try { resolveOnlineNext(api(server), request()); fail("Deleted snapshot") }
+            try { resolveOnlineEpisode(api(server), request(), OnlineEpisodeDirection.Next); fail("Deleted snapshot") }
             catch (error: ApiException) { assertEquals(404, error.status) }
             assertEquals(1, server.requestCount)
         }

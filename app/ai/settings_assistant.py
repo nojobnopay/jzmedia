@@ -8,7 +8,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from ..metadata.chain import KNOWN_PROVIDERS
-from .assistant_common import UNVERIFIED_LINK, Answer, Question, StrictModel, Turn, contains_private_text
+from .assistant_common import UNVERIFIED_LINK, Answer, Question, StrictModel, Turn, contains_private_text, public_history
 from .assistant_persona import ENCORE_QUESTION, ENCORES, Reaction, social_intent, stage_cue
 from .client import MAX_INPUT_BYTES, AiUnavailable, call_json, discard_cached
 from .online_source_intent import diagnosis_intent, online_source_request
@@ -160,11 +160,11 @@ def reply(body: SettingsQuestion):
     diagnosis = diagnosis_intent(body.question, online_context=body.section == "sec-online")
     if diagnosis:
         return {**_response("我来检查来源和播放线路。", [_topic("online-source-diagnosis")]), **diagnosis}
-    online_request = online_source_request(body.question, body.history, online_section=body.section == "sec-online")
+    online_request = online_source_request(body.question, online_section=body.section == "sec-online")
     if online_request:
         answer, proposal = online_request
         return _response(answer, [_topic("online-source-migration")], proposal)
-    private = contains_private_text(body.question, body.history)
+    private = contains_private_text(body.question)
     intent = social_intent(body.question)
     if not private:
         cue = stage_cue(intent, body.history[-1].answer if body.history else "")
@@ -183,7 +183,7 @@ def reply(body: SettingsQuestion):
     manual = [{"id": t["id"], "title": t["title"],
                "excerpt": t["excerpt"] if t["id"] in selected else t["excerpt"].split("。", 1)[0] + "。"}
               for t in _manual()]
-    payload = {"question": body.question, "history": [turn.model_dump() for turn in body.history],
+    payload = {"question": body.question, "history": public_history(body.history),
                "section": body.section if any(t["section"] == body.section for t in _manual()) else "",
                "manual": manual}
     while payload["history"] and (len(json.dumps(payload, ensure_ascii=False).encode()) +

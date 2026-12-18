@@ -59,44 +59,6 @@ internal fun onlineTaxonomy(rows: List<OnlineCategory>): OnlineTaxonomy {
     return OnlineTaxonomy(byId.values.toList(), channels, roots)
 }
 
-/** Keep the chosen root reachable even when it lies beyond the compact row. */
-internal fun onlineVisibleChannels(tree: OnlineTaxonomy, selectedRootId: String = "", limit: Int = 5): List<OnlineTaxonomyChannel> {
-    if (limit <= 0) return emptyList()
-    val visible = tree.channels.take(limit).toMutableList()
-    val selected = tree.channels.firstOrNull { it.id == selectedRootId }
-    if (selected != null && visible.none { it.id == selected.id } && visible.isNotEmpty()) visible[visible.lastIndex] = selected
-    return visible
-}
-
-/** In the all view, show a balanced sample of real subcategories across channels. */
-internal fun onlineVisibleCategories(tree: OnlineTaxonomy, rootId: String = "", selectedId: String = "", limit: Int = 8): List<OnlineCategory> {
-    if (limit <= 0) return emptyList()
-    val channel = tree.channels.firstOrNull { it.id == rootId }
-    val choices = if (channel != null) {
-        if (channel.children.isEmpty()) emptyList()
-        else listOf(tree.categories.first { it.id == channel.id }) + channel.children
-    } else if (rootId.isEmpty()) {
-        val result = mutableListOf<OnlineCategory>()
-        var offset = 0
-        while (result.size < tree.categories.size) {
-            val next = tree.channels.mapNotNull { it.children.getOrNull(offset) }
-            if (next.isEmpty()) break
-            result.addAll(next)
-            offset++
-        }
-        result
-    } else emptyList()
-    val visible = choices.take(limit).toMutableList()
-    val selected = choices.firstOrNull { it.id == selectedId }
-    if (selected != null && visible.none { it.id == selected.id } && visible.isNotEmpty()) visible[visible.lastIndex] = selected
-    return visible
-}
-
-/** Switching a channel selects an actual category and may restore a previous choice. */
-internal fun onlineChannelCategory(channel: OnlineTaxonomyChannel, rememberedId: String = ""): String =
-    if (rememberedId == channel.id || channel.children.any { it.id == rememberedId }) rememberedId
-    else channel.children.firstOrNull()?.id ?: channel.id
-
 internal fun onlineTaxonomyLabel(tree: OnlineTaxonomy, id: String): String {
     val category = tree.categories.firstOrNull { it.id == id } ?: return "全部分类"
     return if (tree.channels.any { it.id == id && it.children.isNotEmpty() }) "${category.name}综合条目" else category.name
@@ -110,9 +72,24 @@ internal fun onlineSearchCategoryLabel(tree: OnlineTaxonomy, selection: OnlineCa
         else onlineCategoryLabel(tree.categories, id)
 }
 
-/** The full chooser contains the real parent too; it is not a synthetic all-children query. */
-internal fun onlineAllCategoriesForChannel(tree: OnlineTaxonomy, rootId: String = ""): List<OnlineCategory> {
-    if (rootId.isEmpty()) return tree.categories
-    val channel = tree.channels.firstOrNull { it.id == rootId } ?: return emptyList()
-    return listOfNotNull(tree.categories.firstOrNull { it.id == channel.id }) + channel.children
+internal data class OnlineCategoryChoice(val id: String, val label: String, val hasChildren: Boolean = false)
+
+internal fun onlineRootChoices(tree: OnlineTaxonomy) = listOf(OnlineCategoryChoice("", "全部分类")) +
+    tree.channels.map { OnlineCategoryChoice(it.id, it.label, it.children.isNotEmpty()) }
+
+/** A directory's parent is an exact upstream ID. Search can cover the entire branch. */
+internal fun onlineCategoryChoices(channel: OnlineTaxonomyChannel?, searchMode: Boolean): List<OnlineCategoryChoice> {
+    if (channel == null) return listOf(OnlineCategoryChoice("", "全部分类"))
+    if (channel.children.isEmpty()) return listOf(OnlineCategoryChoice(channel.id, channel.label))
+    val children = channel.children.map { OnlineCategoryChoice(it.id, onlineCategoryLabel(channel.children, it.id)) }
+    return if (searchMode) listOf(OnlineCategoryChoice(channel.id, "全部子分类")) + children
+        else children + OnlineCategoryChoice(channel.id, "${channel.name}综合条目")
+}
+
+internal fun onlineCategoryButtonLabel(tree: OnlineTaxonomy, id: String, searchMode: Boolean): String {
+    if (id.isEmpty()) return "全部分类"
+    val channel = tree.channels.firstOrNull { it.id == tree.rootByCategory[id] } ?: return "所选分类"
+    if (channel.id != id) return "${channel.label} / ${onlineCategoryLabel(channel.children, id)}"
+    if (channel.children.isEmpty()) return channel.label
+    return if (searchMode) "${channel.label} / 全部子分类" else "${channel.name}综合条目"
 }

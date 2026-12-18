@@ -5,7 +5,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:0",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 340,
+      "line": 352,
       "platforms": [
         "android-tv"
       ],
@@ -51,7 +51,96 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:1",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 345,
+      "line": 361,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "播放",
+      "element": "TvAction",
+      "purpose": "direction.label, { actions.selectEpisode(direction) }, controlFocus(direction.name).focusProperties { canFocus = !selecting }, enabled = !selecting, icon = if (direction == OnlineE",
+      "assets": [
+        "skip-previous",
+        "skip-next"
+      ],
+      "dynamic_expression": "if (direction == OnlineEpisodeDirection.Previous) \"previous\" else \"next\"",
+      "display_size": {
+        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(direction.label, { actions.selectEpisode(direction) }, controlFocus(direction.name).focusProperties { canFocus = !selecting }, enabled = !selecting, icon = if (direction ="
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:2",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
+      "line": 368,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "播放",
+      "element": "TvAction",
+      "purpose": "\"联网播放${networkEpisode.direction.label}\", { actions.playNetworkEpisode(networkEpisode) }, controlFocus(\"network-episode\"), icon = \"forward\"",
+      "assets": [
+        "arrow-right"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(\"联网播放${networkEpisode.direction.label}\", { actions.playNetworkEpisode(networkEpisode) }, controlFocus(\"network-episode\"), icon = \"forward\")"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:3",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
+      "line": 371,
       "platforms": [
         "android-tv"
       ],
@@ -93,9 +182,9 @@
       "source_excerpt": "TvAction(\"后退10秒\", { actions.skip(-10.0); interaction++ }, controlFocus(\"rewind\").focusProperties { canFocus = canSeek }, enabled = canSeek, icon = \"rewind\")"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:2",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:4",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 346,
+      "line": 372,
       "platforms": [
         "android-tv"
       ],
@@ -137,9 +226,9 @@
       "source_excerpt": "TvAction(\"前进10秒\", { actions.skip(10.0); interaction++ }, controlFocus(\"forward\").focusProperties { canFocus = canSeek }, enabled = canSeek, icon = \"forward10\")"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:3",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:5",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 347,
+      "line": 373,
       "platforms": [
         "android-tv"
       ],
@@ -181,100 +270,16 @@
       "source_excerpt": "TvAction(\"播放设置\", { menu = \"settings\" }, controlFocus(\"settings\"), icon = \"settings\")"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:4",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 349,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "播放",
-      "element": "TvAction",
-      "purpose": "alternativeLabel(target), { switchSource(target) }, controlFocus(\"alternative:\" + target.identity), enabled = !selecting",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(alternativeLabel(target), { switchSource(target) }, controlFocus(\"alternative:\" + target.identity), enabled = !selecting)"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:5",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 352,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "播放",
-      "element": "TvAction",
-      "purpose": "if (selecting) \"取消切换\" else \"重新探测\", retryAlternatives, controlFocus(\"probe\")",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(if (selecting) \"取消切换\" else \"重新探测\", retryAlternatives, controlFocus(\"probe\"))"
-    },
-    {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:6",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 354,
+      "line": 375,
       "platforms": [
         "android-tv"
       ],
       "category": "control",
       "feature": "播放",
       "element": "TvAction",
-      "purpose": "\"取消连续播放\", actions.cancelNext, controlFocus(\"cancel-next\")",
+      "purpose": "if (state.ended && state.episodeLoading == OnlineEpisodeDirection.Next) \"取消连续播放\" else \"取消切集\", actions.cancelEpisode, controlFocus(\"cancel-episode\")",
       "assets": [],
       "dynamic_expression": null,
       "display_size": {
@@ -304,56 +309,12 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"取消连续播放\", actions.cancelNext, controlFocus(\"cancel-next\"))"
+      "source_excerpt": "TvAction(if (state.ended && state.episodeLoading == OnlineEpisodeDirection.Next) \"取消连续播放\" else \"取消切集\", actions.cancelEpisode, controlFocus(\"cancel-episode\"))"
     },
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:7",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 355,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "播放",
-      "element": "TvAction",
-      "purpose": "\"联网播放下一集\", actions.playNetworkNext, controlFocus(\"network-next\"), icon = \"forward\"",
-      "assets": [
-        "arrow-right"
-      ],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"联网播放下一集\", actions.playNetworkNext, controlFocus(\"network-next\"), icon = \"forward\")"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:8",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 356,
+      "line": 378,
       "platforms": [
         "android-tv"
       ],
@@ -395,9 +356,93 @@
       "source_excerpt": "TvAction(\"退出播放\", actions.close, controlFocus(\"exit\"), icon = \"close\")"
     },
     {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:8",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
+      "line": 380,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "播放",
+      "element": "TvAction",
+      "purpose": "alternativeLabel(target), { switchSource(target) }, controlFocus(\"alternative:\" + target.identity), enabled = !selecting && !switchingEpisode",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(alternativeLabel(target), { switchSource(target) }, controlFocus(\"alternative:\" + target.identity), enabled = !selecting && !switchingEpisode)"
+    },
+    {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:9",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 365,
+      "line": 383,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "播放",
+      "element": "TvAction",
+      "purpose": "if (selecting) \"取消切换\" else \"重新探测\", retryAlternatives, controlFocus(\"probe\")",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(if (selecting) \"取消切换\" else \"重新探测\", retryAlternatives, controlFocus(\"probe\"))"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:10",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
+      "line": 393,
       "platforms": [
         "android-tv"
       ],
@@ -439,9 +484,9 @@
       "source_excerpt": "TvAction(\"重试播放\", actions.retry, Modifier.focusRequester(errorFocus), icon = \"refresh\")"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:10",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:11",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 367,
+      "line": 395,
       "platforms": [
         "android-tv"
       ],
@@ -481,9 +526,9 @@
       "source_excerpt": "TvAction(alternativeLabel(target), { switchSource(target) }, enabled = !selecting)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:11",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:12",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 370,
+      "line": 398,
       "platforms": [
         "android-tv"
       ],
@@ -523,9 +568,9 @@
       "source_excerpt": "TvAction(if (selecting) \"取消切换\" else if (alternativeNotice == null) \"查找备用线路\" else \"重新探测\", retryAlternatives)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:12",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:13",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 372,
+      "line": 400,
       "platforms": [
         "android-tv"
       ],
@@ -567,9 +612,9 @@
       "source_excerpt": "TvAction(\"返回选集\", actions.close, icon = \"arrow-left\")"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:13",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:14",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 379,
+      "line": 407,
       "platforms": [
         "android-tv"
       ],
@@ -613,9 +658,9 @@
       "source_excerpt": "TvAction(if (menu == \"settings\") \"返回播放\" else \"返回播放设置\", { menu = if (menu == \"settings\") null else \"settings\" }, Modifier.fillMaxWidth().focusRequester(menuFocus), icon = \"arrow-lef"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:14",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:15",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 384,
+      "line": 412,
       "platforms": [
         "android-tv"
       ],
@@ -657,9 +702,9 @@
       "source_excerpt": "TvAction(\"播放速度 · ${state.rate}×\", { menu = \"rate\" }, Modifier.fillMaxWidth(), fillContent = true)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:15",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:16",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 385,
+      "line": 413,
       "platforms": [
         "android-tv"
       ],
@@ -701,9 +746,9 @@
       "source_excerpt": "TvAction(\"音轨\", { menu = \"audio\" }, Modifier.fillMaxWidth(), enabled = state.audios.isNotEmpty(), fillContent = true)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:16",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:17",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 386,
+      "line": 414,
       "platforms": [
         "android-tv"
       ],
@@ -745,9 +790,9 @@
       "source_excerpt": "TvAction(\"字幕\", { menu = \"subtitle\" }, Modifier.fillMaxWidth(), enabled = state.subtitles.isNotEmpty(), fillContent = true)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:17",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:18",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 388,
+      "line": 416,
       "platforms": [
         "android-tv"
       ],
@@ -789,9 +834,9 @@
       "source_excerpt": "TvAction(playbackTime(seconds.toDouble()), { seekUnit = seconds }, Modifier.fillMaxWidth(), selected = seekUnit == seconds, fillContent = true)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:18",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:19",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 392,
+      "line": 420,
       "platforms": [
         "android-tv"
       ],
@@ -833,9 +878,9 @@
       "source_excerpt": "TvAction(\"${rate}×\", { actions.setRate(rate); menu = null }, Modifier.fillMaxWidth(), selected = state.rate == rate, fillContent = true)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:19",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:20",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 394,
+      "line": 422,
       "platforms": [
         "android-tv"
       ],
@@ -877,9 +922,9 @@
       "source_excerpt": "TvAction(option.label, { actions.setTrack(C.TRACK_TYPE_AUDIO, option); menu = null }, Modifier.fillMaxWidth(), selected = option.selected, fillContent = true)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:20",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:21",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 397,
+      "line": 425,
       "platforms": [
         "android-tv"
       ],
@@ -923,9 +968,9 @@
       "source_excerpt": "TvAction(\"关闭字幕\", { actions.setTrack(C.TRACK_TYPE_TEXT, null); menu = null }, Modifier.fillMaxWidth(), selected = state.subtitles.none { it.selected }, icon = \"subtitles\", fillConte"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:21",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:22",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 399,
+      "line": 427,
       "platforms": [
         "android-tv"
       ],
@@ -2526,60 +2571,16 @@
       "source_excerpt": "TvAction(\"下一页\", { turnPage(page + 1) }, Modifier.focusMemory(memory, \"next-works\"), icon = \"forward\")"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt:TvAction:0",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt",
-      "line": 179,
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryInput.kt:TvAction:0",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryInput.kt",
+      "line": 106,
       "platforms": [
         "android-tv"
       ],
       "category": "control",
       "feature": "设置与引导",
       "element": "TvAction",
-      "purpose": "if (list == null) \"说出想看的\" else \"语音追问\", ::startInput, Modifier.focusMemory(memory, \"discovery:voice\"), enabled = editable && !voice.waiting, icon = \"ai\"",
-      "assets": [
-        "ai"
-      ],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(if (list == null) \"说出想看的\" else \"语音追问\", ::startInput, Modifier.focusMemory(memory, \"discovery:voice\"), enabled = editable && !voice.waiting, icon = \"ai\")"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt:TvAction:1",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt",
-      "line": 181,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "设置与引导",
-      "element": "TvAction",
-      "purpose": "if (list != null && !state.editing) \"追问\" else \"搜索\", ::submit, Modifier.focusMemory(memory, \"discovery:submit\"), enabled = editable && state.draft.isNotBlank(), icon = \"search\"",
+      "purpose": "if (followUp) \"追问\" else \"搜索\", ::submit, enabled = text.isNotBlank(), icon = \"search\"",
       "assets": [
         "search"
       ],
@@ -2611,12 +2612,142 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(if (list != null && !state.editing) \"追问\" else \"搜索\", ::submit, Modifier.focusMemory(memory, \"discovery:submit\"), enabled = editable && state.draft.isNotBlank(), icon = \"sea"
+      "source_excerpt": "TvAction(if (followUp) \"追问\" else \"搜索\", ::submit, enabled = text.isNotBlank(), icon = \"search\")"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryInput.kt:TvAction:1",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryInput.kt",
+      "line": 107,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "设置与引导",
+      "element": "TvAction",
+      "purpose": "\"取消\", onClose",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(\"取消\", onClose)"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt:TvAction:0",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt",
+      "line": 167,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "设置与引导",
+      "element": "TvAction",
+      "purpose": "if (list != null && !state.editing) \"追问\" else \"文字搜索\", { editor = DiscoveryEditor.Query }, Modifier.focusMemory(memory, \"discovery:input\", inputFocus), enabled = editable && !voice.",
+      "assets": [
+        "search"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(if (list != null && !state.editing) \"追问\" else \"文字搜索\", { editor = DiscoveryEditor.Query }, Modifier.focusMemory(memory, \"discovery:input\", inputFocus), enabled = editable &"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt:TvAction:1",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt",
+      "line": 169,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "设置与引导",
+      "element": "TvAction",
+      "purpose": "if (list == null) \"说出想看的\" else \"语音追问\", ::startInput, Modifier.focusMemory(memory, \"discovery:voice\", voiceFocus), enabled = editable && !voice.waiting, icon = \"ai\"",
+      "assets": [
+        "ai"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(if (list == null) \"说出想看的\" else \"语音追问\", ::startInput, Modifier.focusMemory(memory, \"discovery:voice\", voiceFocus), enabled = editable && !voice.waiting, icon = \"ai\")"
     },
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt:TvAction:2",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt",
-      "line": 183,
+      "line": 171,
       "platforms": [
         "android-tv"
       ],
@@ -2660,14 +2791,14 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt:TvAction:3",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt",
-      "line": 184,
+      "line": 172,
       "platforms": [
         "android-tv"
       ],
       "category": "control",
       "feature": "设置与引导",
       "element": "TvAction",
-      "purpose": "\"修改原话\", { state.editLast() openKeyboard++ }",
+      "purpose": "\"修改原话\", { editor = DiscoveryEditor.Correction }, Modifier.focusMemory(memory, \"discovery:edit\", editFocus)",
       "assets": [],
       "dynamic_expression": null,
       "display_size": {
@@ -2697,12 +2828,12 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"修改原话\", { state.editLast() openKeyboard++ })"
+      "source_excerpt": "TvAction(\"修改原话\", { editor = DiscoveryEditor.Correction }, Modifier.focusMemory(memory, \"discovery:edit\", editFocus))"
     },
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt:TvAction:4",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt",
-      "line": 189,
+      "line": 175,
       "platforms": [
         "android-tv"
       ],
@@ -2746,7 +2877,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt:TvAction:5",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt",
-      "line": 191,
+      "line": 177,
       "platforms": [
         "android-tv"
       ],
@@ -2790,7 +2921,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt:TvAction:6",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt",
-      "line": 195,
+      "line": 181,
       "platforms": [
         "android-tv"
       ],
@@ -2832,7 +2963,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt:TvAction:7",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt",
-      "line": 203,
+      "line": 189,
       "platforms": [
         "android-tv"
       ],
@@ -2876,14 +3007,14 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt:TvAction:8",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/AiDiscoveryScreen.kt",
-      "line": 228,
+      "line": 214,
       "platforms": [
         "android-tv"
       ],
       "category": "control",
       "feature": "设置与引导",
       "element": "TvAction",
-      "purpose": "example, { if (current()) { keyboard?.hide(); state.submit(example) } }, Modifier.fillMaxWidth(), fillContent = true",
+      "purpose": "example, { if (current()) state.submit(example) }, Modifier.fillMaxWidth(), fillContent = true",
       "assets": [],
       "dynamic_expression": null,
       "display_size": {
@@ -2915,7 +3046,7 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(example, { if (current()) { keyboard?.hide(); state.submit(example) } }, Modifier.fillMaxWidth(), fillContent = true)"
+      "source_excerpt": "TvAction(example, { if (current()) state.submit(example) }, Modifier.fillMaxWidth(), fillContent = true)"
     },
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvIcon:0",
@@ -3537,7 +3668,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvAction:14",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 518,
+      "line": 519,
       "platforms": [
         "android-tv"
       ],
@@ -3579,7 +3710,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvAction:15",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 519,
+      "line": 520,
       "platforms": [
         "android-tv"
       ],
@@ -3621,7 +3752,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvAction:16",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 631,
+      "line": 632,
       "platforms": [
         "android-tv"
       ],
@@ -3663,7 +3794,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvAction:17",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 679,
+      "line": 680,
       "platforms": [
         "android-tv"
       ],
@@ -5008,56 +5139,14 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:0",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 109,
+      "line": 62,
       "platforms": [
         "android-tv"
       ],
       "category": "control",
       "feature": "浏览与资料",
       "element": "TvAction",
-      "purpose": "label, { onSection(id) }, focus(\"online:tab:$id\"), selected = section == id",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(label, { onSection(id) }, focus(\"online:tab:$id\"), selected = section == id)"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:1",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 117,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "浏览与资料",
-      "element": "TvAction",
-      "purpose": "if (openSample) \"目录\" else \"搜索\", onSearch, focus(\"online:search\"), enabled = sourceEnabled && (query.isNotBlank() || openSample || source?.browseSupported == true), icon = \"search\"",
+      "purpose": "\"搜索\", onSearch, focus(\"online:search\").rowEdge(first = true), enabled = sourceEnabled, icon = \"search\", selected = section == \"search\" && searchingTitle",
       "assets": [
         "search"
       ],
@@ -5089,21 +5178,147 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(if (openSample) \"目录\" else \"搜索\", onSearch, focus(\"online:search\"), enabled = sourceEnabled && (query.isNotBlank() || openSample || source?.browseSupported == true), icon = "
+      "source_excerpt": "TvAction(\"搜索\", onSearch, focus(\"online:search\").rowEdge(first = true), enabled = sourceEnabled, icon = \"search\", selected = section == \"search\" && searchingTitle)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:2",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:1",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 119,
+      "line": 64,
       "platforms": [
         "android-tv"
       ],
       "category": "control",
       "feature": "浏览与资料",
       "element": "TvAction",
-      "purpose": "\"键盘\", onKeyboard, focus(\"online:keyboard\"), enabled = sourceEnabled, icon = \"keyboard\"",
+      "purpose": "\"浏览\", { onSection(\"search\") }, focus(\"online:tab:search\"), selected = section == \"search\" && !searchingTitle",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(\"浏览\", { onSection(\"search\") }, focus(\"online:tab:search\"), selected = section == \"search\" && !searchingTitle)"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:2",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
+      "line": 65,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "浏览与资料",
+      "element": "TvAction",
+      "purpose": "\"本地缓存\", { onSection(\"cache\") }, focus(\"online:tab:cache\"), selected = section == \"cache\"",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(\"本地缓存\", { onSection(\"cache\") }, focus(\"online:tab:cache\"), selected = section == \"cache\")"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:3",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
+      "line": 66,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "浏览与资料",
+      "element": "TvAction",
+      "purpose": "\"继续观看\", { onSection(\"continue\") }, focus(\"online:tab:continue\"), selected = section == \"continue\"",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(\"继续观看\", { onSection(\"continue\") }, focus(\"online:tab:continue\"), selected = section == \"continue\")"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:4",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
+      "line": 68,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "浏览与资料",
+      "element": "TvAction",
+      "purpose": "current?.second ?: \"更多\", onMore, focus(\"online:tab:more\").rowEdge(last = true), selected = current != null, icon = \"more\"",
       "assets": [
-        "keyboard"
+        "more"
       ],
       "dynamic_expression": null,
       "display_size": {
@@ -5133,25 +5348,25 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"键盘\", onKeyboard, focus(\"online:keyboard\"), enabled = sourceEnabled, icon = \"keyboard\")"
+      "source_excerpt": "TvAction(current?.second ?: \"更多\", onMore, focus(\"online:tab:more\").rowEdge(last = true), selected = current != null, icon = \"more\")"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:3",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:5",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 120,
+      "line": 82,
       "platforms": [
         "android-tv"
       ],
       "category": "control",
       "feature": "浏览与资料",
       "element": "TvAction",
-      "purpose": "\"来源：${source?.name ?: \"选择\"}\", onSource, focus(\"online:source-button\").widthIn(max = 170.dp), enabled = sourceEnabled, icon = \"chevron-down\"",
+      "purpose": "onlineCategoryButtonLabel(tree, categoryId, searchMode), onCategory, focus(\"online:root\").rowEdge(first = true).widthIn(max = 280.dp), selected = categoryId.isNotBlank(), icon = \"c",
       "assets": [
         "chevron-down"
       ],
       "dynamic_expression": null,
       "display_size": {
-        "value": "widthIn(max = 170.dp)",
+        "value": "widthIn(max = 280.dp)",
         "unit": "dp",
         "profile": "tv-action",
         "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
@@ -5159,7 +5374,7 @@
           "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
         ],
         "modifier_expressions": [
-          "widthIn(max = 170.dp)"
+          "widthIn(max = 280.dp)"
         ],
         "measurement_status": "source specification; actual density and font scale belong in device acceptance"
       },
@@ -5179,105 +5394,21 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"来源：${source?.name ?: \"选择\"}\", onSource, focus(\"online:source-button\").widthIn(max = 170.dp), enabled = sourceEnabled, icon = \"chevron-down\")"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:4",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 149,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "浏览与资料",
-      "element": "TvAction",
-      "purpose": "\"全部\", { onRoot(\"\") }, focus(\"online:root:all\"), selected = rootId.isBlank(), enabled = !searchMode || searchFiltersSupported",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"全部\", { onRoot(\"\") }, focus(\"online:root:all\"), selected = rootId.isBlank(), enabled = !searchMode || searchFiltersSupported)"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:5",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 152,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "浏览与资料",
-      "element": "TvAction",
-      "purpose": "channel.label, { onRoot(channel.id) }, focus(\"online:root:${channel.id}\"), selected = rootId == channel.id, enabled = !searchMode || searchFiltersSupported",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(channel.label, { onRoot(channel.id) }, focus(\"online:root:${channel.id}\"), selected = rootId == channel.id, enabled = !searchMode || searchFiltersSupported)"
+      "source_excerpt": "TvAction(onlineCategoryButtonLabel(tree, categoryId, searchMode), onCategory, focus(\"online:root\").rowEdge(first = true).widthIn(max = 280.dp), selected = categoryId.isNotBlank(), "
     },
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:6",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 155,
+      "line": 86,
       "platforms": [
         "android-tv"
       ],
       "category": "control",
       "feature": "浏览与资料",
       "element": "TvAction",
-      "purpose": "\"更多\", { onMore(\"\") }, focus(\"online:more-roots\"), enabled = !searchMode || searchFiltersSupported, icon = \"filter\"",
+      "purpose": "if (year.isBlank()) \"全部年份\" else \"${year}年\", onYear, focus(\"online:year\").rowEdge(first = !hasCategories), selected = year.isNotBlank(), icon = \"chevron-down\"",
       "assets": [
-        "filter"
+        "chevron-down"
       ],
       "dynamic_expression": null,
       "display_size": {
@@ -5307,23 +5438,25 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"更多\", { onMore(\"\") }, focus(\"online:more-roots\"), enabled = !searchMode || searchFiltersSupported, icon = \"filter\")"
+      "source_excerpt": "TvAction(if (year.isBlank()) \"全部年份\" else \"${year}年\", onYear, focus(\"online:year\").rowEdge(first = !hasCategories), selected = year.isNotBlank(), icon = \"chevron-down\")"
     },
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:7",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 166,
+      "line": 88,
       "platforms": [
         "android-tv"
       ],
       "category": "control",
       "feature": "浏览与资料",
       "element": "TvAction",
-      "purpose": "label, { onCategory(category.id) }, focus(\"online:category:${category.id}\").widthIn(max = 190.dp), selected = categoryId == category.id, enabled = !searchMode || searchFiltersSuppo",
-      "assets": [],
+      "purpose": "\"来源 · ${source.name}\", onSource, focus(\"online:source-button\").rowEdge(first = !hasCategories && !hasYear, last = true).widthIn(max = 200.dp), icon = \"chevron-down\", maxLines = 1",
+      "assets": [
+        "chevron-down"
+      ],
       "dynamic_expression": null,
       "display_size": {
-        "value": "widthIn(max = 190.dp)",
+        "value": "widthIn(max = 200.dp)",
         "unit": "dp",
         "profile": "tv-action",
         "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
@@ -5331,7 +5464,7 @@
           "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
         ],
         "modifier_expressions": [
-          "widthIn(max = 190.dp)"
+          "widthIn(max = 200.dp)"
         ],
         "measurement_status": "source specification; actual density and font scale belong in device acceptance"
       },
@@ -5351,182 +5484,12 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(label, { onCategory(category.id) }, focus(\"online:category:${category.id}\").widthIn(max = 190.dp), selected = categoryId == category.id, enabled = !searchMode || searchFil"
+      "source_excerpt": "TvAction(\"来源 · ${source.name}\", onSource, focus(\"online:source-button\").rowEdge(first = !hasCategories && !hasYear, last = true).widthIn(max = 200.dp), icon = \"chevron-down\", maxLi"
     },
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:8",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 171,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "浏览与资料",
-      "element": "TvAction",
-      "purpose": "\"更多\", { onMore(rootId) }, focus(\"online:more-categories\"), enabled = !searchMode || searchFiltersSupported, icon = \"filter\"",
-      "assets": [
-        "filter"
-      ],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"更多\", { onMore(rootId) }, focus(\"online:more-categories\"), enabled = !searchMode || searchFiltersSupported, icon = \"filter\")"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:9",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 186,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "浏览与资料",
-      "element": "TvAction",
-      "purpose": "\"全部\", { onYear(\"\") }, focus(\"online:year:all\"), selected = year.isBlank()",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"全部\", { onYear(\"\") }, focus(\"online:year:all\"), selected = year.isBlank())"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:10",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 187,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "浏览与资料",
-      "element": "TvAction",
-      "purpose": "candidate, { onYear(candidate) }, focus(\"online:year:$candidate\"), selected = year == candidate",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(candidate, { onYear(candidate) }, focus(\"online:year:$candidate\"), selected = year == candidate)"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:11",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 189,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "浏览与资料",
-      "element": "TvAction",
-      "purpose": "other ?: \"其他\", onOtherYear, focus(\"online:year:other\"), selected = other != null",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(other ?: \"其他\", onOtherYear, focus(\"online:year:other\"), selected = other != null)"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:12",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 213,
+      "line": 111,
       "platforms": [
         "android-tv"
       ],
@@ -5568,9 +5531,9 @@
       "source_excerpt": "TvAction(source.name, { onSelect(source.id) }, (if (source.id == enabled.getOrNull(initial)?.id) Modifier.focusRequester(requester) else Modifier).fillMaxWidth(), selected = source"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:13",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:9",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 222,
+      "line": 120,
       "platforms": [
         "android-tv"
       ],
@@ -5612,9 +5575,9 @@
       "source_excerpt": "TvAction(\"刷新状态\", onRefresh, enabled = !loading, icon = \"refresh\")"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:14",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:10",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 223,
+      "line": 121,
       "platforms": [
         "android-tv"
       ],
@@ -5654,521 +5617,9 @@
       "source_excerpt": "TvAction(\"关闭\", onClose)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:15",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:11",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 271,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "浏览与资料",
-      "element": "TvAction",
-      "purpose": "\"拼音\", { if (!pinyinMode && !cannotLeave()) { pinyinMode = true; hint = \"\" } }, Modifier.focusRequester(requester), selected = pinyinMode",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"拼音\", { if (!pinyinMode && !cannotLeave()) { pinyinMode = true; hint = \"\" } }, Modifier.focusRequester(requester), selected = pinyinMode)"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:16",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 272,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "浏览与资料",
-      "element": "TvAction",
-      "purpose": "\"英文/数字\", { if (!cannotLeave()) { pinyinMode = false; hint = \"\" } }, selected = !pinyinMode",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"英文/数字\", { if (!cannotLeave()) { pinyinMode = false; hint = \"\" } }, selected = !pinyinMode)"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:17",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 273,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "浏览与资料",
-      "element": "TvAction",
-      "purpose": "\"搜索\", { if (!cannotLeave()) onSubmit() }, enabled = query.isNotBlank() || composition.isNotBlank() || allowEmpty, icon = \"search\"",
-      "assets": [
-        "search"
-      ],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"搜索\", { if (!cannotLeave()) onSubmit() }, enabled = query.isNotBlank() || composition.isNotBlank() || allowEmpty, icon = \"search\")"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:18",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 275,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "浏览与资料",
-      "element": "TvAction",
-      "purpose": "\"关闭\", { if (!cannotLeave()) onClose() }",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"关闭\", { if (!cannotLeave()) onClose() })"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:19",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 280,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "浏览与资料",
-      "element": "TvAction",
-      "purpose": "\"退格\", { if (composition.isNotEmpty()) { composition = composition.dropLast(1); page = 0 } else onQuery(deleteSearchInput(query)) hint = \"\" }, Modifier.focusRequester(editRequester)",
-      "assets": [
-        "backspace"
-      ],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"退格\", { if (composition.isNotEmpty()) { composition = composition.dropLast(1); page = 0 } else onQuery(deleteSearchInput(query)) hint = \"\" }, Modifier.focusRequester(editR"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:20",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 285,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "浏览与资料",
-      "element": "TvAction",
-      "purpose": "\"全部清空\", { onQuery(\"\"); composition = \"\"; page = 0; hint = \"\" }, icon = \"trash\"",
-      "assets": [
-        "delete"
-      ],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"全部清空\", { onQuery(\"\"); composition = \"\"; page = 0; hint = \"\" }, icon = \"trash\")"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:21",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 287,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "浏览与资料",
-      "element": "TvAction",
-      "purpose": "\"保留字母\", { val next = query + composition if (onlineSearchInput(next) == next) { focusEditing(); onQuery(next); composition = \"\"; page = 0; hint = \"\" } else hint = \"${fieldName}最多输入",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"保留字母\", { val next = query + composition if (onlineSearchInput(next) == next) { focusEditing(); onQuery(next); composition = \"\"; page = 0; hint = \"\" } else hint = \"${field"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:22",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 292,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "浏览与资料",
-      "element": "TvAction",
-      "purpose": "\"清空拼音\", { focusEditing(); composition = \"\"; page = 0; hint = \"\" }",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"清空拼音\", { focusEditing(); composition = \"\"; page = 0; hint = \"\" })"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:23",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 311,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "浏览与资料",
-      "element": "TvAction",
-      "purpose": "candidate.text, { val next = query + candidate.text if (onlineSearchInput(next) == next) { val remaining = composition.drop(candidate.consumed) if (dictionary?.candidates(remaining",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(candidate.text, { val next = query + candidate.text if (onlineSearchInput(next) == next) { val remaining = composition.drop(candidate.consumed) if (dictionary?.candidates("
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:24",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 322,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "浏览与资料",
-      "element": "TvAction",
-      "purpose": "\"上一页\", { page = (page + pageCount - 1) % pageCount }",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"上一页\", { page = (page + pageCount - 1) % pageCount })"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:25",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 324,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "浏览与资料",
-      "element": "TvAction",
-      "purpose": "\"下一页\", { page = (page + 1) % pageCount }",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"下一页\", { page = (page + 1) % pageCount })"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:26",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 335,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "浏览与资料",
-      "element": "TvAction",
-      "purpose": "value, { if (pinyinMode && value.singleOrNull()?.isLetter() == true) { if (composition.length >= OnlinePinyinDictionary.MAX_COMPOSITION) hint = \"请先选择候选，再继续输入。\" else if (query.lengt",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "weight(1f)",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [
-          "weight(1f)"
-        ],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(value, { if (pinyinMode && value.singleOrNull()?.isLetter() == true) { if (composition.length >= OnlinePinyinDictionary.MAX_COMPOSITION) hint = \"请先选择候选，再继续输入。\" else if (qu"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:27",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 363,
+      "line": 142,
       "platforms": [
         "android-tv"
       ],
@@ -6210,9 +5661,9 @@
       "source_excerpt": "TvAction(digit.toString(), { onValue((value + digit).take(4)) }, (if (rowIndex == 0 && index == 0) Modifier.focusRequester(requester) else Modifier).weight(1f), centerLabel = true)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:28",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:12",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 369,
+      "line": 148,
       "platforms": [
         "android-tv"
       ],
@@ -6254,9 +5705,9 @@
       "source_excerpt": "TvAction(\"应用\", onApply, icon = \"filter\")"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:29",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:13",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 370,
+      "line": 149,
       "platforms": [
         "android-tv"
       ],
@@ -6298,9 +5749,9 @@
       "source_excerpt": "TvAction(\"退格\", { onValue(value.dropLast(1)) }, icon = \"backspace\")"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:30",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:14",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 371,
+      "line": 150,
       "platforms": [
         "android-tv"
       ],
@@ -6342,9 +5793,9 @@
       "source_excerpt": "TvAction(\"清空\", { onValue(\"\") }, icon = \"trash\")"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:31",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt:TvAction:15",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineBrowseControls.kt",
-      "line": 372,
+      "line": 151,
       "platforms": [
         "android-tv"
       ],
@@ -6386,7 +5837,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineCatalogComponents.kt:PosterWallCard:0",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineCatalogComponents.kt",
-      "line": 44,
+      "line": 31,
       "platforms": [
         "android-tv"
       ],
@@ -6430,7 +5881,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineCatalogComponents.kt:Poster:1",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineCatalogComponents.kt",
-      "line": 45,
+      "line": 32,
       "platforms": [
         "android-tv"
       ],
@@ -6473,7 +5924,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineCatalogComponents.kt:Poster:2",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineCatalogComponents.kt",
-      "line": 55,
+      "line": 42,
       "platforms": [
         "android-tv"
       ],
@@ -6514,20 +5965,20 @@
       "source_excerpt": "Poster(api, if (row.available) row.posterPath.orEmpty() else \"\", row.item.title, Modifier.fillMaxSize(), showPlaceholderLabel = false)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineCatalogComponents.kt:TvAction:3",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineCatalogComponents.kt",
-      "line": 93,
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineCategoryDialog.kt:Button:0",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineCategoryDialog.kt",
+      "line": 129,
       "platforms": [
         "android-tv"
       ],
       "category": "control",
       "feature": "通用控件与导航",
-      "element": "TvAction",
-      "purpose": "\"全部分类\", { onSelect(\"\") }, if (initial == 0) Modifier.fillMaxWidth().focusRequester(focus) else Modifier.fillMaxWidth(), selected.isBlank(), fillContent = true",
+      "element": "Button",
+      "purpose": "{ onConfirm(option) }, Modifier.fillMaxWidth().height(itemHeight) .then(if (index == entry) Modifier.focusRequester(requester) else Modifier) .focusProperties { left = FocusRequest",
       "assets": [],
       "dynamic_expression": null,
       "display_size": {
-        "value": "fillMaxWidth(); fillMaxWidth()",
+        "value": "fillMaxWidth(); height(itemHeight)",
         "unit": "dp",
         "profile": "tv-action",
         "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
@@ -6536,7 +5987,7 @@
         ],
         "modifier_expressions": [
           "fillMaxWidth()",
-          "fillMaxWidth()"
+          "height(itemHeight)"
         ],
         "measurement_status": "source specification; actual density and font scale belong in device acceptance"
       },
@@ -6556,32 +6007,34 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"全部分类\", { onSelect(\"\") }, if (initial == 0) Modifier.fillMaxWidth().focusRequester(focus) else Modifier.fillMaxWidth(), selected.isBlank(), fillContent = true)"
+      "source_excerpt": "Button({ onConfirm(option) }, Modifier.fillMaxWidth().height(itemHeight) .then(if (index == entry) Modifier.focusRequester(requester) else Modifier) .focusProperties { left = Focus"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineCatalogComponents.kt:TvAction:4",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineCatalogComponents.kt",
-      "line": 100,
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineCategoryDialog.kt:TvIcon:1",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineCategoryDialog.kt",
+      "line": 151,
       "platforms": [
         "android-tv"
       ],
-      "category": "control",
+      "category": "asset",
       "feature": "通用控件与导航",
-      "element": "TvAction",
-      "purpose": "label, { onSelect(category.id) }, if (selected == category.id) Modifier.fillMaxWidth().focusRequester(focus) else Modifier.fillMaxWidth(), selected == category.id, fillContent = tr",
-      "assets": [],
+      "element": "TvIcon",
+      "purpose": "\"chevron-right\", Modifier.size(18.dp)",
+      "assets": [
+        "chevron-right"
+      ],
       "dynamic_expression": null,
       "display_size": {
-        "value": "fillMaxWidth(); fillMaxWidth()",
+        "value": "size(18.dp)",
         "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "profile": "tv-icon",
+        "specification": "默认24dp，调用Modifier.size优先；品牌字标76×23dp另见品牌export",
         "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvIcon.kt",
+          "design/tokens.json"
         ],
         "modifier_expressions": [
-          "fillMaxWidth()",
-          "fillMaxWidth()"
+          "size(18.dp)"
         ],
         "measurement_status": "source specification; actual density and font scale belong in device acceptance"
       },
@@ -6601,12 +6054,12 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(label, { onSelect(category.id) }, if (selected == category.id) Modifier.fillMaxWidth().focusRequester(focus) else Modifier.fillMaxWidth(), selected == category.id, fillCon"
+      "source_excerpt": "TvIcon(\"chevron-right\", Modifier.size(18.dp))"
     },
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt:Poster:0",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt",
-      "line": 360,
+      "line": 362,
       "platforms": [
         "android-tv"
       ],
@@ -6652,7 +6105,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt:TvAction:1",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt",
-      "line": 365,
+      "line": 367,
       "platforms": [
         "android-tv"
       ],
@@ -6699,7 +6152,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt:TvAction:2",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt",
-      "line": 369,
+      "line": 371,
       "platforms": [
         "android-tv"
       ],
@@ -6744,95 +6197,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt:TvAction:3",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt",
-      "line": 374,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "设置与引导",
-      "element": "TvAction",
-      "purpose": "\"联网查看分集\", { ui.markUserInteraction(); onOpenOnline() }, Modifier.detailFocus(\"detail:online\"), enabled = !starting, icon = \"forward\"",
-      "assets": [
-        "arrow-right"
-      ],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"联网查看分集\", { ui.markUserInteraction(); onOpenOnline() }, Modifier.detailFocus(\"detail:online\"), enabled = !starting, icon = \"forward\")"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt:TvAction:4",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt",
-      "line": 378,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "设置与引导",
-      "element": "TvAction",
-      "purpose": "\"完整简介\", { ui.markUserInteraction(); descriptionDialog = true }, Modifier.detailFocus(\"detail:description\"), icon = \"info\"",
-      "assets": [
-        "info"
-      ],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"完整简介\", { ui.markUserInteraction(); descriptionDialog = true }, Modifier.detailFocus(\"detail:description\"), icon = \"info\")"
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt:TvAction:5",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt",
-      "line": 381,
+      "line": 376,
       "platforms": [
         "android-tv"
       ],
@@ -6874,16 +6239,104 @@
       "source_excerpt": "TvAction(\"检查媒体主机\", { ui.markUserInteraction(); onCheckHosts() }, Modifier.detailFocus(\"detail:hosts\"), enabled = playableSource && !starting, icon = \"info\")"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt:TvAction:6",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt:TvAction:4",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt",
-      "line": 384,
+      "line": 383,
       "platforms": [
         "android-tv"
       ],
       "category": "control",
       "feature": "设置与引导",
       "element": "TvAction",
-      "purpose": "\"更多\", { ui.markUserInteraction(); moreDialog = true }, Modifier.detailFocus(\"detail:more\"), icon = \"more\"",
+      "purpose": "if (canReadDescription) \"完整简介\" else \"影片信息\", { ui.markUserInteraction(); descriptionDialog = true }, control, icon = \"info\"",
+      "assets": [
+        "info"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(if (canReadDescription) \"完整简介\" else \"影片信息\", { ui.markUserInteraction(); descriptionDialog = true }, control, icon = \"info\")"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt:TvAction:5",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt",
+      "line": 386,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "设置与引导",
+      "element": "TvAction",
+      "purpose": "\"联网查看线路\", { ui.markUserInteraction(); onOpenOnline() }, control, enabled = !starting, icon = \"forward\"",
+      "assets": [
+        "arrow-right"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(\"联网查看线路\", { ui.markUserInteraction(); onOpenOnline() }, control, enabled = !starting, icon = \"forward\")"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt:TvAction:6",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt",
+      "line": 388,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "设置与引导",
+      "element": "TvAction",
+      "purpose": "\"更多\", { ui.markUserInteraction(); moreDialog = true }, control, icon = \"more\"",
       "assets": [
         "more"
       ],
@@ -6915,12 +6368,12 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"更多\", { ui.markUserInteraction(); moreDialog = true }, Modifier.detailFocus(\"detail:more\"), icon = \"more\")"
+      "source_excerpt": "TvAction(\"更多\", { ui.markUserInteraction(); moreDialog = true }, control, icon = \"more\")"
     },
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt:TvAction:7",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt",
-      "line": 399,
+      "line": 405,
       "platforms": [
         "android-tv"
       ],
@@ -6964,7 +6417,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt:TvAction:8",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt",
-      "line": 420,
+      "line": 426,
       "platforms": [
         "android-tv"
       ],
@@ -7006,7 +6459,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt:TvAction:9",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt",
-      "line": 423,
+      "line": 429,
       "platforms": [
         "android-tv"
       ],
@@ -7048,7 +6501,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt:TvAction:10",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt",
-      "line": 427,
+      "line": 433,
       "platforms": [
         "android-tv"
       ],
@@ -7090,7 +6543,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt:TvAction:11",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt",
-      "line": 442,
+      "line": 448,
       "platforms": [
         "android-tv"
       ],
@@ -7134,7 +6587,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt:Button:12",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt",
-      "line": 461,
+      "line": 467,
       "platforms": [
         "android-tv"
       ],
@@ -7179,14 +6632,14 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt:TvAction:13",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt",
-      "line": 501,
+      "line": 508,
       "platforms": [
         "android-tv"
       ],
       "category": "control",
       "feature": "设置与引导",
       "element": "TvAction",
-      "purpose": "\"自动播放下一集：${if (autoplay) \"开启\" else \"关闭\"}\", { ui.markUserInteraction(); onAutoplayChange(!autoplay) }, Modifier.focusRequester(dialogFocus), selected = autoplay",
+      "purpose": "\"自动播放下一集 · ${if (autoplay) \"开启\" else \"关闭\"}\", { ui.markUserInteraction(); onAutoplayChange(!autoplay) }, Modifier.focusRequester(dialogFocus), selected = autoplay",
       "assets": [],
       "dynamic_expression": null,
       "display_size": {
@@ -7216,19 +6669,107 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"自动播放下一集：${if (autoplay) \"开启\" else \"关闭\"}\", { ui.markUserInteraction(); onAutoplayChange(!autoplay) }, Modifier.focusRequester(dialogFocus), selected = autoplay)"
+      "source_excerpt": "TvAction(\"自动播放下一集 · ${if (autoplay) \"开启\" else \"关闭\"}\", { ui.markUserInteraction(); onAutoplayChange(!autoplay) }, Modifier.focusRequester(dialogFocus), selected = autoplay)"
     },
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt:TvAction:14",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt",
-      "line": 505,
+      "line": 513,
       "platforms": [
         "android-tv"
       ],
       "category": "control",
       "feature": "设置与引导",
       "element": "TvAction",
-      "purpose": "\"关闭\", { moreDialog = false; ui.focus(\"detail:more\", focusMemory) }, if (detail.item.kind == \"tv\") Modifier else Modifier.focusRequester(dialogFocus)",
+      "purpose": "\"完整简介\", { moreDialog = false; descriptionDialog = true }, if (detail.item.kind == \"movie\") Modifier.focusRequester(dialogFocus) else Modifier, icon = \"info\"",
+      "assets": [
+        "info"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(\"完整简介\", { moreDialog = false; descriptionDialog = true }, if (detail.item.kind == \"movie\") Modifier.focusRequester(dialogFocus) else Modifier, icon = \"info\")"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt:TvAction:15",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt",
+      "line": 515,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "设置与引导",
+      "element": "TvAction",
+      "purpose": "if (detail.item.kind == \"movie\") \"联网查看线路\" else \"联网查看分集\", { moreDialog = false; onOpenOnline() }, enabled = !starting, icon = \"forward\"",
+      "assets": [
+        "arrow-right"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(if (detail.item.kind == \"movie\") \"联网查看线路\" else \"联网查看分集\", { moreDialog = false; onOpenOnline() }, enabled = !starting, icon = \"forward\")"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt:TvAction:16",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineDetailScreen.kt",
+      "line": 517,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "设置与引导",
+      "element": "TvAction",
+      "purpose": "\"关闭\", { moreDialog = false; ui.focus(\"detail:more\", focusMemory) }",
       "assets": [],
       "dynamic_expression": null,
       "display_size": {
@@ -7258,7 +6799,7 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"关闭\", { moreDialog = false; ui.focus(\"detail:more\", focusMemory) }, if (detail.item.kind == \"tv\") Modifier else Modifier.focusRequester(dialogFocus))"
+      "source_excerpt": "TvAction(\"关闭\", { moreDialog = false; ui.focus(\"detail:more\", focusMemory) })"
     },
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineHostDialog.kt:TvAction:0",
@@ -7391,7 +6932,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt:TvAction:0",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt",
-      "line": 702,
+      "line": 714,
       "platforms": [
         "android-tv"
       ],
@@ -7435,7 +6976,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt:TvAction:1",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt",
-      "line": 777,
+      "line": 795,
       "platforms": [
         "android-tv"
       ],
@@ -7479,7 +7020,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt:TvAction:2",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt",
-      "line": 823,
+      "line": 826,
       "platforms": [
         "android-tv"
       ],
@@ -7523,7 +7064,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt:TvAction:3",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt",
-      "line": 851,
+      "line": 854,
       "platforms": [
         "android-tv"
       ],
@@ -7567,7 +7108,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt:TvAction:4",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt",
-      "line": 854,
+      "line": 857,
       "platforms": [
         "android-tv"
       ],
@@ -7611,7 +7152,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt:TvAction:5",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt",
-      "line": 861,
+      "line": 864,
       "platforms": [
         "android-tv"
       ],
@@ -7655,7 +7196,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt:TvAction:6",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt",
-      "line": 863,
+      "line": 866,
       "platforms": [
         "android-tv"
       ],
@@ -7699,7 +7240,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt:TvAction:7",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt",
-      "line": 873,
+      "line": 876,
       "platforms": [
         "android-tv"
       ],
@@ -7743,7 +7284,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt:TvAction:8",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt",
-      "line": 884,
+      "line": 887,
       "platforms": [
         "android-tv"
       ],
@@ -7787,14 +7328,14 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt:TvAction:9",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt",
-      "line": 896,
+      "line": 899,
       "platforms": [
         "android-tv"
       ],
       "category": "control",
       "feature": "通用控件与导航",
       "element": "TvAction",
-      "purpose": "\"查看缓存分集\", { openDetail(row.sourceId, \"\", cacheItemId = row.itemId) }, Modifier.onlineFocus(\"online:cache:${row.itemId}\"), icon = \"forward\"",
+      "purpose": "if (row.kind == \"movie\") \"查看缓存电影\" else \"查看缓存分集\", { openDetail(row.sourceId, \"\", cacheItemId = row.itemId) }, Modifier.onlineFocus(\"online:cache:${row.itemId}\"), icon = \"forward\"",
       "assets": [
         "arrow-right"
       ],
@@ -7826,12 +7367,12 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"查看缓存分集\", { openDetail(row.sourceId, \"\", cacheItemId = row.itemId) }, Modifier.onlineFocus(\"online:cache:${row.itemId}\"), icon = \"forward\")"
+      "source_excerpt": "TvAction(if (row.kind == \"movie\") \"查看缓存电影\" else \"查看缓存分集\", { openDetail(row.sourceId, \"\", cacheItemId = row.itemId) }, Modifier.onlineFocus(\"online:cache:${row.itemId}\"), icon = \"fo"
     },
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt:TvAction:10",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt",
-      "line": 907,
+      "line": 910,
       "platforms": [
         "android-tv"
       ],
@@ -7875,7 +7416,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt:TvAction:11",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt",
-      "line": 919,
+      "line": 922,
       "platforms": [
         "android-tv"
       ],
@@ -7919,7 +7460,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt:TvAction:12",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt",
-      "line": 922,
+      "line": 925,
       "platforms": [
         "android-tv"
       ],
@@ -7963,16 +7504,16 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt:TvAction:13",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt",
-      "line": 924,
+      "line": 928,
       "platforms": [
         "android-tv"
       ],
       "category": "control",
       "feature": "通用控件与导航",
       "element": "TvAction",
-      "purpose": "\"取消收藏\", { favorite(row.item.id, false, state.library!!.scopeToken) }, Modifier.onlineFocus(\"online:record:${row.item.id}:favorite\"), enabled = row.item.id !in state.mutating, icon ",
+      "purpose": "\"更多\", { recordMenuId = row.item.id }, Modifier.onlineFocus(\"online:record:${row.item.id}:more\"), enabled = row.item.id !in state.mutating, icon = \"more\"",
       "assets": [
-        "heart-filled"
+        "more"
       ],
       "dynamic_expression": null,
       "display_size": {
@@ -8002,56 +7543,12 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"取消收藏\", { favorite(row.item.id, false, state.library!!.scopeToken) }, Modifier.onlineFocus(\"online:record:${row.item.id}:favorite\"), enabled = row.item.id !in state.mutati"
+      "source_excerpt": "TvAction(\"更多\", { recordMenuId = row.item.id }, Modifier.onlineFocus(\"online:record:${row.item.id}:more\"), enabled = row.item.id !in state.mutating, icon = \"more\")"
     },
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt:TvAction:14",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt",
-      "line": 926,
-      "platforms": [
-        "android-tv"
-      ],
-      "category": "control",
-      "feature": "通用控件与导航",
-      "element": "TvAction",
-      "purpose": "\"清除观看记录\", { deleteHistory(row, state.library!!.scopeToken) }, Modifier.onlineFocus(\"online:record:${row.item.id}:clear\"), enabled = row.item.id !in state.mutating, icon = \"trash\"",
-      "assets": [
-        "delete"
-      ],
-      "dynamic_expression": null,
-      "display_size": {
-        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "unit": "dp",
-        "profile": "tv-action",
-        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
-        "source": [
-          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
-        ],
-        "modifier_expressions": [],
-        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
-      },
-      "target": {
-        "display_environments": [
-          "1080p",
-          "4K"
-        ],
-        "density": "device dependent; record at acceptance"
-      },
-      "states": [
-        "normal",
-        "focused",
-        "selected",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
-      "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"清除观看记录\", { deleteHistory(row, state.library!!.scopeToken) }, Modifier.onlineFocus(\"online:record:${row.item.id}:clear\"), enabled = row.item.id !in state.mutating, icon = "
-    },
-    {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt:TvAction:15",
-      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt",
-      "line": 934,
+      "line": 938,
       "platforms": [
         "android-tv"
       ],
@@ -8093,9 +7590,9 @@
       "source_excerpt": "TvAction(\"上一页\", { savePosition(); loadLibrary((state.libraryOffset - 20).coerceAtLeast(0)); target(\"online:previous-library\") }, Modifier.onlineFocus(\"online:previous-library\"), en"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt:TvAction:16",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt:TvAction:15",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt",
-      "line": 937,
+      "line": 941,
       "platforms": [
         "android-tv"
       ],
@@ -8135,6 +7632,143 @@
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
       "source_excerpt": "TvAction(\"下一页\", { savePosition(); loadLibrary(state.libraryOffset + 20); target(\"online:next-library\") }, Modifier.onlineFocus(\"online:next-library\"), enabled = state.libraryOffset"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineSearchKeyboard.kt:TvAction:0",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineSearchKeyboard.kt",
+      "line": 61,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "TvAction",
+      "purpose": "value.ifBlank { if (inlineLabel) \"$label · 使用系统输入法\" else \"使用系统输入法\" }, { editing = true }, Modifier.fillMaxWidth(), icon = \"keyboard\", fillContent = true, maxLines = 1",
+      "assets": [
+        "keyboard"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "fillMaxWidth()",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [
+          "fillMaxWidth()"
+        ],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(value.ifBlank { if (inlineLabel) \"$label · 使用系统输入法\" else \"使用系统输入法\" }, { editing = true }, Modifier.fillMaxWidth(), icon = \"keyboard\", fillContent = true, maxLines = 1)"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineSearchKeyboard.kt:Button:1",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineSearchKeyboard.kt",
+      "line": 249,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "Button",
+      "purpose": "onClick, modifier.height(height).tvSelected(selected), enabled = enabled, shape = tvButtonShape(), colors = tvButtonColors(selected, surface = DesignTokens.Surface), scale = tvButt",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "height(height)",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [
+          "height(height)"
+        ],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "Button(onClick, modifier.height(height).tvSelected(selected), enabled = enabled, shape = tvButtonShape(), colors = tvButtonColors(selected, surface = DesignTokens.Surface), scale ="
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineSearchKeyboard.kt:TvIcon:2",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineSearchKeyboard.kt",
+      "line": 252,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "asset",
+      "feature": "通用控件与导航",
+      "element": "TvIcon",
+      "purpose": "icon, Modifier.padding(end = 6.dp)",
+      "assets": [
+        "backspace",
+        "delete",
+        "search"
+      ],
+      "dynamic_expression": "icon",
+      "display_size": {
+        "value": "默认24dp，调用Modifier.size优先；品牌字标76×23dp另见品牌export",
+        "unit": "dp",
+        "profile": "tv-icon",
+        "specification": "默认24dp，调用Modifier.size优先；品牌字标76×23dp另见品牌export",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvIcon.kt",
+          "design/tokens.json"
+        ],
+        "modifier_expressions": [],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvIcon(icon, Modifier.padding(end = 6.dp))"
     },
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt:TvAction:0",
@@ -8225,7 +7859,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt:TvAction:2",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt",
-      "line": 235,
+      "line": 236,
       "platforms": [
         "android-tv"
       ],
@@ -8271,7 +7905,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt:TvAction:3",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt",
-      "line": 243,
+      "line": 244,
       "platforms": [
         "android-tv"
       ],
@@ -8317,7 +7951,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt:Button:4",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt",
-      "line": 260,
+      "line": 265,
       "platforms": [
         "android-tv"
       ],
@@ -8363,7 +7997,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt:TvAction:5",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt",
-      "line": 288,
+      "line": 293,
       "platforms": [
         "android-tv"
       ],
@@ -8405,7 +8039,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt:TvAction:6",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt",
-      "line": 318,
+      "line": 323,
       "platforms": [
         "android-tv"
       ],
@@ -8449,7 +8083,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt:ActorCard:7",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt",
-      "line": 355,
+      "line": 360,
       "platforms": [
         "android-tv"
       ],
@@ -8492,7 +8126,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt:TvAction:8",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt",
-      "line": 377,
+      "line": 382,
       "platforms": [
         "android-tv"
       ],
@@ -8538,7 +8172,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt:TvAction:9",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt",
-      "line": 381,
+      "line": 386,
       "platforms": [
         "android-tv"
       ],
@@ -8584,7 +8218,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt:SearchHistoryAction:10",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt",
-      "line": 432,
+      "line": 437,
       "platforms": [
         "android-tv"
       ],
@@ -8629,7 +8263,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt:SearchHistoryAction:11",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt",
-      "line": 436,
+      "line": 441,
       "platforms": [
         "android-tv"
       ],
@@ -8674,7 +8308,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt:Button:13",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/SearchScreen.kt",
-      "line": 446,
+      "line": 451,
       "platforms": [
         "android-tv"
       ],
@@ -9724,6 +9358,7 @@
         "more",
         "movie",
         "mute",
+        "new-chat",
         "organize",
         "paste",
         "pause",
@@ -10246,6 +9881,7 @@
         "more",
         "movie",
         "mute",
+        "new-chat",
         "organize",
         "paste",
         "pause",
@@ -14678,9 +14314,51 @@
       "source_excerpt": "<JzButton v-if=\"assistant?.available.value\" variant=\"ghost\" icon-only type=\"button\" class=\"ask-assistant\" data-assistant-entry aria-label=\"问小映\" title=\"问小映\" @click.stop=\"assistant.o"
     },
     {
-      "id": "frontend/src/components/AssistantChatDialog.vue:JzButton:4",
+      "id": "frontend/src/components/AssistantChatDialog.vue:JzButton:3",
       "source": "frontend/src/components/AssistantChatDialog.vue",
-      "line": 8,
+      "line": 7,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "JzButton",
+      "purpose": "新对话",
+      "assets": [
+        "new-chat"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-button",
+        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/JzButton.vue",
+          "design/tokens.json"
+        ],
+        "overrides": [],
+        "value": "min-height:40px desktop / 44px touch"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "新对话",
+      "classification": "shared design component",
+      "source_excerpt": "<JzButton v-if=\"conversation.length\" variant=\"ghost\" icon=\"new-chat\" icon-only aria-label=\"新对话\" title=\"新对话\" aria-description=\"清空当前对话并重新提问\" :disabled=\"applying\" @click=\"newChat\" />"
+    },
+    {
+      "id": "frontend/src/components/AssistantChatDialog.vue:JzButton:6",
+      "source": "frontend/src/components/AssistantChatDialog.vue",
+      "line": 12,
       "platforms": [
         "web",
         "mobile-web"
@@ -14717,9 +14395,9 @@
       "source_excerpt": "<JzButton v-if=\"conversation.length\" size=\"compact\" variant=\"ghost\" :aria-expanded=\"showPageTips\" aria-controls=\"assistant-page-tips\" @click=\"showPageTips = !showPageTips\">"
     },
     {
-      "id": "frontend/src/components/AssistantChatDialog.vue:AppIcon:5",
+      "id": "frontend/src/components/AssistantChatDialog.vue:AppIcon:7",
       "source": "frontend/src/components/AssistantChatDialog.vue",
-      "line": 9,
+      "line": 13,
       "platforms": [
         "web",
         "mobile-web"
@@ -14755,9 +14433,9 @@
       "source_excerpt": "<AppIcon :name=\"showPageTips ? 'chevron-up' : 'chevron-down'\" :size=\"14\" />"
     },
     {
-      "id": "frontend/src/components/AssistantChatDialog.vue:JzButton:14",
+      "id": "frontend/src/components/AssistantChatDialog.vue:JzButton:16",
       "source": "frontend/src/components/AssistantChatDialog.vue",
-      "line": 20,
+      "line": 24,
       "platforms": [
         "web",
         "mobile-web"
@@ -14794,9 +14472,9 @@
       "source_excerpt": "<JzButton v-for=\"example in examples\" :key=\"example\" size=\"compact\" @click=\"prefill(example)\">"
     },
     {
-      "id": "frontend/src/components/AssistantChatDialog.vue:AppIcon:15",
+      "id": "frontend/src/components/AssistantChatDialog.vue:AppIcon:17",
       "source": "frontend/src/components/AssistantChatDialog.vue",
-      "line": 21,
+      "line": 25,
       "platforms": [
         "web",
         "mobile-web"
@@ -14831,9 +14509,9 @@
       "source_excerpt": "<AppIcon name=\"arrow-right\" :size=\"14\" />"
     },
     {
-      "id": "frontend/src/components/AssistantChatDialog.vue:JzButton:22",
+      "id": "frontend/src/components/AssistantChatDialog.vue:JzButton:24",
       "source": "frontend/src/components/AssistantChatDialog.vue",
-      "line": 31,
+      "line": 35,
       "platforms": [
         "web",
         "mobile-web"
@@ -14870,9 +14548,9 @@
       "source_excerpt": "<JzButton v-if=\"readiness === 'unavailable'\" @click=\"loadStatus\">"
     },
     {
-      "id": "frontend/src/components/AssistantChatDialog.vue:JzButton:23",
+      "id": "frontend/src/components/AssistantChatDialog.vue:JzButton:25",
       "source": "frontend/src/components/AssistantChatDialog.vue",
-      "line": 32,
+      "line": 36,
       "platforms": [
         "web",
         "mobile-web"
@@ -14909,9 +14587,9 @@
       "source_excerpt": "<JzButton v-else variant=\"primary\" @click=\"emit('configure')\">"
     },
     {
-      "id": "frontend/src/components/AssistantChatDialog.vue:JzButton:40",
+      "id": "frontend/src/components/AssistantChatDialog.vue:JzButton:42",
       "source": "frontend/src/components/AssistantChatDialog.vue",
-      "line": 53,
+      "line": 57,
       "platforms": [
         "web",
         "mobile-web"
@@ -14948,9 +14626,9 @@
       "source_excerpt": "<JzButton size=\"compact\" @click=\"emit('review-source', turn.question)\">"
     },
     {
-      "id": "frontend/src/components/AssistantChatDialog.vue:AppIcon:46",
+      "id": "frontend/src/components/AssistantChatDialog.vue:AppIcon:48",
       "source": "frontend/src/components/AssistantChatDialog.vue",
-      "line": 60,
+      "line": 64,
       "platforms": [
         "web",
         "mobile-web"
@@ -14985,9 +14663,9 @@
       "source_excerpt": "<AppIcon name=\"chevron-right\" :size=\"13\" />"
     },
     {
-      "id": "frontend/src/components/AssistantChatDialog.vue:input:52",
+      "id": "frontend/src/components/AssistantChatDialog.vue:input:54",
       "source": "frontend/src/components/AssistantChatDialog.vue",
-      "line": 81,
+      "line": 85,
       "platforms": [
         "web",
         "mobile-web"
@@ -15025,9 +14703,9 @@
       "source_excerpt": "<input :id=\"browse ? 'assistant-question' : 'settings-question'\" ref=\"input\" v-model=\"question\" type=\"text\" autocomplete=\"off\" maxlength=\"500\" :aria-label=\"turns.length ? '继续追问' : "
     },
     {
-      "id": "frontend/src/components/AssistantChatDialog.vue:JzButton:53",
+      "id": "frontend/src/components/AssistantChatDialog.vue:JzButton:55",
       "source": "frontend/src/components/AssistantChatDialog.vue",
-      "line": 84,
+      "line": 88,
       "platforms": [
         "web",
         "mobile-web"
@@ -15052,7 +14730,7 @@
         "overrides": [
           {
             "source": "frontend/src/components/AssistantChatDialog.vue",
-            "line": 343,
+            "line": 363,
             "selector": ".assistant-send.jz-button",
             "values": {
               "width": "32px",
@@ -15064,7 +14742,7 @@
           },
           {
             "source": "frontend/src/components/AssistantChatDialog.vue",
-            "line": 346,
+            "line": 366,
             "selector": ".assistant-send.jz-button",
             "values": {
               "width": "44px",
@@ -15517,9 +15195,9 @@
       "source_excerpt": "<JzButton v-else-if=\"error && !sources.length\" size=\"compact\" @click=\"load\">"
     },
     {
-      "id": "frontend/src/components/AssistantPanel.vue:summary:10",
+      "id": "frontend/src/components/AssistantPanel.vue:summary:11",
       "source": "frontend/src/components/AssistantPanel.vue",
-      "line": 12,
+      "line": 13,
       "platforms": [
         "web",
         "mobile-web"
@@ -15556,9 +15234,9 @@
       "source_excerpt": "<summary :title=\"infoLabel\" :aria-label=\"infoLabel\">"
     },
     {
-      "id": "frontend/src/components/AssistantPanel.vue:AppIcon:11",
+      "id": "frontend/src/components/AssistantPanel.vue:AppIcon:12",
       "source": "frontend/src/components/AssistantPanel.vue",
-      "line": 12,
+      "line": 13,
       "platforms": [
         "web",
         "mobile-web"
@@ -15582,7 +15260,7 @@
           "frontend/src/components/Spinner.vue"
         ],
         "overrides": [],
-        "value": "17"
+        "value": "20"
       },
       "target": null,
       "states": [
@@ -15590,12 +15268,12 @@
       ],
       "accessible_name_owner": "decorative; surrounding control/text owns accessible name",
       "classification": "shared design component",
-      "source_excerpt": "<AppIcon name=\"info\" :size=\"17\" />"
+      "source_excerpt": "<AppIcon name=\"info\" />"
     },
     {
-      "id": "frontend/src/components/AssistantPanel.vue:AppIcon:14",
+      "id": "frontend/src/components/AssistantPanel.vue:AppIcon:15",
       "source": "frontend/src/components/AssistantPanel.vue",
-      "line": 16,
+      "line": 17,
       "platforms": [
         "web",
         "mobile-web"
@@ -15619,7 +15297,7 @@
           "frontend/src/components/Spinner.vue"
         ],
         "overrides": [],
-        "value": "17"
+        "value": "20"
       },
       "target": null,
       "states": [
@@ -15627,12 +15305,12 @@
       ],
       "accessible_name_owner": "decorative; surrounding control/text owns accessible name",
       "classification": "shared design component",
-      "source_excerpt": "<AppIcon name=\"grid\" :size=\"17\" />"
+      "source_excerpt": "<AppIcon name=\"grid\" />"
     },
     {
-      "id": "frontend/src/components/AssistantPanel.vue:select:15",
+      "id": "frontend/src/components/AssistantPanel.vue:select:16",
       "source": "frontend/src/components/AssistantPanel.vue",
-      "line": 17,
+      "line": 18,
       "platforms": [
         "web",
         "mobile-web"
@@ -24656,6 +24334,7 @@
         "more",
         "movie",
         "mute",
+        "new-chat",
         "organize",
         "paste",
         "pause",
@@ -24956,7 +24635,7 @@
           },
           {
             "source": "frontend/src/styles/online.css",
-            "line": 23,
+            "line": 20,
             "selector": ".online-class-options .jz-button",
             "values": {
               "max-width": "100%"
@@ -24964,7 +24643,7 @@
           },
           {
             "source": "frontend/src/styles/online.css",
-            "line": 60,
+            "line": 57,
             "selector": ".online-poster-button.jz-button",
             "values": {
               "width": "100%",
@@ -24973,7 +24652,7 @@
           },
           {
             "source": "frontend/src/styles/online.css",
-            "line": 132,
+            "line": 129,
             "selector": ".online-heading-actions > .jz-button",
             "values": {
               "padding-inline": "var(--jz-gap-xs)"
@@ -24981,8 +24660,16 @@
           },
           {
             "source": "frontend/src/styles/online.css",
+            "line": 138,
+            "selector": ".online-filter-summary .jz-button",
+            "values": {
+              "padding-inline": "var(--jz-gap-s)"
+            }
+          },
+          {
+            "source": "frontend/src/styles/online.css",
             "line": 140,
-            "selector": ".online-channels > .jz-button",
+            "selector": ".online-channels > .jz-button, .online-class-options .jz-button",
             "values": {
               "padding-inline": "var(--jz-gap-s)"
             }
@@ -25005,7 +24692,7 @@
           },
           {
             "source": "frontend/src/styles/online.css",
-            "line": 156,
+            "line": 157,
             "selector": ".online-detail-actions > .jz-button",
             "values": {
               "min-height": "44px"
@@ -25013,7 +24700,16 @@
           },
           {
             "source": "frontend/src/styles/online.css",
-            "line": 160,
+            "line": 158,
+            "selector": ".online-detail-actions > .jz-button:not([data-online-primary-play])",
+            "values": {
+              "gap": "var(--jz-gap-xs)",
+              "padding-inline": "4px"
+            }
+          },
+          {
+            "source": "frontend/src/styles/online.css",
+            "line": 164,
             "selector": ".online-related-state .jz-button",
             "values": {
               "min-height": "44px"
@@ -25047,7 +24743,7 @@
             }
           }
         ],
-        "value": "gap:8px, min-height:var(--jz-control-current), padding:8px 16px, font-size:var(--jz-font-m) / width:var(--jz-control-current), min-width:var(--jz-control-current), padding:0, aspect-ratio:1 / min-width:var(--jz-touch-target), min-height:var(--jz-touch-target) / max-width:100% / min-height:34px, padding:6px 12px / min-height:44px / min-width:var(--jz-touch-target) / padding-inline:4px, gap:4px / min-width:var(--jz-touch-target) / width:100%, min-height:48px, padding:var(--jz-gap-xs) var(--jz-gap-m), font-size:var(--jz-font-body) / padding-inline:2px, font-size:var(--jz-font-l) / font-size:var(--jz-font-m) / min-width:var(--jz-touch-target), min-height:var(--jz-touch-target) / padding-inline:var(--jz-gap-xs) / min-height:var(--jz-touch-target) / min-height:var(--jz-control-current) / max-width:100% / height:2px / font-size:var(--jz-font-s) / max-width:100% / width:100%, padding:0 / padding-inline:var(--jz-gap-xs) / padding-inline:var(--jz-gap-s) / padding:2px var(--jz-gap-xs) / min-height:44px / min-height:44px / min-height:44px / min-height:44px / gap:2px, min-width:0, min-height:44px, padding:var(--jz-gap-s) / min-height:44px"
+        "value": "gap:8px, min-height:var(--jz-control-current), padding:8px 16px, font-size:var(--jz-font-m) / width:var(--jz-control-current), min-width:var(--jz-control-current), padding:0, aspect-ratio:1 / min-width:var(--jz-touch-target), min-height:var(--jz-touch-target) / max-width:100% / min-height:34px, padding:6px 12px / min-height:44px / min-width:var(--jz-touch-target) / padding-inline:4px, gap:4px / min-width:var(--jz-touch-target) / width:100%, min-height:48px, padding:var(--jz-gap-xs) var(--jz-gap-m), font-size:var(--jz-font-body) / padding-inline:2px, font-size:var(--jz-font-l) / font-size:var(--jz-font-m) / min-width:var(--jz-touch-target), min-height:var(--jz-touch-target) / padding-inline:var(--jz-gap-xs) / min-height:var(--jz-touch-target) / min-height:var(--jz-control-current) / max-width:100% / height:2px / font-size:var(--jz-font-s) / max-width:100% / width:100%, padding:0 / padding-inline:var(--jz-gap-xs) / padding-inline:var(--jz-gap-s) / padding-inline:var(--jz-gap-s) / padding:2px var(--jz-gap-xs) / min-height:44px / min-height:44px / gap:var(--jz-gap-xs), padding-inline:4px / min-height:44px / min-height:44px / gap:2px, min-width:0, min-height:44px, padding:var(--jz-gap-s) / min-height:44px"
       },
       "target": {
         "policy_touch_min_css_px": 44,
@@ -25190,6 +24886,7 @@
         "more",
         "movie",
         "mute",
+        "new-chat",
         "organize",
         "paste",
         "pause",
@@ -35496,7 +35193,7 @@
         "overrides": [
           {
             "source": "frontend/src/styles/online.css",
-            "line": 60,
+            "line": 57,
             "selector": ".online-poster-button.jz-button",
             "values": {
               "width": "100%",
@@ -35682,9 +35379,9 @@
       "source_excerpt": "<JzButton data-online-search-more :loading=\"searching\" @click=\"$emit('more')\">"
     },
     {
-      "id": "frontend/src/components/OnlineCacheDialog.vue:JzButton:7",
+      "id": "frontend/src/components/OnlineCacheDialog.vue:JzButton:11",
       "source": "frontend/src/components/OnlineCacheDialog.vue",
-      "line": 8,
+      "line": 11,
       "platforms": [
         "web",
         "mobile-web"
@@ -35722,9 +35419,9 @@
       "source_excerpt": "<JzButton :disabled=\"busy || !eligible.length\" @click=\"selectAll\">"
     },
     {
-      "id": "frontend/src/components/OnlineCacheDialog.vue:JzButton:8",
+      "id": "frontend/src/components/OnlineCacheDialog.vue:JzButton:12",
       "source": "frontend/src/components/OnlineCacheDialog.vue",
-      "line": 9,
+      "line": 12,
       "platforms": [
         "web",
         "mobile-web"
@@ -35762,9 +35459,9 @@
       "source_excerpt": "<JzButton :disabled=\"busy || !selected.length\" @click=\"selected = []\">"
     },
     {
-      "id": "frontend/src/components/OnlineCacheDialog.vue:select:11",
+      "id": "frontend/src/components/OnlineCacheDialog.vue:select:15",
       "source": "frontend/src/components/OnlineCacheDialog.vue",
-      "line": 10,
+      "line": 13,
       "platforms": [
         "web",
         "mobile-web"
@@ -35802,9 +35499,9 @@
       "source_excerpt": "<select :id=\"field.id\" v-model=\"groupIndex\" :disabled=\"busy\" data-online-cache-group>"
     },
     {
-      "id": "frontend/src/components/OnlineCacheDialog.vue:input:16",
+      "id": "frontend/src/components/OnlineCacheDialog.vue:input:20",
       "source": "frontend/src/components/OnlineCacheDialog.vue",
-      "line": 15,
+      "line": 18,
       "platforms": [
         "web",
         "mobile-web"
@@ -35842,9 +35539,9 @@
       "source_excerpt": "<input v-model=\"selected\" type=\"checkbox\" :value=\"row.entry.identity?.episode_id\" :disabled=\"busy || !canSelect(row.entry)\" :data-online-cache-select=\"row.index\" />"
     },
     {
-      "id": "frontend/src/components/OnlineCacheDialog.vue:JzButton:21",
+      "id": "frontend/src/components/OnlineCacheDialog.vue:JzButton:25",
       "source": "frontend/src/components/OnlineCacheDialog.vue",
-      "line": 20,
+      "line": 24,
       "platforms": [
         "web",
         "mobile-web"
@@ -35882,9 +35579,9 @@
       "source_excerpt": "<JzButton :disabled=\"busy\" @click=\"$emit('close')\">"
     },
     {
-      "id": "frontend/src/components/OnlineCacheDialog.vue:JzButton:22",
+      "id": "frontend/src/components/OnlineCacheDialog.vue:JzButton:26",
       "source": "frontend/src/components/OnlineCacheDialog.vue",
-      "line": 20,
+      "line": 24,
       "platforms": [
         "web",
         "mobile-web"
@@ -35892,7 +35589,7 @@
       "category": "control",
       "feature": "通用控件与导航",
       "element": "JzButton",
-      "purpose": "缓存所选 {{ selected.length }} 集",
+      "purpose": "{{ isMovie ? '确认缓存' : '缓存所选 ' + selected.length + ' 集' }}",
       "assets": [
         "download"
       ],
@@ -35921,7 +35618,7 @@
       ],
       "accessible_name_owner": "visible text, title or enclosing media caption",
       "classification": "shared design component",
-      "source_excerpt": "<JzButton variant=\"primary\" icon=\"download\" :loading=\"busy\" :disabled=\"busy || !selected.length\" data-online-cache-submit @click=\"submit\">"
+      "source_excerpt": "<JzButton variant=\"primary\" icon=\"download\" :loading=\"busy\" :disabled=\"busy || !selection\" data-online-cache-submit @click=\"submit\">"
     },
     {
       "id": "frontend/src/components/OnlineCacheView.vue:JzButton:2",
@@ -36057,7 +35754,7 @@
       "category": "control",
       "feature": "通用控件与导航",
       "element": "JzButton",
-      "purpose": "浏览在线剧集",
+      "purpose": "浏览在线内容",
       "assets": [],
       "dynamic_expression": null,
       "display_size": {
@@ -36096,7 +35793,7 @@
       "category": "control",
       "feature": "通用控件与导航",
       "element": "JzButton",
-      "purpose": "删除所选 {{ selected.length }} 集",
+      "purpose": "删除所选 {{ selected.length }} {{ batchUnit }}",
       "assets": [
         "delete"
       ],
@@ -36218,7 +35915,7 @@
       "category": "control",
       "feature": "通用控件与导航",
       "element": "JzButton",
-      "purpose": "打开缓存剧集",
+      "purpose": "{{ item.kind === 'movie' ? '打开缓存电影' : '打开缓存剧集' }}",
       "assets": [
         "play"
       ],
@@ -36259,7 +35956,7 @@
       "category": "control",
       "feature": "通用控件与导航",
       "element": "JzButton",
-      "purpose": "(isExpanded(item) ? '收起分集 ' : '展开分集 ') + item.title",
+      "purpose": "toggleLabel(item) + ' ' + item.title",
       "assets": [
         "chevron-up",
         "chevron-down"
@@ -36286,7 +35983,7 @@
         "focus",
         "disabled"
       ],
-      "accessible_name_owner": "(isExpanded(item) ? '收起分集 ' : '展开分集 ') + item.title",
+      "accessible_name_owner": "toggleLabel(item) + ' ' + item.title",
       "classification": "shared design component",
       "source_excerpt": "<JzButton v-if=\"item.entries.length > 1\" variant=\"ghost\" :icon=\"isExpanded(item) ? 'chevron-up' : 'chevron-down'\" :aria-expanded=\"isExpanded(item)\" :aria-controls=\"'cache-episodes-"
     },
@@ -36301,7 +35998,7 @@
       "category": "control",
       "feature": "通用控件与导航",
       "element": "JzButton",
-      "purpose": "'删除整剧缓存 ' + item.title",
+      "purpose": "(item.kind === 'movie' ? '删除全部线路缓存 ' : '删除整剧缓存 ') + item.title",
       "assets": [
         "delete"
       ],
@@ -36328,9 +36025,9 @@
         "disabled",
         "busy"
       ],
-      "accessible_name_owner": "'删除整剧缓存 ' + item.title",
+      "accessible_name_owner": "(item.kind === 'movie' ? '删除全部线路缓存 ' : '删除整剧缓存 ') + item.title",
       "classification": "shared design component",
-      "source_excerpt": "<JzButton icon=\"trash\" :disabled=\"busy\" :aria-label=\"'删除整剧缓存 ' + item.title\" @click=\"confirmDelete(item.entries.map(entry => entry.id), item.title)\">"
+      "source_excerpt": "<JzButton v-if=\"item.kind !== 'movie' || item.entries.length > 1\" icon=\"trash\" :disabled=\"busy\" :aria-label=\"(item.kind === 'movie' ? '删除全部线路缓存 ' : '删除整剧缓存 ') + item.title\" @click="
     },
     {
       "id": "frontend/src/components/OnlineCacheView.vue:select:42",
@@ -36634,7 +36331,7 @@
       "category": "control",
       "feature": "通用控件与导航",
       "element": "JzButton",
-      "purpose": "'删除缓存 ' + row.entry.label",
+      "purpose": "'删除缓存 ' + (item.kind === 'movie' ? item.title + ' ' + row.entry.line_label : row.entry.label)",
       "assets": [
         "delete"
       ],
@@ -36661,9 +36358,9 @@
         "disabled",
         "busy"
       ],
-      "accessible_name_owner": "'删除缓存 ' + row.entry.label",
+      "accessible_name_owner": "'删除缓存 ' + (item.kind === 'movie' ? item.title + ' ' + row.entry.line_label : row.entry.label)",
       "classification": "shared design component",
-      "source_excerpt": "<JzButton icon=\"trash\" :disabled=\"busy || row.entry.state === 'deleting'\" :aria-label=\"'删除缓存 ' + row.entry.label\" @click=\"confirmDelete([row.entry.id], item.title + ' · ' + row.ent"
+      "source_excerpt": "<JzButton icon=\"trash\" :disabled=\"busy || row.entry.state === 'deleting'\" :aria-label=\"'删除缓存 ' + (item.kind === 'movie' ? item.title + ' ' + row.entry.line_label : row.entry.label)"
     },
     {
       "id": "frontend/src/components/OnlineCacheView.vue:JzButton:71",
@@ -36716,7 +36413,7 @@
       "category": "control",
       "feature": "通用控件与导航",
       "element": "JzButton",
-      "purpose": "确认删除 {{ deleting.ids.length }} 集",
+      "purpose": "确认删除 {{ deleting.ids.length }} {{ batchUnit }}",
       "assets": [
         "delete"
       ],
@@ -37503,6 +37200,247 @@
       "accessible_name_owner": "visible text, title or enclosing media caption",
       "classification": "shared design component",
       "source_excerpt": "<JzButton :ref=\"button => setEntryButton(row.index, button)\" :data-online-entry=\"row.entry.label\" :data-online-entry-index=\"row.index\" :data-online-entry-current=\"row.index === cur"
+    },
+    {
+      "id": "frontend/src/components/OnlineFilterDialog.vue:input:7",
+      "source": "frontend/src/components/OnlineFilterDialog.vue",
+      "line": 6,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "native-form",
+      "feature": "通用控件与导航",
+      "element": "input",
+      "purpose": "input",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-native",
+        "specification": "HTML原生表单/summary，表单高度与--jz-control-current、base.css及局部几何联动；须按实际呈现测量",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/styles/base.css",
+          "frontend/src/styles/tokens.css"
+        ],
+        "overrides": [],
+        "value": "intrinsic text/form size; enclosing layout and profile determine geometry"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled"
+      ],
+      "accessible_name_owner": "associated label / native form semantics",
+      "classification": "native control",
+      "source_excerpt": "<input :id=\"field.id\" v-model=\"query\" maxlength=\"80\" autocomplete=\"off\" placeholder=\"输入分类名称\" data-online-category-query />"
+    },
+    {
+      "id": "frontend/src/components/OnlineFilterDialog.vue:JzButton:9",
+      "source": "frontend/src/components/OnlineFilterDialog.vue",
+      "line": 8,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "JzButton",
+      "purpose": "不限分类",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-button",
+        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/JzButton.vue",
+          "design/tokens.json"
+        ],
+        "overrides": [],
+        "value": "min-height:40px desktop / 44px touch"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled",
+        "busy",
+        "selected"
+      ],
+      "accessible_name_owner": "visible text, title or enclosing media caption",
+      "classification": "shared design component",
+      "source_excerpt": "<JzButton :aria-pressed=\"!selected\" :disabled=\"disabled\" @click=\"selected = ''\">"
+    },
+    {
+      "id": "frontend/src/components/OnlineFilterDialog.vue:JzButton:14",
+      "source": "frontend/src/components/OnlineFilterDialog.vue",
+      "line": 13,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "JzButton",
+      "purpose": "{{ channel.children.length ? channel.name + (searching ? '全部' : '综合条目') : channel.name }}",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-button",
+        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/JzButton.vue",
+          "design/tokens.json"
+        ],
+        "overrides": [],
+        "value": "min-height:40px desktop / 44px touch"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled",
+        "busy",
+        "selected"
+      ],
+      "accessible_name_owner": "visible text, title or enclosing media caption",
+      "classification": "shared design component",
+      "source_excerpt": "<JzButton v-if=\"channel.showRoot\" :data-online-category=\"channel.id\" :aria-pressed=\"selected === channel.id\" :disabled=\"disabled\" @click=\"selected = channel.id\">"
+    },
+    {
+      "id": "frontend/src/components/OnlineFilterDialog.vue:JzButton:15",
+      "source": "frontend/src/components/OnlineFilterDialog.vue",
+      "line": 15,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "JzButton",
+      "purpose": "{{ category.name }}",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-button",
+        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/JzButton.vue",
+          "design/tokens.json"
+        ],
+        "overrides": [],
+        "value": "min-height:40px desktop / 44px touch"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled",
+        "busy",
+        "selected"
+      ],
+      "accessible_name_owner": "visible text, title or enclosing media caption",
+      "classification": "shared design component",
+      "source_excerpt": "<JzButton v-for=\"category in channel.children\" :key=\"category.id\" :data-online-category=\"category.id\" :aria-pressed=\"selected === category.id\" :disabled=\"disabled\" @click=\"selected"
+    },
+    {
+      "id": "frontend/src/components/OnlineFilterDialog.vue:JzButton:17",
+      "source": "frontend/src/components/OnlineFilterDialog.vue",
+      "line": 22,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "JzButton",
+      "purpose": "取消",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-button",
+        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/JzButton.vue",
+          "design/tokens.json"
+        ],
+        "overrides": [],
+        "value": "min-height:40px desktop / 44px touch"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled"
+      ],
+      "accessible_name_owner": "visible text, title or enclosing media caption",
+      "classification": "shared design component",
+      "source_excerpt": "<JzButton variant=\"ghost\" data-online-filters-cancel @click=\"$emit('close')\">"
+    },
+    {
+      "id": "frontend/src/components/OnlineFilterDialog.vue:JzButton:18",
+      "source": "frontend/src/components/OnlineFilterDialog.vue",
+      "line": 23,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "JzButton",
+      "purpose": "应用筛选",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-button",
+        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/JzButton.vue",
+          "design/tokens.json"
+        ],
+        "overrides": [],
+        "value": "min-height:40px desktop / 44px touch"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "visible text, title or enclosing media caption",
+      "classification": "shared design component",
+      "source_excerpt": "<JzButton variant=\"primary\" :disabled=\"disabled\" data-online-filters-apply @click=\"apply\">"
     },
     {
       "id": "frontend/src/components/OnlineHostChanges.vue:input:8",
@@ -42083,7 +42021,7 @@
       ],
       "accessible_name_owner": "associated label / native form semantics",
       "classification": "native control",
-      "source_excerpt": "<select :id=\"field.id\" :value=\"yearChoice\" :disabled=\"disabled\" data-online-year @change=\"$emit('choose', $event.target.value)\">"
+      "source_excerpt": "<select :id=\"field.id\" :value=\"yearChoice\" :disabled=\"disabled\" data-online-year @change=\"choose($event.target.value)\">"
     },
     {
       "id": "frontend/src/components/OnlineYearFilter.vue:input:11",
@@ -42123,7 +42061,7 @@
       ],
       "accessible_name_owner": "associated label / native form semantics",
       "classification": "native control",
-      "source_excerpt": "<input :id=\"field.id\" v-model=\"customYear\" inputmode=\"numeric\" maxlength=\"4\" autocomplete=\"off\" placeholder=\"如 2018\" :disabled=\"disabled\" :aria-invalid=\"field.invalid || undefined\""
+      "source_excerpt": "<input ref=\"input\" :id=\"field.id\" v-model=\"customYear\" inputmode=\"numeric\" maxlength=\"4\" autocomplete=\"off\" placeholder=\"如 2018\" :disabled=\"disabled\" :aria-invalid=\"field.invalid |"
     },
     {
       "id": "frontend/src/components/OnlineYearFilter.vue:JzButton:12",
@@ -42163,7 +42101,7 @@
       ],
       "accessible_name_owner": "visible text, title or enclosing media caption",
       "classification": "shared design component",
-      "source_excerpt": "<JzButton type=\"submit\" :disabled=\"disabled\">"
+      "source_excerpt": "<JzButton v-if=\"!deferred\" type=\"submit\" :disabled=\"disabled\">"
     },
     {
       "id": "frontend/src/components/OrganizePanel.vue:summary:9",
@@ -65020,7 +64958,7 @@
       "category": "control",
       "feature": "通用控件与导航",
       "element": "JzButton",
-      "purpose": "全部分类 {{ canFilterYear ? '筛选' : '分类' }} · {{ year }}",
+      "purpose": "筛选",
       "assets": [
         "filter"
       ],
@@ -65044,16 +64982,17 @@
       "states": [
         "normal",
         "focus",
-        "disabled"
+        "disabled",
+        "busy"
       ],
       "accessible_name_owner": "visible text, title or enclosing media caption",
       "classification": "shared design component",
-      "source_excerpt": "<JzButton ref=\"categoriesTrigger\" variant=\"ghost\" icon=\"filter\" data-online-categories-open :aria-expanded=\"categoriesOpen\" @click=\"openCategories\">"
+      "source_excerpt": "<JzButton id=\"online-filters\" variant=\"ghost\" icon=\"filter\" data-online-categories-open aria-haspopup=\"dialog\" :aria-expanded=\"categoriesOpen\" :disabled=\"searchFiltersUnavailable\" "
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:53",
+      "id": "frontend/src/views/Online.vue:JzButton:50",
       "source": "frontend/src/views/Online.vue",
-      "line": 28,
+      "line": 29,
       "platforms": [
         "web",
         "mobile-web"
@@ -65092,9 +65031,9 @@
       "source_excerpt": "<JzButton :data-online-category=\"selectedChannel.id\" :aria-pressed=\"categoryId === selectedChannel.id\" :disabled=\"filtersDisabled\" @click=\"selectCategory(selectedChannel.id, commit"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:54",
+      "id": "frontend/src/views/Online.vue:JzButton:51",
       "source": "frontend/src/views/Online.vue",
-      "line": 29,
+      "line": 30,
       "platforms": [
         "web",
         "mobile-web"
@@ -65133,9 +65072,9 @@
       "source_excerpt": "<JzButton v-for=\"category in quickCategories\" :key=\"category.id\" :data-online-category=\"category.id\" :aria-pressed=\"categoryId === category.id\" :disabled=\"filtersDisabled\" @click=\""
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:55",
+      "id": "frontend/src/views/Online.vue:JzButton:52",
       "source": "frontend/src/views/Online.vue",
-      "line": 30,
+      "line": 31,
       "platforms": [
         "web",
         "mobile-web"
@@ -65172,171 +65111,9 @@
       "source_excerpt": "<JzButton v-if=\"selectedChannel.children.length > quickCategories.length\" variant=\"ghost\" @click=\"openCategories\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:input:68",
+      "id": "frontend/src/views/Online.vue:JzButton:60",
       "source": "frontend/src/views/Online.vue",
-      "line": 42,
-      "platforms": [
-        "web",
-        "mobile-web"
-      ],
-      "category": "native-form",
-      "feature": "通用控件与导航",
-      "element": "input",
-      "purpose": "input",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "unit": "CSS px",
-        "profile": "web-native",
-        "specification": "HTML原生表单/summary，表单高度与--jz-control-current、base.css及局部几何联动；须按实际呈现测量",
-        "measurement_status": "source specification; browser acceptance records actual geometry",
-        "source": [
-          "frontend/src/styles/base.css",
-          "frontend/src/styles/tokens.css"
-        ],
-        "overrides": [],
-        "value": "intrinsic text/form size; enclosing layout and profile determine geometry"
-      },
-      "target": {
-        "policy_touch_min_css_px": 44,
-        "measurement_status": "not inferred from source"
-      },
-      "states": [
-        "normal",
-        "focus",
-        "disabled"
-      ],
-      "accessible_name_owner": "associated label / native form semantics",
-      "classification": "native control",
-      "source_excerpt": "<input :id=\"field.id\" v-model=\"categoryQuery\" maxlength=\"80\" autocomplete=\"off\" placeholder=\"输入分类名称\" data-online-category-query />"
-    },
-    {
-      "id": "frontend/src/views/Online.vue:JzButton:69",
-      "source": "frontend/src/views/Online.vue",
-      "line": 43,
-      "platforms": [
-        "web",
-        "mobile-web"
-      ],
-      "category": "control",
-      "feature": "通用控件与导航",
-      "element": "JzButton",
-      "purpose": "不限分类",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "unit": "CSS px",
-        "profile": "web-button",
-        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
-        "measurement_status": "source specification; browser acceptance records actual geometry",
-        "source": [
-          "frontend/src/components/JzButton.vue",
-          "design/tokens.json"
-        ],
-        "overrides": [],
-        "value": "min-height:40px desktop / 44px touch"
-      },
-      "target": {
-        "policy_touch_min_css_px": 44,
-        "measurement_status": "not inferred from source"
-      },
-      "states": [
-        "normal",
-        "focus",
-        "disabled",
-        "busy",
-        "selected"
-      ],
-      "accessible_name_owner": "visible text, title or enclosing media caption",
-      "classification": "shared design component",
-      "source_excerpt": "<JzButton :aria-pressed=\"!categoryId\" :disabled=\"filtersDisabled\" @click=\"selectDialogCategory('')\">"
-    },
-    {
-      "id": "frontend/src/views/Online.vue:JzButton:74",
-      "source": "frontend/src/views/Online.vue",
-      "line": 48,
-      "platforms": [
-        "web",
-        "mobile-web"
-      ],
-      "category": "control",
-      "feature": "通用控件与导航",
-      "element": "JzButton",
-      "purpose": "{{ categoryTree.channels.find(value => value.id === channel.id)?.children.length ? channel.name + (committedQuery && canSearchFilters ? '全部' : '综合条目') : channel.name }}",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "unit": "CSS px",
-        "profile": "web-button",
-        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
-        "measurement_status": "source specification; browser acceptance records actual geometry",
-        "source": [
-          "frontend/src/components/JzButton.vue",
-          "design/tokens.json"
-        ],
-        "overrides": [],
-        "value": "min-height:40px desktop / 44px touch"
-      },
-      "target": {
-        "policy_touch_min_css_px": 44,
-        "measurement_status": "not inferred from source"
-      },
-      "states": [
-        "normal",
-        "focus",
-        "disabled",
-        "busy",
-        "selected"
-      ],
-      "accessible_name_owner": "visible text, title or enclosing media caption",
-      "classification": "shared design component",
-      "source_excerpt": "<JzButton v-if=\"channel.showRoot\" :data-online-category=\"channel.id\" :aria-pressed=\"categoryId === channel.id\" :disabled=\"filtersDisabled\" @click=\"selectDialogCategory(channel.id, "
-    },
-    {
-      "id": "frontend/src/views/Online.vue:JzButton:75",
-      "source": "frontend/src/views/Online.vue",
-      "line": 49,
-      "platforms": [
-        "web",
-        "mobile-web"
-      ],
-      "category": "control",
-      "feature": "通用控件与导航",
-      "element": "JzButton",
-      "purpose": "{{ category.name }}",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "unit": "CSS px",
-        "profile": "web-button",
-        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
-        "measurement_status": "source specification; browser acceptance records actual geometry",
-        "source": [
-          "frontend/src/components/JzButton.vue",
-          "design/tokens.json"
-        ],
-        "overrides": [],
-        "value": "min-height:40px desktop / 44px touch"
-      },
-      "target": {
-        "policy_touch_min_css_px": 44,
-        "measurement_status": "not inferred from source"
-      },
-      "states": [
-        "normal",
-        "focus",
-        "disabled",
-        "busy",
-        "selected"
-      ],
-      "accessible_name_owner": "visible text, title or enclosing media caption",
-      "classification": "shared design component",
-      "source_excerpt": "<JzButton v-for=\"category in channel.children\" :key=\"category.id\" :data-online-category=\"category.id\" :aria-pressed=\"categoryId === category.id\" :disabled=\"filtersDisabled\" @click="
-    },
-    {
-      "id": "frontend/src/views/Online.vue:JzButton:78",
-      "source": "frontend/src/views/Online.vue",
-      "line": 57,
+      "line": 45,
       "platforms": [
         "web",
         "mobile-web"
@@ -65375,9 +65152,9 @@
       "source_excerpt": "<JzButton variant=\"ghost\" icon=\"arrow-left\" @click=\"backToResults\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:81",
+      "id": "frontend/src/views/Online.vue:JzButton:63",
       "source": "frontend/src/views/Online.vue",
-      "line": 58,
+      "line": 46,
       "platforms": [
         "web",
         "mobile-web"
@@ -65414,9 +65191,9 @@
       "source_excerpt": "<JzButton @click=\"backToResults\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:83",
+      "id": "frontend/src/views/Online.vue:JzButton:65",
       "source": "frontend/src/views/Online.vue",
-      "line": 60,
+      "line": 48,
       "platforms": [
         "web",
         "mobile-web"
@@ -65455,9 +65232,9 @@
       "source_excerpt": "<JzButton variant=\"ghost\" icon=\"arrow-left\" @click=\"backToResults\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:94",
+      "id": "frontend/src/views/Online.vue:JzButton:76",
       "source": "frontend/src/views/Online.vue",
-      "line": 71,
+      "line": 59,
       "platforms": [
         "web",
         "mobile-web"
@@ -65497,9 +65274,9 @@
       "source_excerpt": "<JzButton variant=\"primary\" icon=\"play\" data-online-primary-play :data-online-detail-resume=\"primaryIsResume ? '' : undefined\" :disabled=\"!primaryEntry || itemStateLoading || start"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:95",
+      "id": "frontend/src/views/Online.vue:JzButton:77",
       "source": "frontend/src/views/Online.vue",
-      "line": 72,
+      "line": 60,
       "platforms": [
         "web",
         "mobile-web"
@@ -65540,9 +65317,9 @@
       "source_excerpt": "<JzButton :data-online-favorite=\"detail.item.id\" :icon=\"itemState?.favorite ? 'heart-filled' : 'heart'\" :disabled=\"!itemState || mutationBusy.has(detail.item.id)\" @click=\"favoriteD"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:96",
+      "id": "frontend/src/views/Online.vue:JzButton:78",
       "source": "frontend/src/views/Online.vue",
-      "line": 73,
+      "line": 61,
       "platforms": [
         "web",
         "mobile-web"
@@ -65550,7 +65327,7 @@
       "category": "control",
       "feature": "通用控件与导航",
       "element": "JzButton",
-      "purpose": "缓存剧集",
+      "purpose": "{{ movieCache ? '查看本地缓存' : isMovie ? '缓存电影' : '缓存剧集' }}",
       "assets": [
         "download"
       ],
@@ -65579,12 +65356,12 @@
       ],
       "accessible_name_owner": "visible text, title or enclosing media caption",
       "classification": "shared design component",
-      "source_excerpt": "<JzButton v-if=\"detail.item.kind === 'tv' && selectedLine\" icon=\"download\" :disabled=\"starting || nextLoading || !enabled\" data-online-cache-create @click=\"openCacheDialog\">"
+      "source_excerpt": "<JzButton v-if=\"selectedLine || isMovie\" icon=\"download\" :disabled=\"itemStateLoading || starting || nextLoading || !enabled || isMovie && !movieEntry\" data-online-cache-create @cli"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:98",
+      "id": "frontend/src/views/Online.vue:JzButton:80",
       "source": "frontend/src/views/Online.vue",
-      "line": 77,
+      "line": 67,
       "platforms": [
         "web",
         "mobile-web"
@@ -65592,7 +65369,7 @@
       "category": "control",
       "feature": "通用控件与导航",
       "element": "JzButton",
-      "purpose": "联网查看分集",
+      "purpose": "{{ isMovie ? '联网查看线路' : '联网查看分集' }}",
       "assets": [],
       "dynamic_expression": null,
       "display_size": {
@@ -65622,9 +65399,9 @@
       "source_excerpt": "<JzButton variant=\"ghost\" :disabled=\"!enabled || starting || nextLoading\" data-online-live-episodes @click=\"openNetworkEpisodes()\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:99",
+      "id": "frontend/src/views/Online.vue:JzButton:81",
       "source": "frontend/src/views/Online.vue",
-      "line": 78,
+      "line": 68,
       "platforms": [
         "web",
         "mobile-web"
@@ -65663,9 +65440,9 @@
       "source_excerpt": "<JzButton variant=\"ghost\" icon=\"refresh\" @click=\"refreshDetailCache\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:106",
+      "id": "frontend/src/views/Online.vue:JzButton:88",
       "source": "frontend/src/views/Online.vue",
-      "line": 84,
+      "line": 74,
       "platforms": [
         "web",
         "mobile-web"
@@ -65703,9 +65480,9 @@
       "source_excerpt": "<JzButton v-if=\"lastEntry.identity.line_id !== lineId\" variant=\"ghost\" data-online-detail-locate-last :disabled=\"starting || itemStateLoading || nextLoading\" @click=\"locateLastEntr"
     },
     {
-      "id": "frontend/src/views/Online.vue:Spinner:108",
+      "id": "frontend/src/views/Online.vue:Spinner:90",
       "source": "frontend/src/views/Online.vue",
-      "line": 86,
+      "line": 76,
       "platforms": [
         "web",
         "mobile-web"
@@ -65740,9 +65517,9 @@
       "source_excerpt": "<Spinner :size=\"16\" />"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:112",
+      "id": "frontend/src/views/Online.vue:JzButton:94",
       "source": "frontend/src/views/Online.vue",
-      "line": 90,
+      "line": 80,
       "platforms": [
         "web",
         "mobile-web"
@@ -65779,9 +65556,9 @@
       "source_excerpt": "<JzButton data-online-host-repair @click=\"openHostDialog(false)\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:116",
+      "id": "frontend/src/views/Online.vue:JzButton:98",
       "source": "frontend/src/views/Online.vue",
-      "line": 94,
+      "line": 84,
       "platforms": [
         "web",
         "mobile-web"
@@ -65819,9 +65596,9 @@
       "source_excerpt": "<JzButton v-for=\"line in detail.lines\" :key=\"line.id\" :data-online-line=\"line.id\" :aria-pressed=\"line.id === lineId\" @click=\"selectLine(line.id)\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:input:120",
+      "id": "frontend/src/views/Online.vue:input:102",
       "source": "frontend/src/views/Online.vue",
-      "line": 97,
+      "line": 87,
       "platforms": [
         "web",
         "mobile-web"
@@ -65858,9 +65635,9 @@
       "source_excerpt": "<input v-model=\"autoplay\" type=\"checkbox\" data-online-autoplay @change=\"autoplayChanged\" />"
     },
     {
-      "id": "frontend/src/views/Online.vue:summary:127",
+      "id": "frontend/src/views/Online.vue:summary:109",
       "source": "frontend/src/views/Online.vue",
-      "line": 102,
+      "line": 92,
       "platforms": [
         "web",
         "mobile-web"
@@ -65897,9 +65674,9 @@
       "source_excerpt": "<summary>"
     },
     {
-      "id": "frontend/src/views/Online.vue:a:134",
+      "id": "frontend/src/views/Online.vue:a:116",
       "source": "frontend/src/views/Online.vue",
-      "line": 103,
+      "line": 93,
       "platforms": [
         "web",
         "mobile-web"
@@ -65932,9 +65709,9 @@
       "source_excerpt": "<a v-for=\"credit in detail.attribution\" :key=\"credit.url\" :href=\"safeAttribution(credit.url)\" target=\"_blank\" rel=\"noopener noreferrer\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:Spinner:137",
+      "id": "frontend/src/views/Online.vue:Spinner:119",
       "source": "frontend/src/views/Online.vue",
-      "line": 106,
+      "line": 96,
       "platforms": [
         "web",
         "mobile-web"
@@ -65969,9 +65746,9 @@
       "source_excerpt": "<Spinner :size=\"20\" />"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:140",
+      "id": "frontend/src/views/Online.vue:JzButton:122",
       "source": "frontend/src/views/Online.vue",
-      "line": 107,
+      "line": 97,
       "platforms": [
         "web",
         "mobile-web"
@@ -66008,9 +65785,9 @@
       "source_excerpt": "<JzButton data-online-related-retry @click=\"loadRelated(true)\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:143",
+      "id": "frontend/src/views/Online.vue:JzButton:125",
       "source": "frontend/src/views/Online.vue",
-      "line": 108,
+      "line": 98,
       "platforms": [
         "web",
         "mobile-web"
@@ -66047,9 +65824,9 @@
       "source_excerpt": "<JzButton data-online-related-retry @click=\"loadRelated(true)\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:146",
+      "id": "frontend/src/views/Online.vue:JzButton:128",
       "source": "frontend/src/views/Online.vue",
-      "line": 109,
+      "line": 99,
       "platforms": [
         "web",
         "mobile-web"
@@ -66086,9 +65863,9 @@
       "source_excerpt": "<JzButton data-online-related-retry @click=\"loadRelated(true)\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:154",
+      "id": "frontend/src/views/Online.vue:JzButton:136",
       "source": "frontend/src/views/Online.vue",
-      "line": 115,
+      "line": 105,
       "platforms": [
         "web",
         "mobile-web"
@@ -66111,7 +65888,7 @@
         "overrides": [
           {
             "source": "frontend/src/styles/online.css",
-            "line": 60,
+            "line": 57,
             "selector": ".online-poster-button.jz-button",
             "values": {
               "width": "100%",
@@ -66135,9 +65912,9 @@
       "source_excerpt": "<JzButton class=\"online-poster-button\" variant=\"ghost\" :data-online-related-id=\"item.external_id\" :aria-label=\"'查看详情 ' + item.title\" @click=\"openRelated(item.external_id)\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:AppIcon:159",
+      "id": "frontend/src/views/Online.vue:AppIcon:141",
       "source": "frontend/src/views/Online.vue",
-      "line": 115,
+      "line": 105,
       "platforms": [
         "web",
         "mobile-web"
@@ -66172,9 +65949,9 @@
       "source_excerpt": "<AppIcon name=\"chevron-right\" :size=\"16\" />"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:175",
+      "id": "frontend/src/views/Online.vue:JzButton:157",
       "source": "frontend/src/views/Online.vue",
-      "line": 134,
+      "line": 124,
       "platforms": [
         "web",
         "mobile-web"
@@ -66212,9 +65989,9 @@
       "source_excerpt": "<JzButton :disabled=\"starting\" @click=\"networkPrompt = null\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:176",
+      "id": "frontend/src/views/Online.vue:JzButton:158",
       "source": "frontend/src/views/Online.vue",
-      "line": 134,
+      "line": 124,
       "platforms": [
         "web",
         "mobile-web"

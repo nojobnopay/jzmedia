@@ -56,12 +56,12 @@ def _public_endpoint(url):
         raise ValueError("expected a JSON catalogue endpoint")
     # Token-bearing paths must also stay in the regular management form.
     if re.search(r"/(?:api[-_]?key|token|bearer|password|secret)/", path, re.I) or any(
-            contains_private_text(segment, ()) for segment in path.split("/")):
+            contains_private_text(segment) for segment in path.split("/")):
         raise ValueError("private path")
     return normalized
 
 
-def online_source_request(question, history=(), *, online_section=False):
+def online_source_request(question, *, online_section=False):
     """Return (reply, inert proposal or None), or None for an unrelated question.
 
     Addresses are only read from the current turn. This function does not fetch
@@ -87,7 +87,7 @@ def online_source_request(question, history=(), *, online_section=False):
         return None
     if text.endswith(("吗", "吗？", "吗?", "？", "?")) and not re.search(r"帮我|帮忙|替我|麻烦|请", text[:change.start()]):
         return None
-    if contains_private_text(text, history) or _MALFORMED_ADDRESS.search(text):
+    if contains_private_text(text) or _MALFORMED_ADDRESS.search(text):
         return _PRIVATE_ADDRESS, None
     if _MEDIA_HOST.search(text) and not re.search(r"接口", _MEDIA_HOST.sub("", text)):
         return "更换播放或海报域名时，请在视频源设置中编辑允许访问的主机。", None

@@ -60,6 +60,8 @@ class OnlineCacheScreenStateTest {
             mapOf("queued" to 2, "downloading" to 1, "failed" to 1))
         assertEquals("Source · 已缓存 2 / 6 集 · 1 集下载中 · 2 集排队中 · 1 集失败", onlineCacheSummary(show))
         assertEquals("Source · 已缓存 2 / 2 集", onlineCacheSummary(show.copy(totalCount = 2, stateCounts = emptyMap())))
+        assertEquals("Source · 已缓存 1 / 2 条线路 · 1 条线路排队中", onlineCacheSummary(
+            show.copy(readyCount = 1, totalCount = 2, stateCounts = mapOf("queued" to 1), kind = "movie")))
     }
 
     @Test fun cacheRefreshPreservesTheFocusedShowOrMovesToTheNearestRemainingRow() {
@@ -117,11 +119,11 @@ class OnlineCacheScreenStateTest {
         assertNull(page.cacheLibrary)
     }
 
-    @Test fun cacheDetailEntryAndReturnAllowAutomaticNavigationFallbackUntilTheViewerMoves() {
-        for (origin in listOf("online:cache:${item.id}", "detail:group:2")) {
+    @Test fun detailEntryAndReturnAllowAutomaticNavigationFallbackUntilTheViewerMoves() {
+        for (origin in listOf("online:cache:${item.id}", "online:result:1", "online:record:1:detail", "detail:group:2")) {
             val memory = FocusMemory(origin)
             val strict = OnlineFocusTicket(7, memory.key, memory.revision)
-            val ticket = strict.copy(cacheTransitionMoves = memory.directionalMoves)
+            val ticket = strict.copy(transitionMoves = memory.directionalMoves)
             memory.focused("nav:search")
             assertTrue(ticket.isCurrent(7, memory))
             assertFalse(strict.isCurrent(7, memory))

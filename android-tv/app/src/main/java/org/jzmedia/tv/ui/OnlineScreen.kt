@@ -61,6 +61,11 @@ import org.jzmedia.tv.playback.OnlinePlaybackRequest
 import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
 
+private enum class OnlinePicker(val returnKey: String) {
+    Library("online:tab:more"), Source("online:source-button"), Category("online:root"),
+    Year("online:year"), CustomYear("online:year"),
+}
+
 private class OnlineRequestSlot {
     private var revision = 0L
     private var job: Job? = null
@@ -96,10 +101,8 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
     val focusVersion = remember { longArrayOf(0L) }
     var pendingFocusTicket by remember { mutableStateOf<OnlineFocusTicket?>(null) }
     var restoreAttempt by remember { mutableStateOf(0) }
-    var sourceDialog by remember { mutableStateOf(false) }
-    var categoryDialog by remember { mutableStateOf<String?>(null) }
-    var categoryReturn by remember { mutableStateOf("online:more-roots") }
-    var yearDialog by remember { mutableStateOf(false) }
+    var picker by remember(state, api) { mutableStateOf<OnlinePicker?>(null) }
+    var recordMenuId by remember(state, api) { mutableStateOf<String?>(null) }
     var yearError by remember { mutableStateOf("") }
     var hostDialog by remember { mutableStateOf<OnlineHostDialogState?>(null) }
     var detailEntryFocusCurrent by remember { mutableStateOf<(() -> Boolean)?>(null) }
@@ -118,11 +121,21 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
         val previous = state.position(state.contentKey)
         state.savePosition(state.contentKey, previous.copy(index = list.firstVisibleItemIndex, offset = list.firstVisibleItemScrollOffset))
     }
-    fun target(key: String, cacheTransition: Boolean = false) {
+    fun target(key: String, replacingContent: Boolean = false) {
         state.pendingFocus = key
         pendingFocusTicket = OnlineFocusTicket(focusVersion[0], memory.key, memory.revision,
-            memory.directionalMoves.takeIf { cacheTransition })
+            memory.directionalMoves.takeIf { replacingContent })
         restoreAttempt++
+    }
+    fun closePicker() {
+        val current = picker ?: return
+        picker = null
+        target(current.returnKey)
+    }
+    fun closeRecordMenu() {
+        val id = recordMenuId ?: return
+        recordMenuId = null
+        target("online:record:$id:more")
     }
     fun Modifier.onlineFocus(key: String): Modifier = focusRequester(focus.getOrPut(key) { FocusRequester() })
         .onFocusChanged { if (it.isFocused) {
@@ -227,7 +240,6 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
         savePosition(); resetDetail(); catalogue.cancel()
         state.sourceId = id; state.results = null; state.searchSession = null; state.searchError = ""; state.searchPage = 1; state.searching = false
         state.categories = emptyList(); state.categoryId = ""; state.year = ""; state.yearInput = ""; state.query = ""
-        state.categoryRoot = ""; state.channelSelections = emptyMap()
         state.loadedSelection = null; state.cataloguePending = true
         loadHealth()
     }
@@ -311,7 +323,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                     coroutineContext.ensureActive()
                     if (alive() && catalogue.current(ticket) &&
                         requestedFocus.isCurrent(focusVersion[0], memory.key, memory.revision)) {
-                        if (focusResults) target(state.results?.items?.firstOrNull()?.let { "online:result:${it.externalId}" } ?: "online:query")
+                        if (focusResults) target(state.results?.items?.firstOrNull()?.let { "online:result:${it.externalId}" } ?: "online:search")
                         else if (returnFocus != null) target(returnFocus)
                     }
                     return@start
@@ -323,7 +335,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                     state.results = value
                     if (value.categories.isNotEmpty()) state.categories = value.categories
                     if (requestedFocus.isCurrent(focusVersion[0], memory.key, memory.revision)) {
-                        if (focusResults) target(value.items.firstOrNull()?.let { "online:result:${it.externalId}" } ?: "online:query")
+                        if (focusResults) target(value.items.firstOrNull()?.let { "online:result:${it.externalId}" } ?: "online:search")
                         else if (returnFocus != null) target(returnFocus)
                     }
                 }
@@ -362,7 +374,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 if (current != null) state.item = current
                 onPlay(OnlinePlaybackRequest(identity, detail.item.title + if (identity.kind == "episode") " · ${entry.label}" else "",
                     state.detailExternalId, selection.position, selection.scopeToken, selection.writerRevision, state.autoplay,
-                    localCache = cached))
+                    localCache = cached, episodeDirections = (state.cacheDetail?.detail ?: detail).episodeDirections(identity)))
             } finally { if (alive() && playRead.current(ticket)) state.starting = false }
         }
     }
@@ -370,8 +382,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                    onlineOnly: Boolean = false) {
         savePosition()
         state.interruptCatalogue()
-        val focusBeforeRequest = OnlineFocusTicket(focusVersion[0], memory.key, memory.revision,
-            memory.directionalMoves.takeIf { cacheItemId.isNotBlank() && memory.key.startsWith("online:cache:") })
+        val focusBeforeRequest = OnlineFocusTicket(focusVersion[0], memory.key, memory.revision, memory.directionalMoves)
         detailEntryFocusCurrent = { focusBeforeRequest.isCurrent(focusVersion[0], memory) }
         if (cacheItemId.isBlank() && state.sourceId != source) changeSource(source)
         if (state.detailSourceId != source || state.detailExternalId != externalId) state.detailUi.reset()
@@ -398,9 +409,11 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                     ?: value.lines.firstOrNull()?.id.orEmpty()
                 loadItem()
                 val entry = resume?.let { onlinePrepareRecordResume(state.detailUi, value, it) }
-                if (resume != null && entry == null) state.notice = if (opened.cache != null)
-                    "上次分集尚未完成本地缓存，请选择已缓存分集，或联网查看分集。"
-                    else "上次线路或分集已变化，请重新选择。"
+                if (resume != null && entry == null) state.notice = when {
+                    opened.cache == null -> "上次线路或分集已变化，请重新选择。"
+                    value.item.kind == "movie" -> "上次线路尚未完成本地缓存，请选择已缓存线路，或联网查看线路。"
+                    else -> "上次分集尚未完成本地缓存，请选择已缓存分集，或联网查看分集。"
+                }
                 if (entry != null) play(entry)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { if (alive() && catalogue.current(ticket)) {
@@ -514,7 +527,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
     }
     fun favorite(id: String, value: Boolean, frozenScope: String) {
         if (id in state.mutating || frozenScope.isBlank()) return
-        if (!state.showingDetail) target("online:tab:${state.section}")
+        if (!state.showingDetail) target(onlineSectionFocus(state.section))
         state.mutating += id
         scope.launch {
             try {
@@ -529,7 +542,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
     fun deleteHistory(row: OnlineLibraryEntry, frozenScope: String) {
         val id = row.item.id
         if (id in state.mutating || frozenScope.isBlank()) return
-        if (!state.showingDetail) target("online:tab:${state.section}")
+        if (!state.showingDetail) target(onlineSectionFocus(state.section))
         state.mutating += id
         scope.launch {
             try {
@@ -550,7 +563,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
         if (state.section == section && !state.showingDetail) return
         savePosition(); resetDetail(); libraryRead.cancel()
         state.section = section; state.library = null; state.libraryLoading = false; state.libraryOffset = 0; state.libraryError = ""; state.notice = ""
-        target("online:tab:$section")
+        target(onlineSectionFocus(section))
         if (section != "search") loadLibrary(0)
     }
 
@@ -576,13 +589,13 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 if (!current()) return@LaunchedEffect
                 val restoring = state.pendingFocus?.takeIf {
                     pendingFocusTicket?.let { ticket ->
-                        ticket.cacheTransitionMoves != null && ticket.isCurrent(focusVersion[0], memory)
+                        ticket.transitionMoves != null && ticket.isCurrent(focusVersion[0], memory)
                     } == true
                 }
                 val fallback = state.cacheFocusAfterRefresh(value, restoring ?: memory.key)
                 state.cacheLibrary = value
                 cacheRefreshing = false
-                if (fallback != null) target(fallback, cacheTransition = true)
+                if (fallback != null) target(fallback, replacingContent = true)
                 if (!value.enabled || !value.hasActiveTasks) break
                 delay(5_000)
             }
@@ -630,7 +643,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
             ticket.isCurrent(focusVersion[0], memory)
         fun discard() { if (state.pendingFocus == wanted && pendingFocusTicket === ticket) { state.pendingFocus = null; pendingFocusTicket = null } }
         if (!stillCurrent()) { discard(); return@LaunchedEffect }
-        val filter = wanted.startsWith("online:root:") || wanted.startsWith("online:category:") || wanted.startsWith("online:year:")
+        val filter = wanted in setOf("online:root", "online:year", "online:source-button", "online:search")
         if (state.detailLoading || state.section != "cache" && state.libraryLoading || state.searching && !filter) return@LaunchedEffect
         withFrameNanos { }
         if (!stillCurrent()) { discard(); return@LaunchedEffect }
@@ -646,7 +659,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
             list.scrollToItem(0)
             withFrameNanos { }
             if (!stillCurrent()) { discard(); return@LaunchedEffect }
-            if (runCatching { focus["online:tab:${state.section}"]?.requestFocus() == true }.getOrDefault(false)) {
+            if (runCatching { focus[onlineSectionFocus(state.section)]?.requestFocus() == true }.getOrDefault(false)) {
                 state.pendingFocus = null; pendingFocusTicket = null
             }
         }
@@ -666,15 +679,14 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
     BackHandler {
         when {
             hostDialog != null -> closeHostDialog()
-            sourceDialog -> { sourceDialog = false; target("online:source-button") }
-            categoryDialog != null -> { categoryDialog = null; target(categoryReturn) }
-            yearDialog -> { yearDialog = false; target("online:year:other") }
+            picker != null -> closePicker()
+            recordMenuId != null -> closeRecordMenu()
             state.showingDetail -> {
                 savePosition(); resetDetail()
                 val old = state.position(state.contentKey).focus
-                if (old.isNotBlank()) target(old, cacheTransition = old.startsWith("online:cache:"))
+                if (old.isNotBlank()) target(old, replacingContent = true)
             }
-            state.keyboard -> { state.keyboard = false; target("online:keyboard") }
+            state.keyboard -> { state.keyboard = false; target("online:search") }
             else -> back()
         }
     }
@@ -722,29 +734,36 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
         return
     }
     val tree = remember(state.categories) { onlineTaxonomy(state.categories) }
+    val searchMode = state.loadedSelection?.browsing == false
+    val canBrowse = selectedSource?.browseSupported == true || selectedSource?.provider == "open_catalog"
+    fun openSection(section: String) {
+        selectSection(section)
+        if (section == "search" && canBrowse && (searchMode || state.loadedSelection == null)) {
+            state.notice = ""
+            search(selection = OnlineCatalogSelection(state.sourceId, categoryId = state.categoryId, year = state.year),
+                focusResults = false, returnFocus = "online:tab:search")
+        }
+    }
     fun submitSearch() {
         val query = state.query.trim()
-        if (query.isBlank() && selectedSource?.browseSupported != true && selectedSource?.provider != "open_catalog") return
+        if (query.isBlank() && !canBrowse) return
+        selectSection("search")
         val request = state.submittedSelection(selectedSource?.searchFiltersSupported == true)
         if (query.isNotBlank() && selectedSource?.searchFiltersSupported != true) {
             if (state.categoryId.isNotBlank() || state.year.isNotBlank()) state.notice = "当前服务暂不支持搜索内筛选，本次仅按片名搜索。"
-            state.categoryId = ""; state.categoryRoot = ""; state.year = ""; state.yearInput = ""
+            state.categoryId = ""; state.year = ""; state.yearInput = ""
         }
         state.keyboard = false
         search(selection = request)
     }
-    fun selectCategory(id: String, returnKey: String) {
-        val submittedWord = state.loadedSelection?.query.orEmpty()
-        if (submittedWord.isNotBlank() && selectedSource?.searchFiltersSupported != true) {
-            state.notice = "当前服务暂不支持搜索内筛选，请升级服务端，或清空片名后浏览分类。"
-            return
+    fun selectCategory(id: String) {
+        if (picker != OnlinePicker.Category) return
+        val request = state.confirmCategory(tree, id)
+        if (request == null) closePicker()
+        else {
+            picker = null
+            search(selection = request, focusResults = false, returnFocus = OnlinePicker.Category.returnKey)
         }
-        val selectedRoot = tree.rootByCategory[id].orEmpty()
-        val includeChildren = submittedWord.isNotBlank() && tree.channels.any { it.id == id && it.children.isNotEmpty() }
-        val request = state.categorySelection(id, if (includeChildren) "descendants" else "exact")
-        state.categoryId = id; state.categoryRoot = selectedRoot
-        if (selectedRoot.isNotBlank()) state.channelSelections = state.channelSelections + (selectedRoot to id)
-        search(selection = request, focusResults = false, returnFocus = returnKey)
     }
     fun selectYear(year: String, returnKey: String) {
         val source = state.sources?.items?.firstOrNull { it.id == state.sourceId } ?: return
@@ -761,10 +780,9 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
     LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "toolbar") {
-            OnlineBrowseToolbar(state.section, state.query, selectedSource,
+            OnlineBrowseToolbar(state.section, searchMode,
                 enabled && !state.sourcesLoading && state.sourcesError.isBlank() && selectedSource != null,
-                onSection = ::selectSection, onQuery = ::changeQuery, onSearch = ::submitSearch,
-                onKeyboard = { state.keyboard = true }, onSource = { sourceDialog = true },
+                onSection = ::openSection, onSearch = { state.keyboard = true }, onMore = { picker = OnlinePicker.Library },
                 focus = { key -> Modifier.onlineFocus(key) })
         }
         if (state.notice.isNotBlank()) item(key = "notice") { Status(state.notice) }
@@ -781,25 +799,10 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 state.sources?.items?.none { it.enabled } != false -> item { Status("还没有可用的视频源，请先在网页添加来源。") }
                 else -> {
                     if (selectedSource != null) item(key = "filters") {
-                        OnlineFilterRows(tree, state.categoryRoot, state.categoryId, state.year,
-                            if (state.loadedSelection?.browsing == false) selectedSource.searchFiltersSupported else selectedSource.yearFilterSupported,
-                            onRoot = { id ->
-                                if (id.isBlank()) selectCategory("", "online:root:all")
-                                else tree.channels.firstOrNull { it.id == id }?.let { channel ->
-                                    selectCategory(if (state.loadedSelection?.browsing == false) channel.id
-                                        else onlineChannelCategory(channel, state.channelSelections[id].orEmpty()), "online:root:$id")
-                                }
-                            },
-                            onCategory = { id -> selectCategory(id, "online:category:$id") },
-                            onMore = { root ->
-                                categoryReturn = if (root.isBlank()) "online:more-roots" else "online:more-categories"
-                                categoryDialog = root
-                            },
-                            onYear = { year -> selectYear(year, "online:year:${year.ifBlank { "all" }}") },
-                            onOtherYear = { state.yearInput = state.year; yearError = ""; yearDialog = true },
-                            focus = { key -> Modifier.onlineFocus(key) }, browseSupported = selectedSource.browseSupported,
-                            searchMode = state.loadedSelection?.browsing == false,
-                            searchFiltersSupported = selectedSource.searchFiltersSupported)
+                        OnlineFilters(tree, state.categoryId, state.year, selectedSource, searchMode,
+                            onCategory = { picker = OnlinePicker.Category },
+                            onYear = { picker = OnlinePicker.Year }, onSource = { picker = OnlinePicker.Source },
+                            focus = { key -> Modifier.onlineFocus(key) })
                     }
                     val progressive = state.searchSession
                     when {
@@ -824,7 +827,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                             }
                         }
                         state.results == null -> item { Status(if (selectedSource?.provider == "open_catalog" && !selectedSource.browseSupported)
-                            "选择“目录”查看开放样例及许可。" else "输入片名，搜索当前来源。") }
+                            "选择“浏览”查看开放样例及许可。" else "选择“搜索”，输入片名查找当前来源的内容。") }
                         state.results!!.items.isEmpty() -> item { Status(if (state.loadedSelection?.browsing == true)
                             "当前分类或年份暂无内容，请更换筛选或来源。" else "没有找到相关内容，请更换片名或来源。") }
                         else -> {
@@ -872,7 +875,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         TvAction("刷新缓存", { if (!cacheRefreshing) state.refreshCacheList() },
                             Modifier.onlineFocus("online:refresh-cache"), icon = "refresh")
-                        Text(if (cacheRefreshing && cache != null) "正在更新缓存列表…" else "服务器磁盘中的剧集 · 下载和删除请在网页管理", color = Muted)
+                        Text(if (cacheRefreshing && cache != null) "正在更新缓存列表…" else "服务器磁盘中的电影和剧集 · 下载和删除请在网页管理", color = Muted)
                     }
                     if (cache != null && cacheError.isNotBlank()) Status("更新失败，仍显示上次的列表。$cacheError", icon = "error")
                 }
@@ -887,13 +890,13 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 }
                 cache == null -> item { Status("正在读取本地缓存…", icon = "loading") }
                 !cache.enabled -> item { Status("在线点播已关闭，请先在网页启用。") }
-                cache.items.isEmpty() -> item { Status("还没有本地缓存，请在网页剧集详情选择要缓存的分集。") }
+                cache.items.isEmpty() -> item { Status("还没有本地缓存，请在网页的电影或剧集详情中添加缓存。") }
                 else -> items(cache.items, key = { "cache:${it.itemId}" }) { row ->
                     Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(row.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(onlineCacheSummary(row), color = Muted)
-                        TvAction("查看缓存分集", { openDetail(row.sourceId, "", cacheItemId = row.itemId) },
+                        TvAction(if (row.kind == "movie") "查看缓存电影" else "查看缓存分集", { openDetail(row.sourceId, "", cacheItemId = row.itemId) },
                             Modifier.onlineFocus("online:cache:${row.itemId}"), icon = "forward")
                     }
                 }
@@ -921,10 +924,11 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                             } }
                             item { TvAction("查看详情", { openDetail(row.source.id, row.item.externalId) }, Modifier.onlineFocus("online:record:${row.item.id}:detail"),
                                 enabled = row.available && !state.sourcesLoading, icon = "forward") }
-                            if (row.favorite) item { TvAction("取消收藏", { favorite(row.item.id, false, state.library!!.scopeToken) },
-                                Modifier.onlineFocus("online:record:${row.item.id}:favorite"), enabled = row.item.id !in state.mutating, icon = "heart-filled") }
-                            if (row.progress != null) item { TvAction("清除观看记录", { deleteHistory(row, state.library!!.scopeToken) },
-                                Modifier.onlineFocus("online:record:${row.item.id}:clear"), enabled = row.item.id !in state.mutating, icon = "trash") }
+                            if (row.favorite || row.progress != null) item {
+                                TvAction("更多", { recordMenuId = row.item.id },
+                                    Modifier.onlineFocus("online:record:${row.item.id}:more"),
+                                    enabled = row.item.id !in state.mutating, icon = "more")
+                            }
                         }
                     }
                 }
@@ -941,26 +945,53 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
         }
     }
     }
-    if (sourceDialog) OnlineSourceDialog(state.sources?.items.orEmpty(), state.sourceId, state.health, state.healthLoading,
-        state.healthError, onSelect = { id -> sourceDialog = false; changeSource(id); target("online:source-button") },
-        onRefresh = ::loadHealth, onClose = { sourceDialog = false; target("online:source-button") })
-    categoryDialog?.let { root -> OnlineCategoryDialog(onlineAllCategoriesForChannel(tree, root), state.categoryId, onSelect = { id ->
-        categoryDialog = null
-        val categoryRoot = tree.rootByCategory[id].orEmpty()
-        val channel = tree.channels.firstOrNull { it.id == categoryRoot }
-        val wanted = when {
-            id.isBlank() -> "online:root:all"
-            channel?.children.isNullOrEmpty() -> "online:root:$categoryRoot"
-            else -> "online:category:$id"
+    when (picker) {
+        OnlinePicker.Library -> ChoiceDialog("更多", onlineLibrarySections,
+            state.section.takeIf { section -> onlineLibrarySections.any { it.first == section } }
+                ?: onlineLibrarySections.first().first, ::closePicker) { section ->
+            closePicker()
+            selectSection(section)
         }
-        selectCategory(id, wanted)
-    }, onClose = { categoryDialog = null; target(categoryReturn) }, searchMode = state.loadedSelection?.browsing == false) }
+        OnlinePicker.Source -> OnlineSourceDialog(state.sources?.items.orEmpty(), state.sourceId, state.health, state.healthLoading,
+            state.healthError, onSelect = { id -> changeSource(id); closePicker() }, onRefresh = ::loadHealth, onClose = ::closePicker)
+        OnlinePicker.Category -> {
+            if (state.sourcesLoading || state.sourcesError.isNotBlank() || selectedSource?.browseSupported != true ||
+                tree.channels.isEmpty() || searchMode && !selectedSource.searchFiltersSupported) {
+                LaunchedEffect(Unit) { closePicker() }
+            } else OnlineCategoryDialog(tree, state.categoryId, state.channelSelections, searchMode, ::selectCategory, ::closePicker)
+        }
+        OnlinePicker.Year -> ChoiceDialog("选择年份", onlineYearChoices(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR), state.year),
+            state.year, ::closePicker) { year ->
+            if (year == "other") {
+                state.yearInput = state.year; yearError = ""; picker = OnlinePicker.CustomYear
+            } else {
+                picker = null
+                selectYear(year, "online:year")
+            }
+        }
+        OnlinePicker.CustomYear -> OnlineYearDialog(state.yearInput,
+            onValue = { value -> state.yearInput = value.filter { it in '0'..'9' }.take(4); yearError = "" },
+            onApply = {
+                if (state.yearInput.isNotEmpty() && !Regex("[1-9][0-9]{3}").matches(state.yearInput)) yearError = "请输入四位年份，或留空查看全部。"
+                else { picker = null; selectYear(state.yearInput, "online:year") }
+            }, onClose = ::closePicker, error = yearError)
+        null -> Unit
+    }
+    recordMenuId?.let { id ->
+        val library = state.library
+        val row = library?.items?.firstOrNull { it.item.id == id }
+        if (library != null && row != null) {
+            val choices = buildList {
+                if (row.favorite) add("favorite" to "取消收藏")
+                if (row.progress != null) add("clear" to "清除观看记录")
+            }
+            if (choices.isNotEmpty()) ChoiceDialog("更多操作", choices, choices.first().first, ::closeRecordMenu) { action ->
+                recordMenuId = null
+                if (action == "favorite") favorite(id, false, library.scopeToken)
+                else deleteHistory(row, library.scopeToken)
+            }
+        }
+    }
     if (state.keyboard) OnlineSearchKeyboardDialog(state.query, ::changeQuery, onSubmit = ::submitSearch,
-        onClose = { state.keyboard = false; target("online:keyboard") }, allowEmpty = selectedSource?.browseSupported == true)
-    if (yearDialog) OnlineYearDialog(state.yearInput,
-        onValue = { value -> state.yearInput = value.filter { it in '0'..'9' }.take(4); yearError = "" },
-        onApply = {
-            if (state.yearInput.isNotEmpty() && !Regex("[1-9][0-9]{3}").matches(state.yearInput)) yearError = "请输入四位年份，或留空查看全部。"
-            else { val year = state.yearInput; yearDialog = false; selectYear(year, if (year.isBlank()) "online:year:all" else "online:year:other") }
-        }, onClose = { yearDialog = false; target("online:year:other") }, error = yearError)
+        onClose = { state.keyboard = false; target("online:search") }, allowEmpty = canBrowse)
 }

@@ -1,4 +1,4 @@
-"""Shared persistent episode downloads, admitted through current viewing access."""
+"""Shared persistent online downloads, admitted through current viewing access."""
 
 import mimetypes
 import os
@@ -28,11 +28,18 @@ class _Body(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
 
 
-class TasksBody(_Body):
+class _LineBody(_Body):
     source_id: SourceId
     item_id: ItemId
     line_id: LineId
+
+
+class TasksBody(_LineBody):
     episode_ids: list[EpisodeId] = Field(min_length=1, max_length=20000)
+
+
+class MovieTaskBody(_LineBody):
+    kind: Literal["movie"]
 
 
 class ActionBody(_Body):
@@ -112,21 +119,23 @@ def lookup(request: Request, source_id: SourceId,
     from .. import viewing
     from ..store import _base
     with viewing.unrestricted(), closing(_base._conn()) as connection:
-        row = connection.execute("SELECT id FROM online_items WHERE source_id=? AND external_id=? AND kind='tv'",
-                                 (source_id, external_id)).fetchone()
-    if row is None:
+        rows = connection.execute("SELECT id FROM online_items WHERE source_id=? AND external_id=? LIMIT 2",
+                                  (source_id, external_id)).fetchall()
+    # A provider can reclassify an external ID. Do not choose between a movie
+    # and a series when the caller has only supplied the external ID.
+    if len(rows) != 1:
         raise cache.CacheError("online_cache_not_found", 404)
-    return {**cache.item_detail(row["id"]), "enabled": service._state()["enabled"]}
+    return {**cache.item_detail(rows[0]["id"]), "enabled": service._state()["enabled"]}
 
 
 @router.post("/tasks", status_code=202)
-def tasks(body: TasksBody, request: Request):
+def tasks(body: TasksBody | MovieTaskBody, request: Request):
     access = _access(request)
     operation = NetworkOperation(time.monotonic() + 30)
     try:
         with operation_context(operation), catalog.resolution_owner(access.owner):
             return cache.enqueue(body.source_id, body.item_id, body.line_id,
-                                 body.episode_ids, access=access)
+                                 body.episode_ids if isinstance(body, TasksBody) else None, access=access)
     finally:
         operation.close()
 

@@ -20,7 +20,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -98,7 +100,7 @@ internal fun onlineEpisodeKey(lineId: String, entry: OnlineEntry, index: Int): S
         ?: "detail:unavailable:$lineId:$index"
 
 internal fun onlineEntryUnavailableReason(entry: OnlineEntry): String = when (entry.reason) {
-    "cache_not_ready" -> "此集尚未完成本地缓存，请在网页管理缓存"
+    "cache_not_ready" -> "尚未完成本地缓存，请在网页管理缓存"
     "host_not_allowed", "target_host_not_allowed" -> "媒体主机尚未加入此来源允许列表"
     else -> "当前线路不支持直接播放，请选择其他线路"
 }
@@ -241,10 +243,10 @@ internal fun OnlineDetailScreen(
         detail.item.kind == "tv" -> "播放 · ${primary.label}"
         else -> "播放"
     }
+    val canReadDescription = detail.description.isNotBlank() || detail.attribution.isNotEmpty()
+    val canRefresh = localCache && canOpenOnline
     val heroFocusKeys = buildList {
         add("detail:play"); add("detail:favorite")
-        if (localCache && canOpenOnline) add("detail:online")
-        if (detail.description.isNotBlank() || detail.attribution.isNotEmpty()) add("detail:description")
         if (onlineDetailNeedsHosts(detail)) add("detail:hosts")
         add("detail:more")
     }
@@ -370,18 +372,22 @@ internal fun OnlineDetailScreen(
                                 Modifier.detailFocus("detail:favorite"), enabled = item != null && !mutationBusy,
                                 icon = if (item?.favorite == true) "heart-filled" else "heart")
                         }
-                        if (localCache && canOpenOnline) item {
-                            TvAction("联网查看分集", { ui.markUserInteraction(); onOpenOnline() },
-                                Modifier.detailFocus("detail:online"), enabled = !starting, icon = "forward")
-                        }
-                        if (detail.description.isNotBlank() || detail.attribution.isNotEmpty()) item {
-                            TvAction("完整简介", { ui.markUserInteraction(); descriptionDialog = true }, Modifier.detailFocus("detail:description"), icon = "info")
-                        }
                         if (onlineDetailNeedsHosts(detail)) item {
                             TvAction("检查媒体主机", { ui.markUserInteraction(); onCheckHosts() },
                                 Modifier.detailFocus("detail:hosts"), enabled = playableSource && !starting, icon = "info")
                         }
-                        item { TvAction("更多", { ui.markUserInteraction(); moreDialog = true }, Modifier.detailFocus("detail:more"), icon = "more") }
+                        item {
+                            val control = Modifier.detailFocus("detail:more")
+                            when {
+                                detail.item.kind == "movie" && !canRefresh ->
+                                    TvAction(if (canReadDescription) "完整简介" else "影片信息",
+                                        { ui.markUserInteraction(); descriptionDialog = true }, control, icon = "info")
+                                detail.item.kind == "movie" && !canReadDescription ->
+                                    TvAction("联网查看线路", { ui.markUserInteraction(); onOpenOnline() },
+                                        control, enabled = !starting, icon = "forward")
+                                else -> TvAction("更多", { ui.markUserInteraction(); moreDialog = true }, control, icon = "more")
+                            }
+                        }
                     }
                     if (!playableSource) Text("来源暂不可播放，请返回选择其他来源。", color = Muted)
                     if (starting) Text("正在读取续播位置…", color = Muted)
@@ -485,26 +491,31 @@ internal fun OnlineDetailScreen(
         }
     }
     if (descriptionDialog) TextDialog(detail.item.title,
-        listOf(detail.description).filter(String::isNotBlank) + detail.attribution.map { "${it.label}\n${it.url}" },
-        onClose = { descriptionDialog = false; ui.focus("detail:description", focusMemory) })
+        if (canReadDescription) listOf(detail.description).filter(String::isNotBlank) + detail.attribution.map { "${it.label}\n${it.url}" }
+        else listOfNotNull("来源 · ${detail.source.name}", detail.year.takeIf { it.isNotBlank() }?.let { "年份 · $it" },
+            line?.let { "当前线路 · ${it.label}" }),
+        onClose = { descriptionDialog = false; ui.focus("detail:more", focusMemory) })
     if (entryInfoDialog) TextDialog("分集信息", listOf(ui.focusedLabel),
         onClose = { entryInfoDialog = false; ui.focus("detail:full-name", focusMemory) })
-    if (moreDialog) {
-    val dialogFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { withFrameNanos { }; dialogFocus.requestFocus() }
-    Dialog(onDismissRequest = { moreDialog = false; ui.focus("detail:more", focusMemory) },
+    if (moreDialog) Dialog(onDismissRequest = { moreDialog = false; ui.focus("detail:more", focusMemory) },
         properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val dialogFocus = remember { FocusRequester() }
         Column(Modifier.fillMaxWidth(.65f).heightIn(max = tvDialogMaxHeight(.86f))
-            .background(Panel, RoundedCornerShape(DesignTokens.DialogRadius)).padding(24.dp),
+            .background(Panel, RoundedCornerShape(DesignTokens.DialogRadius)).verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("更多操作", style = MaterialTheme.typography.headlineSmall)
-            if (detail.item.kind == "tv") TvAction("自动播放下一集：${if (autoplay) "开启" else "关闭"}",
-                { ui.markUserInteraction(); onAutoplayChange(!autoplay) }, Modifier.focusRequester(dialogFocus), selected = autoplay)
-            Text("只影响本电视当前观看模式；连播按同源同线原顺序，不跳过不支持的分集。", color = Muted)
-            if (localCache) Text("下一集未缓存时会停止，选择“联网播放下一集”后才会联网。", color = Muted)
-            TvAction("关闭", { moreDialog = false; ui.focus("detail:more", focusMemory) },
-                if (detail.item.kind == "tv") Modifier else Modifier.focusRequester(dialogFocus))
+            if (detail.item.kind == "tv") {
+                TvAction("自动播放下一集 · ${if (autoplay) "开启" else "关闭"}",
+                    { ui.markUserInteraction(); onAutoplayChange(!autoplay) }, Modifier.focusRequester(dialogFocus), selected = autoplay)
+                Text("只影响本电视当前观看模式，按同一来源和线路的原顺序连播。", color = Muted)
+                if (localCache) Text("未缓存的分集需确认联网后才能播放。", color = Muted)
+            }
+            if (canReadDescription) TvAction("完整简介", { moreDialog = false; descriptionDialog = true },
+                if (detail.item.kind == "movie") Modifier.focusRequester(dialogFocus) else Modifier, icon = "info")
+            if (canRefresh) TvAction(if (detail.item.kind == "movie") "联网查看线路" else "联网查看分集",
+                { moreDialog = false; onOpenOnline() }, enabled = !starting, icon = "forward")
+            TvAction("关闭", { moreDialog = false; ui.focus("detail:more", focusMemory) })
         }
-    }
+        LaunchedEffect(Unit) { withFrameNanos { }; dialogFocus.requestFocus() }
     }
 }

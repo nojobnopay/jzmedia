@@ -38,6 +38,11 @@ def protect(client):
     ("collections", "如何新建合集？", "加入合集"),
     ("online", "怎么续播？", "我的记录"),
     ("online", "怎么切字幕？", "片源和设备"),
+    ("online", "这部电影为什么没有缓存的选项？", "查看本地缓存"),
+    ("online", "在线功能是不是只能缓存电视剧？", "确认缓存"),
+    ("online", "电视上播放缓存的电视剧怎么切到下一集？", "遥控器"),
+    ("online", "帮我找这部电影的缓存入口", "缓存电影"),
+    ("online", "小映怎么开启新对话？", "面板顶部"),
     ("search", "这个页面怎么用？", "当前媒体库"),
     ("search", "怎么同时搜索本地和在线结果？", "分别翻页"),
     ("settings", "第一次入库怎么做？", "新手配置"),
@@ -102,7 +107,7 @@ def test_find_media_does_not_override_diagnosis_or_share_private_text(client, mo
     assert "省略具体值" in private["answer"] and "search_media" not in private
     history = [{"question": "请看 smb://local/private", "answer": "请省略文件地址"}]
     private_history = ask(client, "帮我找周星驰的电影", history=history).json()
-    assert "省略具体值" in private_history["answer"] and "search_media" not in private_history
+    assert private_history["search_media"] and "smb:" not in str(private_history)
 
 
 def test_source_update_from_browsing_hands_off_without_model_or_source_access(client, monkeypatch):
@@ -174,13 +179,63 @@ def test_restricted_modes_do_not_contact_a_provider(client, monkeypatch, mode):
         assert "视频源" in online["answer"]
 
 
-def test_private_text_is_checked_in_the_question_and_both_history_fields(client, monkeypatch):
+@pytest.mark.parametrize("question", [
+    "smb://local/private/", "https://example.invalid/a", "home.local:8080/private", "demo.invalid/path",
+    "密码是 fake-password", "请看 /private/path",
+])
+def test_current_private_text_stays_local(client, monkeypatch, question):
     monkeypatch.setattr(browse_assistant, "call_json", lambda *args: pytest.fail("unexpected model request"))
-    for response in (ask(client, "smb://local/private/"),
-                     ask(client, "你好", history=[{"question": "密码是 fake-password", "answer": "你好"}]),
-                     ask(client, "继续", history=[{"question": "告诉我", "answer": "/private/path"}])):
-        body = response.json()
-        assert body["mode"] == "local" and "省略具体值" in body["answer"] and body["reaction"] is None
+    body = ask(client, question).json()
+    assert body["mode"] == "local" and "省略具体值" in body["answer"] and body["reaction"] is None
+    assert question not in str(body)
+
+
+@pytest.mark.parametrize("url", [
+    "media-box.local:8080/online?source=src_abcd&item=314159",
+    "https://example.invalid/online?item=314159&source=src_abcd&token=test-secret",
+    "/online?source=src_abcd&item=314159",
+])
+def test_online_detail_link_keeps_cache_context_without_blocking_followups(client, monkeypatch, url):
+    sent = []
+
+    def respond(task, payload, instruction):
+        sent.append(payload)
+        return {"mode": "ai", "answer": "请先打开节目详情，选择线路。"}
+
+    monkeypatch.setattr(browse_assistant, "call_json", respond)
+    first = {"question": "这部电影为什么没有缓存的选项？", "answer": "你在哪个页面？"}
+    link = ask(client, url, "online", history=[first]).json()
+    assert not sent and link["mode"] == "local" and "详情链接" in link["answer"]
+    assert "缓存电影" in link["answer"] and "查看本地缓存" in link["answer"]
+    history = [first, {"question": url, "answer": link["answer"]}]
+    for question in ("就是这个链接中的电影没有缓存选项", "在线功能是不是只能缓存电视剧？"):
+        result = ask(client, question, "online", history=history).json()
+        assert result["mode"] == "ai"
+        history.append({"question": question, "answer": result["answer"]})
+    assert sent[0]["history"] == [first] and sent[1]["history"] == [first, history[2]]
+    assert any("缓存电影" in tip and "缓存剧集" in tip for tip in sent[0]["guide"])
+    for question, reaction in (("笑一个", "smile"), ("hello", "wave")):
+        result = ask(client, question, "online", history=history[-4:]).json()
+        assert result["mode"] == "social" and result["reaction"] == reaction
+        history.append({"question": question, "answer": result["answer"]})
+    assert len(sent) == 2
+    for value in ("media-box", "example.invalid", "src_abcd", "314159", "test-secret"):
+        assert value not in str((link, sent))
+
+
+def test_exclude_entire_turn_when_either_history_field_is_sensitive(client, monkeypatch):
+    sent = []
+
+    def respond(task, payload, instruction):
+        sent.append(payload)
+        return {"mode": "ai", "answer": "可以在剧集页选季。"}
+
+    monkeypatch.setattr(browse_assistant, "call_json", respond)
+    history = [{"question": "密码是 fake-password", "answer": "不要分享这个值"},
+               {"question": "怎么找这一集？", "answer": "/private/path"}]
+    assert ask(client, "你好", history=history).json()["reaction"] == "wave"
+    assert ask(client, "剧集怎么选季？", history=history).json()["mode"] == "ai"
+    assert len(sent) == 1 and sent[0]["history"] == []
 
 
 def test_write_token_and_viewing_lease(client, monkeypatch):

@@ -266,39 +266,63 @@ async function capture(page, name, width) {
   console.log(`CAPTURE ${label} ${name} ${width}px`)
 }
 async function settle(page) { await page.waitForLoadState('networkidle') }
-async function checkPhoneFilters(page) {
+async function checkFilters(page, width) {
   const trigger = page.locator('[data-online-categories-open]')
   const dialog = page.getByRole('dialog', { name: '筛选内容' })
   const year = page.getByLabel('年份', { exact: true })
   const draft = '尚未提交的片名'
   const reads = () => state.requests.filter(entry => ['/api/online/catalog/browse', '/api/online/catalog/search'].includes(entry.path))
   await page.locator('#online-query').fill(draft)
-  assert.equal(await year.isVisible(), false)
+  assert.equal(await year.isVisible(), width > 700)
   const initial = reads().length
   await trigger.click()
   await dialog.getByLabel('查找分类').fill('冒险')
-  await dialog.getByRole('button', { name: '冒险片' }).waitFor()
+  const adventure = dialog.getByRole('button', { name: '冒险片' })
+  const apply = dialog.getByRole('button', { name: '应用筛选' })
+  await adventure.click()
   await year.selectOption('custom')
-  await dialog.getByLabel('指定年份').fill('1988')
+  const custom = dialog.getByLabel('指定年份')
+  await custom.fill('0000')
+  await apply.click()
+  assert.equal(await custom.getAttribute('aria-invalid'), 'true')
+  assert.equal(await custom.evaluate(el => document.activeElement === el), true)
+  await custom.fill('1988')
   await page.keyboard.press('Escape')
   assert.equal(await trigger.evaluate(el => document.activeElement === el), true)
   await trigger.click()
   assert.equal(await dialog.getByLabel('查找分类').inputValue(), '')
   assert.equal(await year.inputValue(), '')
+  assert.equal(await adventure.getAttribute('aria-pressed'), 'false')
   assert.equal(reads().length, initial, 'Filtering the category list and cancelling a custom year does not fetch a catalogue page')
   const selected = await year.locator('option').nth(1).getAttribute('value')
   const selectedSource = await page.locator('[data-online-source]').inputValue()
   const selectedPage = response => {
     const url = new URL(response.url())
     return url.pathname === '/api/online/catalog/browse' && url.searchParams.get('source_id') === selectedSource
-      && url.searchParams.get('page') === '1' && url.searchParams.get('year') === selected
+      && url.searchParams.get('page') === '1' && url.searchParams.get('year') === selected && url.searchParams.get('category_id') === '12'
   }
-  const filtered = page.waitForResponse(selectedPage)
   await year.selectOption(selected)
+  await adventure.click()
+  assert.equal(await adventure.getAttribute('aria-pressed'), 'true')
+  assert.equal(reads().length, initial, 'Selecting category and year only edits the draft')
+  assert.ok(await dialog.evaluate(el => [...el.querySelectorAll('*')].every(child => child.scrollWidth <= child.clientWidth + 1 || !child.clientWidth)))
+  if (width <= 700) assert.ok(await dialog.locator('button, input, select').evaluateAll(nodes => nodes.every(node => {
+    const rect = node.getBoundingClientRect()
+    return rect.width >= 44 && rect.height >= 44
+  })), 'The filter dialog keeps finger-sized controls')
+  await capture(page, 'filters', width)
+  const filtered = page.waitForResponse(selectedPage)
+  await apply.click()
   await (await filtered).finished()
   await dialog.waitFor({ state: 'hidden' })
   await settle(page)
-  assert.equal(await trigger.locator('[data-online-selected-year]').textContent(), ' · ' + selected)
+  const removeYear = page.getByRole('button', { name: '移除筛选：' + selected + ' 年' })
+  const removeCategory = page.getByRole('button', { name: '移除筛选：电影 / 冒险片' })
+  await removeYear.waitFor()
+  await removeCategory.waitFor()
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+  await capture(page, 'filters-applied', width)
+  await touchTargets(page, width)
   assert.equal(reads().length, initial + 1)
   assert.equal(reads().at(-1).query.year, selected)
   assert.equal(await page.locator('#online-query').inputValue(), draft)
@@ -309,6 +333,24 @@ async function checkPhoneFilters(page) {
   assert.equal(reads().length, initial + 2, 'One refresh sends one catalogue request')
   assert.equal(reads().at(-1).query.year, selected)
   assert.ok(await page.locator('[data-online-refresh] [data-online-checked-at]').isVisible())
+  await trigger.click()
+  await year.selectOption('')
+  await dialog.getByRole('button', { name: '不限分类' }).click()
+  await dialog.getByRole('button', { name: '取消', exact: true }).click()
+  await removeCategory.waitFor()
+  await removeYear.waitFor()
+  assert.equal(reads().length, initial + 2)
+  await removeYear.click()
+  await settle(page)
+  assert.equal(reads().at(-1).query.category_id, '12')
+  assert.ok(!reads().at(-1).query.year)
+  await removeCategory.click()
+  await settle(page)
+  assert.equal(await removeCategory.count(), 0)
+  await page.locator('[data-online-channel="1"]').click()
+  await removeCategory.waitFor()
+  assert.equal(await page.locator('#online-query').inputValue(), draft)
+  report.checks.push({ width, checks: ['category and year apply together', 'invalid custom year', 'cancel preserves filters', 'remove one filter', 'remember last child and draft title'] })
 }
 async function paint(page) { await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))) }
 async function go(page, base, route = '/online') { await page.goto(base + route); await page.locator('.online-page').waitFor(); await settle(page) }
@@ -710,7 +752,7 @@ try {
       continue
     }
     await touchTargets(page, width)
-    if (!baseline && width <= 700) await checkPhoneFilters(page)
+    if (!baseline) await checkFilters(page, width)
     if (!baseline) assert.equal(await page.locator('[data-online-continue-row] [data-online-state-item]').count(), 12)
     state.delay = 'browse'
     await page.goto(base + '/online')

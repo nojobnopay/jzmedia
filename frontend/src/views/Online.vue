@@ -22,36 +22,24 @@
           <nav class="online-channels" aria-label="内容频道">
             <JzButton v-if="categories.length" :aria-pressed="!channelId && !loadedQuery" :disabled="searching && !searchProgress" data-online-channel="" @click="selectChannel('')">发现</JzButton>
             <JzButton v-for="channel in mainChannels" :key="channel.id" :data-online-channel="channel.id" :data-online-category="!channel.children.length ? channel.id : undefined" :aria-pressed="channelId === channel.id && (!loadedQuery || canSearchFilters)" :disabled="filtersDisabled" @click="selectChannel(channel.id)">{{ channel.label }}</JzButton>
-            <JzButton ref="categoriesTrigger" variant="ghost" icon="filter" data-online-categories-open :aria-expanded="categoriesOpen" @click="openCategories"><span class="online-class-label-wide">全部分类</span><span class="online-class-label-narrow">{{ canFilterYear ? '筛选' : '分类' }}<strong v-if="year" data-online-selected-year> · {{ year }}</strong></span></JzButton>
+            <JzButton id="online-filters" variant="ghost" icon="filter" data-online-categories-open aria-haspopup="dialog"
+              :aria-expanded="categoriesOpen" :disabled="searchFiltersUnavailable" @click="openCategories">筛选</JzButton>
           </nav>
           <div v-if="selectedChannel?.children.length" class="online-subcategories" role="group" :aria-label="selectedChannel.label + '分类'">
             <JzButton :data-online-category="selectedChannel.id" :aria-pressed="categoryId === selectedChannel.id" :disabled="filtersDisabled" @click="selectCategory(selectedChannel.id, committedQuery ? 'descendants' : 'exact')">{{ selectedChannel.name }}{{ committedQuery && canSearchFilters ? '全部' : '综合条目' }}</JzButton>
             <JzButton v-for="category in quickCategories" :key="category.id" :data-online-category="category.id" :aria-pressed="categoryId === category.id" :disabled="filtersDisabled" @click="selectCategory(category.id)">{{ category.name }}</JzButton>
             <JzButton v-if="selectedChannel.children.length > quickCategories.length" variant="ghost" @click="openCategories">更多分类</JzButton>
           </div>
-          <p v-if="categoryId" class="online-category-current" data-online-category-current>{{ selectedChannel?.label }}<span v-if="selectedCategoryName && selectedCategoryName !== selectedChannel?.label"> / {{ selectedCategoryName }}</span></p>
-          <p v-if="!committedQuery && selectedChannel?.children.length && categoryId === selectedChannel.id" class="online-category-hint">综合条目与细分类分别浏览，可选择下方的具体分类。</p>
         </section>
         <p v-if="searchFiltersUnavailable" class="online-category-hint" data-online-search-filter-unavailable>当前视频源暂未开放搜索结果筛选；清除搜索词后可浏览分类与年份。</p>
-        <OnlineYearFilter v-if="canFilterYear && !categoriesOpen" class="online-year-inline" v-model:custom-year="customYear" :year-choice="yearChoice" :recent-years="recentYears" :custom-year-error="customYearError" :disabled="filtersDisabled" @choose="chooseYear" @apply="applyCustomYear" @edit="customYearError = ''" />
-        <JzDialog v-if="categoriesOpen" :title="canFilterYear ? '筛选内容' : '选择内容分类'" size="large" @close="closeCategories">
-          <div class="online-class-dialog" data-online-categories-dialog>
-            <OnlineYearFilter v-if="canFilterYear" v-model:custom-year="customYear" :year-choice="yearChoice" :recent-years="recentYears" :custom-year-error="customYearError" :disabled="filtersDisabled" @choose="chooseYear" @apply="applyCustomYear" @edit="customYearError = ''" />
-            <template v-if="categories.length">
-              <p class="online-scope">{{ committedQuery && canSearchFilters ? '在搜索结果中筛选分类，大类包含全部子分类。' : '选择具体分类查看内容，综合条目与细分类分别浏览。' }}</p>
-              <JzField id="online-category-query" label="查找分类"><template #default="field"><input :id="field.id" v-model="categoryQuery" maxlength="80" autocomplete="off" placeholder="输入分类名称" data-online-category-query /></template></JzField>
-              <JzButton :aria-pressed="!categoryId" :disabled="filtersDisabled" @click="selectDialogCategory('')">不限分类</JzButton>
-              <EmptyState v-if="!dialogChannels.length" state="no-results" title="没有匹配的分类" text="换个分类名称试试。" />
-              <section v-for="channel in dialogChannels" :key="channel.id" class="online-class-group" :aria-label="channel.name">
-                <h3>{{ channel.name }}</h3>
-                <div class="online-class-options" role="group" :aria-label="channel.name + '分类'">
-                  <JzButton v-if="channel.showRoot" :data-online-category="channel.id" :aria-pressed="categoryId === channel.id" :disabled="filtersDisabled" @click="selectDialogCategory(channel.id, committedQuery ? 'descendants' : 'exact')">{{ categoryTree.channels.find(value => value.id === channel.id)?.children.length ? channel.name + (committedQuery && canSearchFilters ? '全部' : '综合条目') : channel.name }}</JzButton>
-                  <JzButton v-for="category in channel.children" :key="category.id" :data-online-category="category.id" :aria-pressed="categoryId === category.id" :disabled="filtersDisabled" @click="selectDialogCategory(category.id)">{{ category.name }}</JzButton>
-                </div>
-              </section>
-            </template>
-          </div>
-        </JzDialog>
+        <OnlineYearFilter v-if="canFilterYear && !categoriesOpen" :key="sourceId" class="online-year-inline" :year="year"
+          :disabled="filtersDisabled" @apply="selectCategory(categoryId, searchCategoryScope, $event)" />
+        <BrowseFilterSummary class="online-filter-summary" :chips="filterChips" fallback-id="online-filters" :inert="filtersDisabled || undefined"
+          :data-online-category-current="categoryId ? '' : undefined" @remove="removeFilter" @clear="selectCategory('', 'exact', '')" />
+        <p v-if="!committedQuery && selectedChannel?.children.length && categoryId === selectedChannel.id" class="online-category-hint">综合条目与子分类分别显示，打开“筛选”可选择子分类。</p>
+        <OnlineFilterDialog v-if="categoriesOpen" :tree="categoryTree" :category-id="categoryId" :year="year"
+          :can-filter-year="canFilterYear" :searching="!!committedQuery && canSearchFilters"
+          :disabled="filtersDisabled" @close="categoriesOpen = false" @apply="applyDialogFilters" />
         <p v-if="selectedSource?.provider === 'open_catalog'" class="online-discovery-note">Blender 开放影片</p>
         </div>
         <div v-if="detailLoading"><JzButton variant="ghost" icon="arrow-left" @click="backToResults">{{ detailReturnLabel }}</JzButton><OnlineSkeleton variant="detail" label="正在加载详情" /></div>
@@ -70,11 +58,13 @@
           <div class="online-detail-actions">
             <JzButton variant="primary" icon="play" data-online-primary-play :data-online-detail-resume="primaryIsResume ? '' : undefined" :disabled="!primaryEntry || itemStateLoading || starting || nextLoading || cacheContext && !enabled" :loading="itemStateLoading || starting" @click="play(primaryEntry)">{{ primaryPlayLabel }}</JzButton>
             <JzButton :data-online-favorite="detail.item.id" :icon="itemState?.favorite ? 'heart-filled' : 'heart'" :disabled="!itemState || mutationBusy.has(detail.item.id)" @click="favoriteDetail">{{ itemState?.favorite ? '取消收藏' : '收藏' }}</JzButton>
-            <JzButton v-if="detail.item.kind === 'tv' && selectedLine" icon="download" :disabled="starting || nextLoading || !enabled" data-online-cache-create @click="openCacheDialog">缓存剧集</JzButton>
+            <JzButton v-if="selectedLine || isMovie" icon="download" :disabled="itemStateLoading || starting || nextLoading || !enabled || isMovie && !movieEntry" data-online-cache-create @click="openCacheDialog">
+              {{ movieCache ? '查看本地缓存' : isMovie ? '缓存电影' : '缓存剧集' }}
+            </JzButton>
           </div>
           </header>
-          <p v-if="detailCached" class="online-scope" data-online-cache-detail-note>本地缓存 · 资料与集序来自保存时的快照。
-            <JzButton variant="ghost" :disabled="!enabled || starting || nextLoading" data-online-live-episodes @click="openNetworkEpisodes()">联网查看分集</JzButton>
+          <p v-if="detailCached" class="online-scope" data-online-cache-detail-note>本地缓存 · {{ isMovie ? '资料与线路' : '资料与集序' }}来自保存时的快照。
+            <JzButton variant="ghost" :disabled="!enabled || starting || nextLoading" data-online-live-episodes @click="openNetworkEpisodes()">{{ isMovie ? '联网查看线路' : '联网查看分集' }}</JzButton>
             <JzButton variant="ghost" icon="refresh" @click="refreshDetailCache">刷新缓存状态</JzButton>
             <span v-if="cacheRefreshError" role="status">{{ cacheRefreshError }}</span>
           </p>
@@ -84,7 +74,7 @@
             <JzButton v-if="lastEntry.identity.line_id !== lineId" variant="ghost" data-online-detail-locate-last :disabled="starting || itemStateLoading || nextLoading" @click="locateLastEntry">定位上次观看</JzButton>
           </p>
           <p v-else-if="itemStateLoading" class="online-scope online-loading-label" data-online-detail-state-loading role="status"><Spinner :size="16" />正在读取观看记录…</p>
-          <p v-if="selectedLine && !primaryEntry && !itemStateLoading" class="online-scope" data-online-no-playable role="status">当前线路暂无可直接播放的内容，请选择其他{{ detail.lines.length > 1 ? '线路' : '视频源' }}。</p>
+          <p v-if="selectedLine && !primaryEntry && !itemStateLoading" class="online-scope" data-online-no-playable role="status">当前线路暂无可直接播放或缓存的内容，请选择其他{{ detail.lines.length > 1 ? '线路' : '视频源' }}。</p>
           <div v-if="needsHostUpdate || detailPosterBlocked" class="online-host-help" data-online-host-help role="status">
             <p>{{ needsHostUpdate ? (detailPosterBlocked ? '部分分集和海报使用的主机尚未获准访问。' : '此来源使用了尚未允许的播放主机。') : '这张海报使用的图片主机尚未获准访问。' }}</p>
             <JzButton data-online-host-repair @click="openHostDialog(false)">{{ needsHostUpdate ? '检查媒体主机' : '检查海报主机' }}</JzButton>
@@ -93,7 +83,7 @@
             <h3 v-if="detail.lines.length">播放线路</h3>
             <div v-if="detail.lines.length" class="online-lines" role="group" aria-label="播放线路"><JzButton v-for="line in detail.lines" :key="line.id" :data-online-line="line.id" :aria-pressed="line.id === lineId" @click="selectLine(line.id)">{{ line.label }}</JzButton></div>
             <OnlineEpisodes v-if="selectedLine" ref="episodePicker" :item-key="detail.item.id" :line-id="lineId" :kind="detail.item.kind" :entries="selectedLine.entries" :cache-entries="detailCacheEntries" :playback-disabled="cacheContext && !enabled" :busy="starting || itemStateLoading || nextLoading" :current-identity="playing?.identity || null" :last-identity="lastEntry?.identity || null" :reason-label="unsupportedReason" @play="play($event)" />
-            <EmptyState v-else state="empty" title="此来源暂无可播放线路" text="选择其他来源或稍后重新查询。" />
+            <EmptyState v-else state="empty" title="此来源暂无可播放线路" :text="isMovie ? '无法缓存这部电影，请选择其他视频源或稍后重新查询。' : '选择其他来源或稍后重新查询。'" />
             <label v-if="detail.item.kind === 'tv'" class="online-autoplay"><input v-model="autoplay" type="checkbox" data-online-autoplay @change="autoplayChanged" />自动播放下一集（当前浏览器）</label>
             <p v-if="detail.item.kind === 'tv'" class="online-scope online-autoplay-note">只按当前来源和线路的原始顺序连续播放，不跳过片尾，不跨季。</p>
           </section>
@@ -131,7 +121,7 @@
     <OnlineHostDialog v-if="hostDialog && safeMode && !playing" :key="hostDialog.key" :source-id="hostDialog.source" :external-id="hostDialog.externalId" :title="hostDialog.title" :source-name="hostDialog.sourceName" :posters-only="hostDialog.postersOnly" :from-results="hostDialog.fromResults" :current="hostDialogCurrent" :refresh="refreshHostView" @close="closeHostDialog" />
     <OnlinePlayerModal v-if="playing" ref="onlinePlayer" :key="playing.key" :online-identity="playing.identity" :title="playing.title" :initial-position="playing.position" :cache-only="playing.local" :prepared-playback="playing.prepared" :prepare-session="playing.prepareSession" :switch-source="playing.switchSource" @close="playing.close" @failure="playing.failure" @progress="playing.progress" @ended="playing.ended" />
     <OnlineCacheDialog v-if="cacheDialog && detail && selectedLine && safeMode" :key="detail.item.id + lineId" :detail="detail" :line="selectedLine" :entries="detailCacheEntries" @close="cacheDialog = false" @created="cacheCreated" />
-    <JzDialog v-if="networkPrompt && safeMode" title="此集尚未缓存" :busy="starting" @close="networkPrompt = null"><p>“{{ networkPrompt.label }}”没有完整的本地缓存。是否连接视频源在线播放？</p><p v-if="networkError" class="online-cache-error" role="alert">{{ networkError }}</p><template #footer><JzButton :disabled="starting" @click="networkPrompt = null">暂不播放</JzButton><JzButton variant="primary" :loading="starting" :disabled="starting" data-online-cache-network-confirm @click="playFromNetwork">联网播放</JzButton></template></JzDialog>
+    <JzDialog v-if="networkPrompt && safeMode" :title="isMovie ? '此线路尚未缓存' : '此集尚未缓存'" :busy="starting" @close="networkPrompt = null"><p>“{{ isMovie ? selectedLine?.label : networkPrompt.label }}”没有完整的本地缓存。是否连接视频源在线播放？</p><p v-if="networkError" class="online-cache-error" role="alert">{{ networkError }}</p><template #footer><JzButton :disabled="starting" @click="networkPrompt = null">暂不播放</JzButton><JzButton variant="primary" :loading="starting" :disabled="starting" data-online-cache-network-confirm @click="playFromNetwork">联网播放</JzButton></template></JzDialog>
   </div>
 </template>
 
@@ -147,13 +137,15 @@ import { createOnlineStateClient, createOnlineProgressWriter, loadOnlineAutoplay
 import { onlineArtworkPath } from '../onlineArtwork.js'
 import { isChildren, registerViewingPlaybackCleanup, viewing } from '../viewing.js'
 import { onlineBrowseMemory, onlineBrowseScope, clearOnlineBrowse, captureOnlinePosition, restoreOnlinePosition, ONLINE_BROWSE_FRESH_MS, ONLINE_BROWSE_NAVIGATION_MS, onlineBrowseResponseEqual } from '../onlineBrowse.js'
-import { onlineCategoryTree, visibleOnlineChannels, onlineCategoryLabel, onlineChannelCategory, visibleOnlineCategories, filterOnlineChannels, validOnlineYear } from '../onlineCategories.js'
+import { onlineCategoryTree, visibleOnlineChannels, onlineCategoryLabel, onlineChannelCategory, visibleOnlineCategories, validOnlineYear } from '../onlineCategories.js'
 import { fmtTime as fmt } from '../playerLabels.js'
 import EmptyState from '../components/EmptyState.vue'
 import BrowseToolbar from '../components/BrowseToolbar.vue'
 import OnlineContinueRow from '../components/OnlineContinueRow.vue'
 import OnlineRecordsView from '../components/OnlineRecordsView.vue'
 import OnlineSkeleton from '../components/OnlineSkeleton.vue'
+import BrowseFilterSummary from '../components/BrowseFilterSummary.vue'
+import OnlineFilterDialog from '../components/OnlineFilterDialog.vue'
 import OnlineYearFilter from '../components/OnlineYearFilter.vue'
 import OnlineBrowseResults from '../components/OnlineBrowseResults.vue'
 import Spinner from '../components/Spinner.vue'
@@ -167,7 +159,7 @@ import OnlineEpisodes from '../components/OnlineEpisodes.vue'
 import MediaOverview from '../components/MediaOverview.vue'
 import OnlineHostDialog from '../components/OnlineHostDialog.vue'
 import { createOnlineHostReminders } from '../onlineHosts.js'
-import { createOnlineCacheClient, onlineCachedEntry, onlineCacheError } from '../onlineCache.js'
+import { createOnlineCacheClient, onlineCachedEntry, onlineCacheError, onlineCacheMovieEntry } from '../onlineCache.js'
 import OnlineCacheView from '../components/OnlineCacheView.vue'
 import OnlineCacheDialog from '../components/OnlineCacheDialog.vue'
 import '../styles/online.css'
@@ -190,10 +182,8 @@ const loadedCategoryId = ref(''), browseRoot = ref(null)
 const searchProgress = ref(null), committedQuery = ref('')
 const searchCategoryScope = ref('exact'), loadedCategoryScope = ref('exact')
 const channelId = ref(''), loadedChannelId = ref(''), channelSelections = ref({})
-const year = ref(''), loadedYear = ref(''), yearChoice = ref(''), customYear = ref(''), customYearError = ref('')
-const categoriesOpen = ref(false), categoriesTrigger = ref(null)
-const categoryQuery = ref('')
-const recentYears = Array.from({ length: 6 }, (_, index) => String(new Date().getFullYear() - index))
+const year = ref(''), loadedYear = ref('')
+const categoriesOpen = ref(false)
 const posterGeneration = ref(0)
 const checkingUpdates = ref(false), hasUpdates = ref(false), applyingUpdates = ref(false), updateCheckError = ref(''), checkedAt = ref(0)
 const checkedTime = computed(() => checkedAt.value ? new Date(checkedAt.value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')
@@ -223,8 +213,16 @@ const categoryTree = computed(() => onlineCategoryTree(categories.value))
 const mainChannels = computed(() => visibleOnlineChannels(categoryTree.value, channelId.value))
 const selectedChannel = computed(() => categoryTree.value.channels.find(channel => channel.id === channelId.value))
 const quickCategories = computed(() => visibleOnlineCategories(selectedChannel.value, categoryId.value))
-const dialogChannels = computed(() => filterOnlineChannels(categoryTree.value, categoryQuery.value))
 const selectedCategoryName = computed(() => categorySelectionLabel(categoryId.value, searchCategoryScope.value))
+const filterChips = computed(() => {
+  const chips = []
+  if (categoryId.value) {
+    const channel = selectedChannel.value?.label, name = selectedCategoryName.value || '所选分类'
+    chips.push({ key: 'category', value: categoryId.value, label: channel && channel !== name ? channel + ' / ' + name : name })
+  }
+  if (year.value) chips.push({ key: 'year', value: year.value, label: year.value + ' 年' })
+  return chips
+})
 const loadedCategoryName = computed(() => categorySelectionLabel(loadedCategoryId.value, loadedCategoryScope.value) || (loadedCategoryId.value ? '所选分类' : ''))
 const canBrowse = computed(() => selectedSource.value?.capabilities?.browse || selectedSource.value?.provider === 'open_catalog')
 const canSearch = computed(() => !!sourceId.value && (query.value.trim().length > 0 || canBrowse.value))
@@ -232,6 +230,9 @@ const selectedLine = computed(() => {
   const line = detail.value?.lines.find(line => line.id === lineId.value)
   return line && detailCached.value ? { ...line, entries: line.entries.map(entry => onlineCachedEntry(detailCacheEntries.value, entry.identity)?.state === 'ready' ? { ...entry, supported: true, reason: '' } : entry) } : line
 })
+const isMovie = computed(() => detail.value?.item.kind === 'movie')
+const movieEntry = computed(() => onlineCacheMovieEntry(detail.value, selectedLine.value))
+const movieCache = computed(() => movieEntry.value && onlineCachedEntry(detailCacheEntries.value, movieEntry.value.identity))
 const needsHostUpdate = computed(() => !detailCached.value && detail.value?.lines.some(line => line.entries.some(entry => ['host_not_allowed', 'target_host_not_allowed'].includes(entry.reason))))
 const detailPosterBlocked = computed(() => !detailCached.value && detail.value?.poster_host_blocked === true)
 const lastQuery = ref({ page: 1, query: '' })
@@ -459,7 +460,13 @@ async function refreshDetailCache() {
       ? '此节目的缓存已删除。' : '暂时无法刷新缓存状态，仍显示上次读取的结果。'
   }
 }
-async function openCacheDialog() { const turn = generation, line = lineId.value; await refreshDetailCache(); if (current(turn) && enabled.value && line === lineId.value && detail.value && selectedLine.value) cacheDialog.value = true }
+async function openCacheDialog() {
+  if (movieCache.value) return router.push({ path: '/online', query: surfaceQuery('cache') })
+  const turn = generation, line = lineId.value
+  await refreshDetailCache()
+  if (current(turn) && enabled.value && line === lineId.value && detail.value && selectedLine.value
+      && !playing.value && !starting.value && !networkPrompt.value) cacheDialog.value = true
+}
 function cacheStatus(value) { enabled.value = value; if (!value) { cacheDialog.value = false; networkPrompt.value = null } }
 function rememberCacheList(value) {
   lastCacheList.value = value?.items.length ? value : null
@@ -479,7 +486,7 @@ async function openNetworkEpisodes(wanted = null) {
     if (!current(turn) || intent !== playIntent || !enabled.value || networkPrompt.value !== wanted || !value) return
     if (value.item.id !== item.id || value.item.source_id !== item.source_id) throw new Error('unexpected catalogue item')
     const entry = wanted && findEntry(value, wanted.identity)
-    if (wanted && !entry) { networkError.value = '当前来源已无法播放此集，请选择其他线路。'; return }
+    if (wanted && !entry) { networkError.value = '当前来源已无法播放此内容，请选择其他线路。'; return }
     applyCatalogueDetail(value); detailCached.value = false; networkPrompt.value = null
     if (entry) {
       lineId.value = entry.identity.line_id; starting.value = false
@@ -490,7 +497,7 @@ async function openNetworkEpisodes(wanted = null) {
   } catch (problem) {
     if (current(turn) && intent === playIntent && networkPrompt.value === wanted) {
       if (wanted) networkError.value = onlineCatalogError(problem)
-      else stateNotice.value = '联网读取分集失败，仍显示缓存分集。' + onlineCatalogError(problem)
+      else stateNotice.value = (isMovie.value ? '联网读取线路失败，仍显示缓存线路。' : '联网读取分集失败，仍显示缓存分集。') + onlineCatalogError(problem)
     }
   }
   finally { if (current(turn) && intent === playIntent) starting.value = false }
@@ -498,6 +505,7 @@ async function openNetworkEpisodes(wanted = null) {
 async function syncRoute() {
   const query = { ...route.query }, key = routeKey(query)
   if (handledRoute === key || !safeMode.value) return
+  categoriesOpen.value = false
   const ticket = ++navigationGeneration
   if (query.view === 'cache') {
     handledRoute = key
@@ -787,9 +795,6 @@ function availabilityReason(reason) { return reason === 'online_source_disabled'
 function textValues(values) { return Array.isArray(values) ? [...new Set(values.filter(value => typeof value === 'string' && value))].slice(0, 32) : [] }
 function setYear(value) {
   year.value = canFilterYear.value && validOnlineYear(value) ? value : ''
-  yearChoice.value = !year.value || recentYears.includes(year.value) ? year.value : 'custom'
-  customYear.value = year.value
-  customYearError.value = ''
 }
 function syncChannel() {
   channelId.value = categoryTree.value.rootByCategory.get(categoryId.value) || channelId.value
@@ -848,7 +853,7 @@ function resetBrowse() {
   categoryScope = ''; stopProgressPolling()
   searchProgress.value = null; committedQuery.value = ''; searchCategoryScope.value = loadedCategoryScope.value = 'exact'
   results.value = []; categories.value = []; categoryId.value = loadedCategoryId.value = ''; loadedQuery.value = ''
-  channelId.value = loadedChannelId.value = ''; channelSelections.value = {}; categoriesOpen.value = false; categoryQuery.value = ''
+  channelId.value = loadedChannelId.value = ''; channelSelections.value = {}; categoriesOpen.value = false
   setYear(''); loadedYear.value = ''
   searched.value = false; searchError.value = ''; searching.value = false; page.value = pageCount.value = 1; total.value = 0
   loadedAt = 0; browsePosition = null; positionIntent++
@@ -978,10 +983,10 @@ function sourceChanged(discover = true, navigationTicket = null) {
   resetBrowse()
   if (discover) void loadSources(sourceId.value)
 }
-function selectCategory(id, scope = 'exact') {
-  if (filtersDisabled.value || id === categoryId.value && scope === searchCategoryScope.value && searched.value) return
+function selectCategory(id, scope = 'exact', selectedYear = year.value) {
+  if (filtersDisabled.value || id === categoryId.value && scope === searchCategoryScope.value && selectedYear === year.value && searched.value) return
   rememberBrowse()
-  categoryId.value = id; searchCategoryScope.value = scope; syncChannel()
+  categoryId.value = id; searchCategoryScope.value = scope; syncChannel(); setYear(selectedYear)
   if (committedQuery.value && canSearchFilters.value) void search(1, committedQuery.value, { filter: true })
   else void search(1, '')
 }
@@ -997,28 +1002,17 @@ function selectChannel(id) {
   if (committedQuery.value && canSearchFilters.value) selectCategory(id, 'descendants')
   else selectCategory(onlineChannelCategory(channel, channelSelections.value[id]))
 }
-function selectDialogCategory(id, scope = 'exact') {
-  if (filtersDisabled.value) return
-  closeCategories()
-  selectCategory(id, scope)
+function openCategories() {
+  if (!searchFiltersUnavailable.value) categoriesOpen.value = true
 }
-function openCategories() { categoryQuery.value = ''; categoriesOpen.value = true }
-function closeCategories() { setYear(year.value); categoriesOpen.value = false }
-function chooseYear(value) {
-  customYearError.value = ''
-  if (filtersDisabled.value) return
-  if (value === 'custom') { yearChoice.value = 'custom'; customYear.value = year.value; return }
-  if (!canFilterYear.value || !validOnlineYear(value)) return
+function applyDialogFilters(id, value) {
   categoriesOpen.value = false
-  if (value === year.value) { setYear(value); return }
-  rememberBrowse(); setYear(value)
-  if (committedQuery.value && canSearchFilters.value) void search(1, committedQuery.value, { filter: true })
-  else void search(1, '')
+  const root = categoryTree.value.channels.some(channel => channel.id === id)
+  selectCategory(id, committedQuery.value && root ? 'descendants' : 'exact', value)
 }
-function applyCustomYear() {
-  if (!canFilterYear.value || filtersDisabled.value) return
-  if (!customYear.value || !validOnlineYear(customYear.value)) { customYearError.value = '请输入 1000 至 9999 的四位年份'; return }
-  chooseYear(customYear.value)
+function removeFilter(chip) {
+  if (chip.key === 'category') selectCategory('')
+  else selectCategory(categoryId.value, searchCategoryScope.value, '')
 }
 function retryResults() {
   const attempt = lastQuery.value
@@ -1262,13 +1256,15 @@ async function openDetail(externalId, options = {}) {
     if (!current(turn) || !navigationCurrent(navigation) || !response) return
     if (cached) applyCacheSnapshot(cached)
     else applyCatalogueDetail(response)
-    lineId.value = detail.value.lines?.find(line => line.entries.some(entry => entry.supported && entry.identity))?.id || detail.value.lines?.[0]?.id || ''
+    const cachedMovie = isMovie.value ? cached?.entries.find(entry => entry.state === 'ready') : null
+    lineId.value = cachedMovie?.identity.line_id || detail.value.lines?.find(line => line.entries.some(entry => entry.supported && entry.identity))?.id || detail.value.lines?.[0]?.id || ''
     detailLoading.value = false
     void showDetailTop(turn)
     if (options.prepared) itemState.value = options.prepared.state
     else await readItemState(response, turn)
     if (!current(turn) || !navigationCurrent(navigation)) return
-    if (!lineSelectionIntent && resumeEntry.value) lineId.value = resumeEntry.value.identity.line_id
+    if (!lineSelectionIntent && resumeEntry.value && (!cachedMovie || options.resume
+        || onlineCachedEntry(cached.entries, resumeEntry.value.identity)?.state === 'ready')) lineId.value = resumeEntry.value.identity.line_id
     if (!options.resume || lineSelectionIntent) return
     if (options.itemId && options.itemId !== response.item.id) { stateNotice.value = '来源内容已变化，请在详情中重新选择。'; return }
     const entry = findEntry(response, options.identity)
@@ -1578,7 +1574,7 @@ watch(() => viewing.suspended, suspended => {
     closeHostDialog(false)
     cancelRelated(true)
     cacheDetailClient.cancel(); cacheNextClient.cancel(); cacheDialog.value = false; networkPrompt.value = null
-    categoriesOpen.value = false; categoryQuery.value = ''
+    categoriesOpen.value = false
     // Verification temporarily hides content. It does not revoke an otherwise
     // unchanged session or discard the selected detail and active player.
     if (!detail.value && !detailLoading.value && !detailError.value) browsePosition = captureOnlinePosition(browseRoot.value) || browsePosition

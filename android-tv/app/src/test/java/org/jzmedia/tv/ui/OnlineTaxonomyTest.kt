@@ -29,16 +29,18 @@ class OnlineTaxonomyTest {
             OnlineCategory("blank", "  ")))
         assertEquals(listOf("one", "two"), tree.categories.map { it.id })
         assertEquals(listOf("one", "two"), tree.channels.map { it.id })
-        assertEquals("two", onlineChannelCategory(tree.channels[1]))
+        assertEquals(listOf(OnlineCategoryChoice("two", "剧集")), onlineCategoryChoices(tree.channels[1], false))
         assertEquals("电影", onlineTaxonomyLabel(tree, "one"))
-        assertTrue(onlineVisibleCategories(tree).isEmpty())
+        assertTrue(onlineRootChoices(tree).none { it.hasChildren })
     }
 
     @Test fun sourceAliasesOrderChannelsAndKeepUnknownLateSelectionReachable() {
         val tree = onlineTaxonomy(rows)
-        assertEquals(listOf("电影", "剧集", "动漫", "综艺", "短剧"), onlineVisibleChannels(tree).map { it.label })
-        assertEquals(listOf("movie", "tv", "anime", "variety", "sport"), onlineVisibleChannels(tree, "sport").map { it.id })
+        val choices = onlineRootChoices(tree)
+        assertEquals(listOf("全部分类", "电影", "剧集", "动漫", "综艺", "短剧", "体育赛事"), choices.map { it.label })
+        assertEquals(listOf("", "movie", "tv", "anime", "variety", "short", "sport"), choices.map { it.id })
         assertEquals("电影片", tree.categories.first { it.id == "movie" }.name)
+        assertEquals(listOf("movie", "tv", "short"), choices.filter { it.hasChildren }.map { it.id })
     }
 
     @Test fun descendantsAndRealParentEntriesHaveAccurateLabelsAndStableRequests() {
@@ -46,33 +48,40 @@ class OnlineTaxonomyTest {
         val tv = tree.channels.first { it.id == "tv" }
         assertEquals(listOf("domestic", "special"), tv.children.map { it.id })
         assertEquals("tv", tree.rootByCategory["special"])
-        assertEquals("连续剧综合条目", onlineTaxonomyLabel(tree, "tv"))
-        assertEquals("特别篇", onlineTaxonomyLabel(tree, "special"))
-        assertEquals("domestic", onlineChannelCategory(tv))
-        assertEquals("special", onlineChannelCategory(tv, "special"))
-        assertEquals("tv", onlineChannelCategory(tv, "tv"))
-        assertEquals("domestic", onlineChannelCategory(tv, "action"))
-        assertEquals(listOf("tv", "domestic", "special"), onlineAllCategoriesForChannel(tree, "tv").map { it.id })
+        val choices = onlineCategoryChoices(tv, false)
+        assertEquals(listOf("domestic", "special", "tv"), choices.map { it.id })
+        assertEquals(listOf("国产剧", "国产剧 / 特别篇", "连续剧综合条目"), choices.map { it.label })
+        assertEquals("剧集 / 国产剧 / 特别篇", onlineCategoryButtonLabel(tree, "special", false))
+        assertEquals("连续剧综合条目", onlineCategoryButtonLabel(tree, "tv", false))
+        assertEquals("剧集 / 全部子分类", onlineCategoryButtonLabel(tree, "tv", true))
+        assertEquals(listOf("tv", "domestic", "special"), onlineCategoryChoices(tv, true).map { it.id })
+        assertEquals("全部子分类", onlineCategoryChoices(tv, true).first().label)
     }
 
-    @Test fun allViewBalancesActualChildrenAcrossChannels() {
+    @Test fun resetAndFlatCategoriesCanApplyWithoutEnteringTheSecondColumn() {
         val tree = onlineTaxonomy(rows)
-        assertEquals(listOf("action", "domestic", "urban", "comedy", "special"),
-            onlineVisibleCategories(tree).map { it.id })
-        assertTrue(onlineAllCategoriesForChannel(tree).all { original -> rows.any { it.id == original.id } })
-        assertEquals("全部分类", onlineTaxonomyLabel(tree, "does-not-exist"))
+        assertEquals(listOf(OnlineCategoryChoice("", "全部分类")), onlineCategoryChoices(null, false))
+        assertEquals("全部分类", onlineCategoryButtonLabel(tree, "", true))
+        assertEquals("动漫", onlineCategoryButtonLabel(tree, "anime", false))
+        assertEquals("所选分类", onlineCategoryButtonLabel(tree, "unknown", true))
     }
 
-    @Test fun selectedLateChildStaysVisibleAndParentIsAnExplicitEntry() {
+    @Test fun everyChildAndTheRealParentRemainReachableInLongLists() {
         val tree = onlineTaxonomy(listOf(OnlineCategory("root", "电影")) +
-            (1..12).map { OnlineCategory("c$it", "分类$it", "root") })
-        assertEquals(listOf("root", "c1", "c2", "c3", "c4", "c5", "c6", "c12"),
-            onlineVisibleCategories(tree, "root", "c12").map { it.id })
-        assertEquals("c12", onlineVisibleCategories(tree, selectedId = "c12").last().id)
-        assertEquals("电影综合条目", onlineTaxonomyLabel(tree, "root"))
-        assertEquals(13, onlineAllCategoriesForChannel(tree, "root").size)
-        assertTrue(onlineVisibleChannels(tree, limit = 0).isEmpty())
-        assertTrue(onlineVisibleCategories(tree, limit = 0).isEmpty())
+            (1..255).map { OnlineCategory("c$it", "分类$it", "root") })
+        val choices = onlineCategoryChoices(tree.channels.single(), false)
+        assertEquals(256, choices.size)
+        assertEquals("c255", choices[254].id)
+        assertEquals(OnlineCategoryChoice("root", "电影综合条目"), choices.last())
+    }
+
+    @Test fun pickersKeepEveryRootAndEveryChildWithoutRepeatedEntries() {
+        val tree = onlineTaxonomy(rows)
+        for (search in listOf(false, true)) {
+            val ids = tree.channels.flatMap { onlineCategoryChoices(it, search) }.map { it.id }
+            assertEquals(rows.map { it.id }.toSet(), ids.toSet())
+            assertEquals(ids.size, ids.distinct().size)
+        }
     }
 
     @Test fun missingSelfAndCyclicParentsCannotLoseRowsOrLoop() {
@@ -92,6 +101,6 @@ class OnlineTaxonomyTest {
         assertEquals(256, tree.categories.size)
         assertTrue(tree.categories.any { it.id == "id-256" })
         assertFalse(tree.categories.any { it.id == "id-257" })
-        assertEquals(emptyList<OnlineCategory>(), onlineAllCategoriesForChannel(tree, "../../x"))
+        assertEquals("id-256", onlineRootChoices(tree).last().id)
     }
 }

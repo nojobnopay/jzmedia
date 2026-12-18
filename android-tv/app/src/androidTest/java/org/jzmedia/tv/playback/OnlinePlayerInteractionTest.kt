@@ -23,6 +23,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.jzmedia.tv.data.OnlineAlternative
 import org.jzmedia.tv.data.OnlineIdentity
+import org.jzmedia.tv.data.OnlineEpisodeDirection
 
 /** Exercises the production control tree with a synthetic state and no media/network session. */
 @OptIn(ExperimentalTestApi::class)
@@ -89,6 +90,8 @@ class OnlinePlayerInteractionTest {
 
     @Test fun upAndDownRevealControlsWithoutTogglingAndLocalCacheUsesTheSameFocusPolicy() {
         mount(localCache = true)
+        rule.onNodeWithText("上一集").assertDoesNotExist()
+        rule.onNodeWithText("下一集").assertDoesNotExist()
         for (key in listOf(Key.DirectionUp, Key.DirectionDown)) {
             back()
             press(key)
@@ -176,7 +179,7 @@ class OnlinePlayerInteractionTest {
     }
 
     @Test fun completingNextEpisodeLookupDoesNotStealMenuFocus() {
-        state.value = ready().copy(playing = false, playWhenReady = false, ended = true, nextLoading = true)
+        state.value = ready().copy(playing = false, playWhenReady = false, ended = true, episodeLoading = OnlineEpisodeDirection.Next)
         mount()
         rule.onNodeWithText("重新播放").assertIsFocused()
         // The seek actions are disabled after the episode ends.
@@ -186,7 +189,7 @@ class OnlinePlayerInteractionTest {
         press(Key.DirectionDown)
         rule.onNodeWithText("播放速度 · 1.0×").assertIsFocused()
 
-        rule.runOnIdle { state.value = state.value.copy(nextLoading = false) }
+        rule.runOnIdle { state.value = state.value.copy(episodeLoading = null) }
         rule.onNodeWithText("播放速度 · 1.0×").assertIsFocused()
     }
 
@@ -225,7 +228,7 @@ class OnlinePlayerInteractionTest {
     }
 
     @Test fun removingTheFocusedCancelNextActionRecoversToReplay() {
-        state.value = ready().copy(playing = false, playWhenReady = false, ended = true, nextLoading = true)
+        state.value = ready().copy(playing = false, playWhenReady = false, ended = true, episodeLoading = OnlineEpisodeDirection.Next)
         mount()
         press(Key.DirectionRight)
         rule.onNodeWithText("播放设置").assertIsFocused()
@@ -319,7 +322,7 @@ class OnlinePlayerInteractionTest {
         val rows = mutableStateOf(listOf(first))
         var chosen: OnlineAlternative? = null
         mount(alternatives = { rows.value }, switch = { chosen = it })
-        repeat(4) { press(Key.DirectionRight) }
+        repeat(5) { press(Key.DirectionRight) }
         rule.onNodeWithText("切换到 来源一 · 正片").assertIsFocused()
         rule.onRoot().performKeyInput { keyDown(Key.DirectionCenter) }
         rule.runOnIdle { rows.value = listOf(first, fast) }
@@ -344,6 +347,7 @@ class OnlinePlayerInteractionTest {
         val request = OnlinePlaybackRequest(
             OnlineIdentity("src_${"1".repeat(32)}", "itm_${"2".repeat(32)}", "movie"),
             "隔离焦点测试", "focus-fixture", scopeToken = "", localCache = localCache)
+        state.value = state.value.copy(localCache = localCache)
         val actions = OnlinePlayerActions(
             toggle = {
                 toggles++
@@ -354,8 +358,9 @@ class OnlinePlayerInteractionTest {
             skip = { skips += it },
             seek = { seeks += it; state.value = state.value.copy(position = it) },
             retry = { retries++; state.value = ready() },
-            cancelNext = { nextCancellations++; state.value = state.value.copy(nextLoading = false) },
-            playNetworkNext = {},
+            cancelEpisode = { nextCancellations++; state.value = state.value.copy(episodeLoading = null, episode = null) },
+            playNetworkEpisode = {},
+            selectEpisode = {},
             setRate = { state.value = state.value.copy(rate = it) },
             setTrack = { _, _ -> },
             close = { closes++ },

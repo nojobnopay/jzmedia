@@ -37,8 +37,9 @@ class OnlineScreenState(initialSearchTitle: String = "") {
     var searchPage by mutableStateOf(1)
     var categories by mutableStateOf(emptyList<OnlineCategory>())
     var categoryId by mutableStateOf("")
-    var categoryRoot by mutableStateOf("")
-    internal var channelSelections by mutableStateOf(emptyMap<String, String>())
+    // Only confirmed choices outlive the picker. Category IDs are local to a source.
+    private val categoryMemory = mutableMapOf<String, Map<String, String>>()
+    internal val channelSelections get() = categoryMemory[sourceId].orEmpty()
     var year by mutableStateOf("")
     var yearInput by mutableStateOf("")
     internal var loadedSelection by mutableStateOf<OnlineCatalogSelection?>(null)
@@ -139,10 +140,15 @@ class OnlineScreenState(initialSearchTitle: String = "") {
             previous?.browseSupported != selected?.browseSupported ||
             previous?.yearFilterSupported != selected?.yearFilterSupported ||
             previous?.searchFiltersSupported != selected?.searchFiltersSupported)
+        if (old == null || old.scopeToken != value.scopeToken || !value.enabled) categoryMemory.clear()
+        else if (old != value) {
+            val previousSources = old.items.associateBy { it.id }
+            categoryMemory.keys.retainAll(value.items.filter { it.enabled && it == previousSources[it.id] }.map { it.id }.toSet())
+        }
         sources = value
         sourceId = selected?.id.orEmpty()
         if (invalidated) {
-            results = null; searchSession = null; categories = emptyList(); categoryId = ""; categoryRoot = ""; channelSelections = emptyMap()
+            results = null; searchSession = null; categories = emptyList(); categoryId = ""
             year = ""; yearInput = ""; query = pendingSearchTitle.orEmpty(); loadedQuery = ""
             loadedSelection = null; searchPage = 1; searching = false; searchError = ""; cataloguePending = true
             // Local details can arrive before the catalogue sources, including when the source is disabled.
@@ -177,6 +183,20 @@ class OnlineScreenState(initialSearchTitle: String = "") {
     }
     internal fun categorySelection(id: String, scope: String = "exact"): OnlineCatalogSelection =
         OnlineCatalogSelection(sourceId, loadedSelection?.query.orEmpty(), id, year, scope)
+
+    internal fun confirmCategory(tree: OnlineTaxonomy, id: String): OnlineCatalogSelection? {
+        val source = sources?.takeIf { it.enabled }?.items?.firstOrNull { it.id == sourceId && it.enabled } ?: return null
+        val search = loadedSelection?.browsing == false
+        if (!source.browseSupported || search && !source.searchFiltersSupported) return null
+        val root = if (id.isEmpty()) "" else tree.rootByCategory[id] ?: return null
+        val includeChildren = search && tree.channels.any { it.id == id && it.children.isNotEmpty() }
+        val request = categorySelection(id, if (includeChildren) "descendants" else "exact")
+        if (loadedSelection == request) return null
+        categoryId = id
+        if (root.isNotEmpty()) categoryMemory[sourceId] = channelSelections + (root to id)
+        return request
+    }
+
     internal fun yearSelection(value: String): OnlineCatalogSelection =
         OnlineCatalogSelection(sourceId, loadedSelection?.query.orEmpty(), categoryId, value,
             loadedSelection?.categoryScope ?: "exact")
@@ -221,16 +241,16 @@ internal class OnlineSearchExpiryRecovery {
 
 /** A delayed focus request is valid only until the viewer moves focus elsewhere. */
 internal data class OnlineFocusTicket(
-    val version: Long, val memoryKey: String, val memoryRevision: Long, val cacheTransitionMoves: Long? = null
+    val version: Long, val memoryKey: String, val memoryRevision: Long, val transitionMoves: Long? = null
 ) {
     fun isCurrent(version: Long, memoryKey: String, memoryRevision: Long): Boolean =
         this.version == version && this.memoryKey == memoryKey && this.memoryRevision == memoryRevision
 
     fun isCurrent(version: Long, memory: FocusMemory): Boolean {
-        if (cacheTransitionMoves == null) return isCurrent(version, memory.key, memory.revision)
-        if (cacheTransitionMoves != memory.directionalMoves) return false
+        if (transitionMoves == null) return isCurrent(version, memory.key, memory.revision)
+        if (transitionMoves != memory.directionalMoves) return false
         if (isCurrent(version, memory.key, memory.revision)) return true
-        // When the focused cache row or detail control leaves composition, Android can select the top bar.
+        // When the focused result, cache row or detail control leaves composition, Android can select the top bar.
         return this.version == version && memory.key.startsWith("nav:") &&
             memory.revision == memoryRevision + 1
     }
@@ -257,10 +277,11 @@ internal fun onlineCacheListError(error: Throwable): String = when {
 }
 
 internal fun onlineCacheSummary(item: OnlineCacheItem): String = buildString {
-    append("${item.sourceName} · 已缓存 ${item.readyCount} / ${item.totalCount} 集")
+    val unit = if (item.kind == "movie") "条线路" else "集"
+    append("${item.sourceName} · 已缓存 ${item.readyCount} / ${item.totalCount} $unit")
     fun add(state: String, label: String) {
         val count = item.stateCounts[state] ?: 0
-        if (count > 0) append(" · ${count} 集${label}")
+        if (count > 0) append(" · $count $unit$label")
     }
     add("downloading", "下载中")
     add("queued", "排队中")
@@ -301,9 +322,20 @@ internal fun onlineAvailabilityReason(reason: String): String = when (reason) {
     else -> "当前内容暂不可播放，记录仍会保留"
 }
 
+internal val onlineLibrarySections = listOf("favorites" to "收藏", "history" to "观看历史")
+
+internal fun onlineSectionFocus(section: String) =
+    if (onlineLibrarySections.any { it.first == section }) "online:tab:more" else "online:tab:$section"
+
+internal fun onlineYearChoices(current: Int, selected: String): List<Pair<String, String>> {
+    val recent = (0..4).map { (current.coerceIn(1004, 9999) - it).toString() }
+    val years = if (selected.isBlank() || selected in recent) recent else recent + selected
+    return listOf("" to "全部年份") + years.map { it to "${it}年" } + ("other" to "其他年份")
+}
+
 /** Lazy entries have to be brought into composition before their focus can be requested. */
 internal fun onlineFocusItemIndex(state: OnlineScreenState, key: String): Int? {
-    if (key.startsWith("online:tab:") || key in setOf("online:search", "online:query", "online:keyboard", "online:source-button")) return 0
+    if (key.startsWith("online:tab:") || key == "online:search") return 0
     val body = 1 + if (state.notice.isNotBlank()) 1 else 0
     if (state.showingDetail) {
         if (key == "online:retry-detail") return body
@@ -323,10 +355,10 @@ internal fun onlineFocusItemIndex(state: OnlineScreenState, key: String): Int? {
     }
     if (key == "online:retry-sources") return body
     val source = state.sources?.items?.firstOrNull { it.id == state.sourceId }
-    if (key.startsWith("online:root:") || key.startsWith("online:category:") ||
-        key == "online:more-roots" || key == "online:more-categories") return body.takeIf { source?.browseSupported == true &&
+    if (key == "online:source-button") return body.takeIf { source != null }
+    if (key == "online:root") return body.takeIf { source?.browseSupported == true &&
         (state.loadedSelection?.browsing != false || source.searchFiltersSupported) }
-    if (key.startsWith("online:year:")) return body.takeIf { source?.browseSupported == true &&
+    if (key == "online:year") return body.takeIf { source?.browseSupported == true &&
         (if (state.loadedSelection?.browsing == false) source.searchFiltersSupported else source.yearFilterSupported) }
     val result = body + if (source != null) 1 else 0
     if (key == "online:retry-search") return result

@@ -104,6 +104,7 @@
         "more",
         "movie",
         "mute",
+        "new-chat",
         "organize",
         "paste",
         "pause",
@@ -197,6 +198,7 @@
         "more",
         "movie",
         "mute",
+        "new-chat",
         "organize",
         "paste",
         "pause",
@@ -324,6 +326,7 @@
         "more",
         "movie",
         "mute",
+        "new-chat",
         "organize",
         "paste",
         "pause",
@@ -402,6 +405,16 @@
         "watchlist"
       ],
       "reason": "固定导航类型，观看模式入口复用eye图标"
+    },
+    {
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineSearchKeyboard.kt",
+      "expression": "icon",
+      "assets": [
+        "backspace",
+        "trash",
+        "search"
+      ],
+      "reason": "电视在线和直播键盘在宽度足够时为退格、清空和搜索显示图标"
     },
     {
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineScreen.kt",

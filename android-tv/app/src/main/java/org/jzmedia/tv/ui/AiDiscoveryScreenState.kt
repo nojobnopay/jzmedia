@@ -12,6 +12,10 @@ internal sealed interface DiscoveryRequest {
     data class Refresh(val session: String) : DiscoveryRequest
 }
 
+internal fun discoveryInputText(text: String): String =
+    if (text.codePointCount(0, text.length) <= DISCOVERY_QUERY_LIMIT) text
+    else text.substring(0, text.offsetByCodePoints(0, DISCOVERY_QUERY_LIMIT))
+
 /** One route owns this state in memory, including while a result detail is on top. */
 internal class AiDiscoveryScreenState(var launchInput: Boolean = true) {
     var draft by mutableStateOf("")
@@ -36,8 +40,7 @@ internal class AiDiscoveryScreenState(var launchInput: Boolean = true) {
     private var restoreSession: String? = null
 
     fun change(text: String) {
-        val count = text.codePointCount(0, text.length)
-        draft = if (count <= DISCOVERY_QUERY_LIMIT) text else text.substring(0, text.offsetByCodePoints(0, DISCOVERY_QUERY_LIMIT))
+        draft = discoveryInputText(text)
     }
 
     fun editLast() {

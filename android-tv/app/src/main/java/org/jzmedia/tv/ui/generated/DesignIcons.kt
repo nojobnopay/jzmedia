@@ -66,6 +66,7 @@ object DesignIcons {
         "more" to listOf(Shape("M5 12h.01M12 12h.01M19 12h.01", fill = false, stroke = true, evenOdd = false)),
         "movie" to listOf(Shape("M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z", fill = false, stroke = true, evenOdd = false), Shape("M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4M7 12h10", fill = false, stroke = true, evenOdd = false)),
         "mute" to listOf(Shape("M11 4 6 8H3v8h3l5 4z", fill = false, stroke = true, evenOdd = false), Shape("m16 9 6 6m0-6-6 6", fill = false, stroke = true, evenOdd = false)),
+        "new-chat" to listOf(Shape("M12 4H7a4 4 0 0 0-4 4v9a4 4 0 0 0 4 4h9a4 4 0 0 0 4-4v-5", fill = false, stroke = true, evenOdd = false), Shape("M9 15l.8-3.6 8-8a2 2 0 0 1 2.8 2.8l-8 8Z", fill = false, stroke = true, evenOdd = false)),
         "organize" to listOf(Shape("M4 3h6v5H4ZM14 16h6v5h-6ZM14 3h6v5h-6ZM7 8v10h7M7 12h10V8", fill = false, stroke = true, evenOdd = false)),
         "paste" to listOf(Shape("M8 5H5v16h14V5h-3M8 3h8v4H8ZM8 12h8M8 16h5", fill = false, stroke = true, evenOdd = false)),
         "pause" to listOf(Shape("M8 5v14M16 5v14", fill = false, stroke = true, evenOdd = false)),

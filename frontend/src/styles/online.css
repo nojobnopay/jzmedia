@@ -15,10 +15,7 @@
 .online-channels > .jz-button[aria-pressed="true"]::after { position: absolute; content: ''; height: 2px; background: var(--jz-accent); inset: auto var(--jz-gap-m) 0; }
 .online-subcategories { margin-top: var(--jz-gap-s); }
 .online-subcategories .jz-button { font-size: var(--jz-font-s); }
-.online-category-current, .online-category-hint { margin: var(--jz-gap-s) 0 0; color: var(--jz-text-dim); font-size: var(--jz-font-s); line-height: 1.6; overflow-wrap: anywhere; }
-.online-category-current { color: var(--jz-text); }
-.online-category-hint { max-width: 680px; }
-.online-class-label-narrow { display: none; }
+.online-category-hint { margin: var(--jz-gap-s) 0 0; max-width: 680px; color: var(--jz-text-dim); font-size: var(--jz-font-s); line-height: 1.6; overflow-wrap: anywhere; }
 .online-class-group { margin-top: var(--jz-gap-l); }
 .online-class-group h3 { margin: 0 0 var(--jz-gap-s); font-size: var(--jz-font-m); }
 .online-class-options .jz-button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
@@ -137,14 +134,18 @@
   .online-search input, .online-search select { min-height: 44px; }
   .online-results.grid { grid-template-columns: repeat(auto-fill, minmax(min(var(--jz-mobile-poster-min), 100%), 1fr)); }
   .online-discovery-filters { display: block; margin: 0; }
+  .online-filter-summary { padding-top: var(--jz-gap-s); }
+  .online-filter-summary .summary-label { display: none; }
+  .online-filter-summary .jz-button { padding-inline: var(--jz-gap-s); }
   .online-channels { gap: var(--jz-gap-xs); }
-  .online-channels > .jz-button { padding-inline: var(--jz-gap-s); }
+  .online-channels > .jz-button, .online-class-options .jz-button { padding-inline: var(--jz-gap-s); }
   .online-results-heading { gap: var(--jz-gap-xs) var(--jz-gap-s); margin-block: var(--jz-gap-s); }
   .online-results-heading > .jz-button { padding: 2px var(--jz-gap-xs); }
   .online-results.grid { margin-top: var(--jz-gap-s); }
   .online-channels .jz-button, .online-class-options .jz-button, .online-connection summary { min-height: 44px; }
-  .online-subcategories, .online-class-label-wide, .online-year-inline { display: none; }
-  .online-class-label-narrow { display: inline; }
+  .online-subcategories, .online-year-inline { display: none; }
+  .online-class-dialog .online-year-controls, .online-class-dialog .online-custom-year { display: grid; }
+  .online-class-dialog .online-year-controls .jz-field { grid-template-columns: 4.5em minmax(0, 1fr); }
   .online-year-controls input, .online-year-controls select { min-height: 44px; }
   .online-custom-year { gap: var(--jz-gap-s); }
   .online-source-row { align-items: flex-start; flex-direction: column; }
@@ -155,6 +156,9 @@
   .online-detail-actions { grid-column: 1 / -1; }
   .online-detail-actions [data-online-primary-play] { flex: 1 1 100%; }
   .online-detail-actions > .jz-button { min-height: 44px; }
+  .online-detail-actions > .jz-button:not([data-online-primary-play]) {
+    flex: 1 1 0; gap: var(--jz-gap-xs); padding-inline: 4px; text-wrap: balance;
+  }
   .online-artwork { width: 96px; }
   .online-detail-heading h2 { font-size: clamp(1.25rem, 5.8vw, 1.625rem); }
   .online-related-row { grid-auto-columns: minmax(110px, 34%); gap: var(--jz-gap-s); }

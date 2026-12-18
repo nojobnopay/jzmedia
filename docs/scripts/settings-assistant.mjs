@@ -11,7 +11,7 @@ import { defaultDist } from './server.mjs'
 const topics = [
   ['overview', 'sec-status', 'settings', '设置页的范围', '查看设置概览', '概览 待办 分类 范围 新手'],
   ['assistant', 'sec-status', 'settings', '问设置助手', '使用设置助手', '设置助手 小放映机 悬浮助手 拖动助手 如何提问 教程链接 确认应用 对话'],
-  ['assistant-tips', 'sec-status', 'settings', '浏览时使用小映', '浏览时提问和调整提示', '问小映 频道提问 继续追问 播放器 日常提示 主动提示 只在点开时提示 待机动作 待机动画 招手 皱眉 瞌睡 减少动态效果'],
+  ['assistant-tips', 'sec-status', 'settings', '浏览时使用小映', '浏览时提问和调整提示', '问小映 频道提问 继续追问 新对话 清空聊天 重新提问 播放器 日常提示 主动提示 只在点开时提示 待机动作 待机动画 招手 皱眉 瞌睡 减少动态效果'],
   ['libraries', 'sec-libraries', 'libraries', '创建本地媒体库', '添加本地媒体库', '添加媒体库 本地路径 容器 挂载目录 视频库 子目录'],
   ['smb', 'sec-libraries', 'libraries', 'smb', '连接 SMB 共享', 'smb samba NAS 网络共享 群晖 远程连接'],
   ['nfs', 'sec-libraries', 'libraries', 'nfs', '连接 NFS 导出目录', 'nfs NAS 导出路径 挂载'],
@@ -21,6 +21,8 @@ const topics = [
   ['files', 'sec-files', 'files', '文件浏览器', '打开文件管理', '文件管理 文件浏览 文件夹 移动 改名 复制'],
   ['delete-files', 'sec-files', 'files', '删除与清理的区别', '核对删除和清理的影响', '删除 清理失效 移除文件 删除媒体库 磁盘文件 不可恢复'],
   ['online', 'sec-online', 'watch-online', 'step-1-打开在线点播', '启用在线点播', '在线视频源 在线点播 在线观看'],
+  ['online-cache', 'sec-online', 'watch-online', '提前缓存剧集到服务器', '缓存在线电影和剧集', '在线缓存 本地缓存 缓存电影 电影缓存 缓存剧集 剧集缓存 缓存电视剧 缓存按钮 缓存选项 缓存的选项 缓存入口'],
+  ['online-tv-episodes', 'sec-online', 'watch-online', '在电视上切换缓存分集', '在电视上切换缓存分集', '上一集 下一集 切集 切换分集 切到上一集 切到下一集 播放上一集 播放下一集'],
   ['online-source', 'sec-online', 'watch-online', 'step-2-添加并启用来源', '添加并启用视频源', '视频源 添加来源 资源站 接口 MacCMS'],
   ['online-source-directory', 'sec-online', 'watch-online', 'online-source-directory', '去哪里找视频源？', '去哪里找视频源 哪里找视频源 哪里找片源 找片源 在线资源哪里找 稳定的在线资源 获取接口 来源官网 JSON采集接口 主接口 备用接口 暴风 量子 非凡 开放样例'],
   ['online-source-diagnosis', 'sec-online', 'watch-online', 'online-source-diagnosis', '问小映为什么在线资源无法播放', '为什么在线资源无法播放 在线资源播不了 视频源故障 分集播放失败 播放诊断 检测依据 目录失效 临时直连 同意修改 重新诊断 保存后复测'],
