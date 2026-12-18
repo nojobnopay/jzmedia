@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -107,12 +108,21 @@ fun HomeScreen(api: JzApi, library: Long, refresh: Int, memory: FocusMemory, nav
         }
         listState.scrollToItem(0)
     }
+    var reload by remember { mutableIntStateOf(0) }
+    val watchlist = rememberHomeWatchlist(api, library, refresh, reload)
+    val visibleWatchlist = watchlist?.takeIf { it.items.isNotEmpty() || it.incomplete }
+    val watchlistState = rememberLazyListState()
+    var watchlistOffset by rememberSaveable { mutableIntStateOf(0) }
+    val watchlistFirst = remember { FocusRequester() }
+    val watchlistAll = remember { FocusRequester() }
+    // Continue and the two catalogue groups keep their own state when the optional row appears.
+    fun groupPosition(group: Int) = if (group == 0 || visibleWatchlist == null) group + 1 else group + 2
     val continueState = rememberLazyListState()
     val movieState = rememberLazyListState()
     val showState = rememberLazyListState()
     val railStates = listOf(continueState, movieState, showState)
     for (index in paths.indices) {
-        LaunchedEffect(api, library, refresh, attempts[index]) {
+        LaunchedEffect(api, library, refresh, reload, attempts[index]) {
             parts = parts.toMutableList().also { it[index] = it[index].copy(loading = true, error = "") }
             try {
                 val response = api.get(queryPath(paths[index], mapOf("media_library" to library.takeIf { it > 0 }, "limit" to 18, "sort" to "added", "order" to "desc")))
@@ -131,6 +141,9 @@ fun HomeScreen(api: JzApi, library: Long, refresh: Int, memory: FocusMemory, nav
     // The first two sources form one chronological rail. Wait for both before promoting its newest item.
     val candidate = chooseHomeFeature(if (recentReady) recent else emptyList(), parts[2].rows, parts[3].rows)
     val feature = candidate.takeIf { recentReady && (recent.isNotEmpty() || parts[2].settled) }
+    // Evaluate readiness alongside the banner. A later coroutine can see newer responses
+    // before their banner has been composed, and incorrectly put focus on Refresh.
+    val headerReady = feature != null || parts.all { it.settled }
     val continuing = if (recentReady) recent.filterNot { continuingKey(it) == feature?.focusKey } else emptyList()
     // Reserve just the potential lead card while history settles. Other catalogue cards remain usable,
     // and a focused card never disappears from its rail when the banner first becomes available.
@@ -144,21 +157,45 @@ fun HomeScreen(api: JzApi, library: Long, refresh: Int, memory: FocusMemory, nav
         withFrameNanos { }
         if ((if (feature != null) featureFocus else refreshFocus).requestFocus(FocusDirection.Enter)) memory.restored = true
     }
-    LaunchedEffect(parts, retrying) {
+    LaunchedEffect(parts, retrying, watchlist) {
         if (memory.leaving) return@LaunchedEffect
         val retry = retrying
         if (retry != null) {
             if (parts[retry].loading) return@LaunchedEffect
             val group = if (retry < 2) 0 else retry - 1
             when {
-                parts[retry].error.isNotBlank() -> { listState.scrollToItem(group + 1); withFrameNanos { }; retryFocus[retry].requestFocus() }
-                groups[group].isNotEmpty() -> { listState.scrollToItem(group + 1); railStates[group].scrollToItem(0); withFrameNanos { }; firstFocus[group].requestFocus() }
+                parts[retry].error.isNotBlank() -> { listState.scrollToItem(groupPosition(group)); withFrameNanos { }; retryFocus[retry].requestFocus() }
+                groups[group].isNotEmpty() -> { listState.scrollToItem(groupPosition(group)); railStates[group].scrollToItem(0); withFrameNanos { }; firstFocus[group].requestFocus() }
                 else -> focusHeader()
             }
             retrying = null
             return@LaunchedEffect
         }
         if (memory.restored || memory.leaving) return@LaunchedEffect
+        if (memory.restoreKey.startsWith("home-watchlist:")) {
+            if (watchlist == null) return@LaunchedEffect
+            if (visibleWatchlist == null) {
+                if (headerReady) focusHeader()
+                return@LaunchedEffect
+            }
+            // Other rows may still be loading. Anchor the rail where it was when the user left.
+            listState.scrollToItem(2, -watchlistOffset)
+            val saved = watchlist.items.indexOfFirst { it.homeKey == memory.restoreKey }
+            if (saved >= 0) {
+                // Keep the saved horizontal position unless the list changed while in details.
+                withFrameNanos { }
+                if (!memory.restored && watchlistState.layoutInfo.visibleItemsInfo.none { it.index == saved }) {
+                    watchlistState.scrollToItem(saved)
+                }
+            } else if (memory.restoreKey != WATCHLIST_ALL) {
+                val empty = watchlist.items.isEmpty()
+                if (!empty) watchlistState.scrollToItem(0)
+                withFrameNanos { }
+                val target = if (empty) watchlistAll else watchlistFirst
+                if (target.requestFocus(FocusDirection.Enter)) memory.restored = true
+            }
+            return@LaunchedEffect
+        }
         if (feature == null && memory.restoreKey == candidate?.focusKey) return@LaunchedEffect
         if (feature != null && memory.restoreKey == feature.focusKey) {
             focusHeader()
@@ -169,11 +206,11 @@ fun HomeScreen(api: JzApi, library: Long, refresh: Int, memory: FocusMemory, nav
             if (parts[restoredRetry].loading) return@LaunchedEffect
             val group = if (restoredRetry < 2) 0 else restoredRetry - 1
             if (parts[restoredRetry].error.isNotBlank()) {
-                listState.scrollToItem(group + 1)
+                listState.scrollToItem(groupPosition(group))
                 withFrameNanos { }
                 if (retryFocus[restoredRetry].requestFocus(FocusDirection.Enter)) memory.restored = true
             } else if (groups[group].isNotEmpty()) {
-                listState.scrollToItem(group + 1); railStates[group].scrollToItem(0); withFrameNanos { }
+                listState.scrollToItem(groupPosition(group)); railStates[group].scrollToItem(0); withFrameNanos { }
                 if (firstFocus[group].requestFocus(FocusDirection.Enter)) memory.restored = true
             } else focusHeader()
             return@LaunchedEffect
@@ -189,15 +226,15 @@ fun HomeScreen(api: JzApi, library: Long, refresh: Int, memory: FocusMemory, nav
         if (sources.any { parts[it].loading }) return@LaunchedEffect
         val savedIndex = groupKeys[group].indexOf(memory.restoreKey)
         if (savedIndex >= 0) {
-            listState.scrollToItem(group + 1)
+            listState.scrollToItem(groupPosition(group))
             railStates[group].scrollToItem(savedIndex)
             return@LaunchedEffect
         }
         val failed = sources.firstOrNull { parts[it].error.isNotBlank() }
         val fallback = if (groups[group].isNotEmpty()) group else groups.indexOfFirst { it.isNotEmpty() }
         when {
-            failed != null -> { listState.scrollToItem(group + 1); withFrameNanos { }; if (retryFocus[failed].requestFocus(FocusDirection.Enter)) memory.restored = true }
-            fallback >= 0 -> { listState.scrollToItem(fallback + 1); railStates[fallback].scrollToItem(0); withFrameNanos { }; if (firstFocus[fallback].requestFocus(FocusDirection.Enter)) memory.restored = true }
+            failed != null -> { listState.scrollToItem(groupPosition(group)); withFrameNanos { }; if (retryFocus[failed].requestFocus(FocusDirection.Enter)) memory.restored = true }
+            fallback >= 0 -> { listState.scrollToItem(groupPosition(fallback)); railStates[fallback].scrollToItem(0); withFrameNanos { }; if (firstFocus[fallback].requestFocus(FocusDirection.Enter)) memory.restored = true }
             else -> focusHeader()
         }
     }
@@ -237,7 +274,7 @@ fun HomeScreen(api: JzApi, library: Long, refresh: Int, memory: FocusMemory, nav
                     TvAction("智能找片", { navigate(discoveryRoute()) },
                         Modifier.focusMemory(memory, "home-discovery", focus), icon = "ai")
                 }
-                TvAction("刷新", { attempts = attempts.map { it + 1 } }, Modifier.focusMemory(memory, "home-refresh", refreshFocus), icon = "refresh")
+                TvAction("刷新", { reload++ }, Modifier.focusMemory(memory, "home-refresh", refreshFocus), icon = "refresh")
             }
         }
         item(key = "continue") {
@@ -257,6 +294,12 @@ fun HomeScreen(api: JzApi, library: Long, refresh: Int, memory: FocusMemory, nav
                 Feedback(0); Feedback(1)
             }
         }
+        if (visibleWatchlist != null) item(key = "watchlist") {
+            HomeWatchlistRail(api, visibleWatchlist, watchlistState, memory, watchlistFirst, watchlistAll) { route ->
+                watchlistOffset = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "watchlist" }?.offset ?: 0
+                navigate(route)
+            }
+        }
         for (index in 2..3) item(key = if (index == 2) "newmovies" else "newshows") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 HomeRail(labels[index], groups[index - 1], api, memory, if (index == 2) "newmovie" else "newshow", railStates[index - 1], firstFocus[index - 1]) {
@@ -265,7 +308,7 @@ fun HomeScreen(api: JzApi, library: Long, refresh: Int, memory: FocusMemory, nav
                 Feedback(index)
             }
         }
-        if (parts.all { !it.loading && it.error.isBlank() && it.rows.isEmpty() }) item(key = "empty") {
+        if (watchlist != null && visibleWatchlist == null && parts.all { !it.loading && it.error.isBlank() && it.rows.isEmpty() }) item(key = "empty") {
             Status("这个媒体库还没有影片。请先在网页端连接媒体库并扫描入库。")
         }
     }

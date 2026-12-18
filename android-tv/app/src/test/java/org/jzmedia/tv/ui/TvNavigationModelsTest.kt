@@ -7,7 +7,7 @@ class TvNavigationModelsTest {
     private fun routes(vararg kinds: String) = kinds.map { TvRoute(it) }
 
     @Test fun currentNavigationPagesSelectTheirOwnSection() {
-        for (kind in listOf("home", "movies", "shows", "collections", "watchlist", "online", "search", "settings", "libraries")) {
+        for (kind in listOf("home", "movies", "shows", "collections", "online", "search", "settings", "libraries")) {
             assertEquals(kind, navigationSection(routes("search", "actor-works", kind)))
         }
     }
@@ -39,8 +39,13 @@ class TvNavigationModelsTest {
         assertEquals("movies", navigationSection(routes("home", "search", "movies", "movie")))
         assertEquals("shows", navigationSection(routes("movies", "shows", "show", "season")))
         assertEquals("collections", navigationSection(routes("search", "collections", "collection", "movie")))
-        assertEquals("watchlist", navigationSection(routes("watchlist", "show", "season", "episode")))
-        assertEquals("watchlist", navigationSection(routes("watchlist", "movie")))
+    }
+
+    @Test fun watchlistAndItsDetailsBelongToHome() {
+        assertEquals("home", navigationSection(routes("home", "watchlist")))
+        assertEquals("home", navigationSection(routes("home", "watchlist", "watchlist", "show", "season", "episode")))
+        assertEquals("home", navigationSection(routes("watchlist", "movie")))
+        assertEquals("search", navigationSection(routes("home", "watchlist", "search", "movie")))
     }
 
     @Test fun oldSettingsAndLibrariesDoNotReplaceTheDetailSource() {

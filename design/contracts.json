@@ -383,8 +383,7 @@
         "libraries",
         "settings",
         "online",
-        "live",
-        "watchlist"
+        "live"
       ],
       "reason": "导航类型别名映射"
     },
@@ -401,8 +400,7 @@
         "settings",
         "eye",
         "online",
-        "live",
-        "watchlist"
+        "live"
       ],
       "reason": "固定导航类型，观看模式入口复用eye图标"
     },

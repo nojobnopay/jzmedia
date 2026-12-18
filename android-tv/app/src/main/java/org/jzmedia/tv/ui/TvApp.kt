@@ -504,7 +504,8 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
         val memory = rememberFocusMemory(when (route.kind) {
             "search" -> "key:A"
             "discovery" -> "discovery:input"
-            "home", "movies", "shows", "collections", "watchlist", "online" -> "nav:${route.kind}"
+            "home", "movies", "shows", "collections", "online" -> "nav:${route.kind}"
+            "watchlist" -> "watchlist:start"
             "movie", "show", "season", "episode", "collection" -> "detail:primary"
             "libraries" -> "library:0"
             "settings" -> if (server.viewing != null) "settings:viewing" else "settings:connection"
@@ -537,7 +538,7 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
             TvNavigation(navigationSection(routes), libraryName, memory, server.viewing?.label,
                 showOnline = server.supportsOnlineVod && server.viewing?.mode != "children",
                 showLive = server.supportsLiveTv && server.viewing?.mode != "children",
-                showWatchlist = server.supportsLocalWatchlist, homeDown = homeDiscoveryFocus,
+                homeDown = homeDiscoveryFocus,
                 modifier = if (route.kind == "home") Modifier.onFocusChanged { navigationFocused = it.hasFocus } else Modifier) { kind ->
                 when (kind) {
                     "live" -> if (foreground && !viewingBlocked && api === server && server.supportsLiveTv &&
@@ -567,8 +568,9 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
                 "home" -> HomeScreen(server, library, refresh, memory, ::open, ::play, navigationFocused) { homeDiscoveryFocus = it }
                 "movies", "shows", "collections" -> BrowseScreen(server, route.kind, library, refresh, memory, ::open)
                 "watchlist" -> if (server.supportsLocalWatchlist) {
-                    WatchlistScreen(server, library, libraryName, memory, { id, name ->
-                        library = id; libraryName = name
+                    // Looking at one library's list must not change the scope of the home page.
+                    WatchlistScreen(server, route.id.takeIf { it > 0 } ?: library, route.title.ifBlank { libraryName }, memory, { id, name ->
+                        open(TvRoute("watchlist", id, title = name))
                     }, ::open)
                 } else Status("此服务器尚未支持想看清单，请升级服务端")
                 "search" -> SearchScreen(server, library, route.title, memory, ::open, ::back)
@@ -616,8 +618,7 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
                 "movie", "show", "season", "episode", "collection" -> DetailScreen(server, route, refresh, memory, ::open, ::play, ::back,
                     onProtection = { kind, id -> viewingDialog = ViewingDialogRequest("policy", kind, id) }, mediaLibrary = library)
                 "libraries" -> LibrariesScreen(server, library, memory) { id, name ->
-                    val target = if (navigationSection(routes.dropLast(1)) == "watchlist") "watchlist" else "home"
-                    library = id; libraryName = name; routes = listOf(TvRoute(target, key = "root:$target"))
+                    library = id; libraryName = name; routes = listOf(TvRoute("home", key = "root:home"))
                 }
                 "settings" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     item { Text("电视设置", style = MaterialTheme.typography.headlineMedium) }
@@ -672,13 +673,18 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
     }
     if (server.viewing?.mode == "private") {
         CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
-            val watchlistRoot = routes.first().takeIf { it.kind == "watchlist" }
-            if (watchlistRoot == null) {
+            val homeRoot = routes.first().takeIf { it.kind == "home" }
+            if (homeRoot == null) {
                 key(pageKey) { pageContent() }
-            } else key(pagePrefix, watchlistRoot.key) {
-                // This holder has no parent registry. Private list position stays only in this session's memory.
-                val privateWatchlistState = rememberSaveableStateHolder()
-                if (route.kind == "watchlist") privateWatchlistState.SaveableStateProvider(pageKey, pageContent)
+            } else key(pagePrefix, homeRoot.key) {
+                // No parent registry: keep private positions only while this home stack is open.
+                val privateHomeState = rememberSaveableStateHolder()
+                for (entry in routes) if (entry.kind == "watchlist") {
+                    DisposableEffect(entry.key) {
+                        onDispose { privateHomeState.removeState(pagePrefix + entry.key) }
+                    }
+                }
+                if (route.kind == "home" || route.kind == "watchlist") privateHomeState.SaveableStateProvider(pageKey, pageContent)
                 else key(pageKey) { pageContent() }
             }
         }

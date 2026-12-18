@@ -113,7 +113,6 @@ object DesignIcons {
         "libraries" to "library",
         "online" to "play",
         "live" to "tv",
-        "watchlist" to "heart",
         "rewind" to "skip-back-10",
         "forward10" to "skip-forward-10",
         "next" to "skip-next",

@@ -8,7 +8,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -33,15 +34,23 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.jzmedia.tv.data.JzApi
+import org.jzmedia.tv.data.WatchlistItem
+import org.jzmedia.tv.data.WatchlistLibrary
 import org.jzmedia.tv.data.WatchlistPage
 import org.jzmedia.tv.data.WatchlistTarget
-import org.jzmedia.tv.data.rows
 import org.jzmedia.tv.data.setWatchlist
 import org.jzmedia.tv.data.text
 import org.jzmedia.tv.data.watchlist
+import org.jzmedia.tv.data.watchlistLibraries
 import org.jzmedia.tv.data.watchlistMembership
 
-private data class WatchlistLibrary(val id: Long, val name: String)
+@Composable
+internal fun WatchlistCard(api: JzApi, entry: WatchlistItem, modifier: Modifier, navigate: (TvRoute) -> Unit) {
+    val year = entry.row.text("year").takeUnless { it == "0" }.orEmpty()
+    val kind = if (entry.target.kind == "movie") "电影" else "剧集"
+    MediaCard(api, entry.row, { navigate(TvRoute(entry.target.kind, entry.target.id)) }, modifier,
+        subtitle = listOf(year, kind).filter(String::isNotBlank).joinToString(" · "))
+}
 
 @Composable
 internal fun WatchlistScreen(api: JzApi, libraryId: Long, libraryName: String, memory: FocusMemory,
@@ -54,6 +63,7 @@ internal fun WatchlistScreen(api: JzApi, libraryId: Long, libraryName: String, m
     var library by remember { mutableStateOf<WatchlistLibrary?>(null) }
     var focusResults by remember { mutableStateOf(false) }
     val grid = rememberLazyGridState()
+    val libraries = rememberLazyListState()
     val first = remember { FocusRequester() }
     val refresh = remember { FocusRequester() }
 
@@ -64,9 +74,7 @@ internal fun WatchlistScreen(api: JzApi, libraryId: Long, libraryName: String, m
         result = null
         try {
             val selected = if (libraryId > 0) WatchlistLibrary(libraryId, libraryName) else {
-                val available = api.get("/api/media-libraries").rows()
-                    .filter { it.optBoolean("enabled", true) && it.optLong("id") > 0 }
-                    .map { WatchlistLibrary(it.optLong("id"), it.text("name")) }
+                val available = api.watchlistLibraries()
                 ensureActive()
                 if (available.size != 1) {
                     libraryChoices = available
@@ -83,18 +91,26 @@ internal fun WatchlistScreen(api: JzApi, libraryId: Long, libraryName: String, m
     }
 
     LaunchedEffect(result, error, libraryChoices, focusResults) {
-        val restoring = !memory.restored && memory.restoreKey.startsWith("watchlist:")
+        val restoring = !memory.restored && (memory.restoreKey.startsWith("watchlist:") ||
+            memory.restoreKey.startsWith("watchlist-library:"))
         if (memory.leaving || (!restoring && !focusResults)) return@LaunchedEffect
         val rows = result?.items
         if (rows == null && error.isBlank() && libraryChoices == null) return@LaunchedEffect
+        val choices = libraryChoices.orEmpty()
+        val selected = choices.indexOfFirst { "watchlist-library:${it.id}" == memory.restoreKey }
+        if (selected >= 0) {
+            libraries.scrollToItem(selected)
+            return@LaunchedEffect
+        }
         val index = if (!focusResults) rows?.indexOfFirst { it.target.focusKey == memory.restoreKey } ?: -1 else -1
         if (index >= 0) {
             withFrameNanos { }
             if (!memory.restored && grid.layoutInfo.visibleItemsInfo.none { it.index == index }) grid.scrollToItem(index)
         } else {
             if (!rows.isNullOrEmpty()) grid.scrollToItem(0)
+            if (choices.isNotEmpty()) libraries.scrollToItem(0)
             withFrameNanos { }
-            val target = if (rows.isNullOrEmpty()) refresh else first
+            val target = if (rows.isNullOrEmpty() && choices.isEmpty()) refresh else first
             if (target.requestFocus(FocusDirection.Enter)) memory.restored = true
         }
         focusResults = false
@@ -120,10 +136,10 @@ internal fun WatchlistScreen(api: JzApi, libraryId: Long, libraryName: String, m
             choices != null && choices.isEmpty() -> Status("暂无可用的媒体库。")
             choices != null -> {
                 Status("选择要查看想看的媒体库。")
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(choices, key = { it.id }) { choice ->
+                LazyColumn(state = libraries, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    itemsIndexed(choices, key = { _, choice -> choice.id }) { index, choice ->
                         TvAction(choice.name, { selectLibrary(choice.id, choice.name) },
-                            Modifier.fillMaxWidth().focusMemory(memory, "watchlist-library:${choice.id}"),
+                            Modifier.fillMaxWidth().focusMemory(memory, "watchlist-library:${choice.id}", first.takeIf { index == 0 }),
                             icon = "library", fillContent = true)
                     }
                 }
@@ -137,10 +153,9 @@ internal fun WatchlistScreen(api: JzApi, libraryId: Long, libraryName: String, m
                 contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 itemsIndexed(rows, key = { _, entry -> entry.target.focusKey }) { index, entry ->
-                    MediaCard(api, entry.row, { navigate(TvRoute(entry.target.kind, entry.target.id)) },
+                    WatchlistCard(api, entry,
                         Modifier.focusMemory(memory, entry.target.focusKey, first.takeIf { index == 0 }),
-                        subtitle = listOf(entry.row.text("year").takeUnless { it == "0" }.orEmpty(),
-                            if (entry.target.kind == "movie") "电影" else "剧集").filter(String::isNotBlank).joinToString(" · "))
+                        navigate)
                 }
                 if (page > 0 || result?.hasMore == true) item(span = { GridItemSpan(maxLineSpan) }) {
                     Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {

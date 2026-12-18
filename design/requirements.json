@@ -3051,7 +3051,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvIcon:0",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 212,
+      "line": 249,
       "platforms": [
         "android-tv"
       ],
@@ -3096,7 +3096,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvIcon:1",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 217,
+      "line": 254,
       "platforms": [
         "android-tv"
       ],
@@ -3141,7 +3141,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvAction:2",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 220,
+      "line": 257,
       "platforms": [
         "android-tv"
       ],
@@ -3185,7 +3185,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvAction:3",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 237,
+      "line": 274,
       "platforms": [
         "android-tv"
       ],
@@ -3229,14 +3229,14 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvAction:4",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 240,
+      "line": 277,
       "platforms": [
         "android-tv"
       ],
       "category": "control",
       "feature": "浏览与资料",
       "element": "TvAction",
-      "purpose": "\"刷新\", { attempts = attempts.map { it + 1 } }, Modifier.focusMemory(memory, \"home-refresh\", refreshFocus), icon = \"refresh\"",
+      "purpose": "\"刷新\", { reload++ }, Modifier.focusMemory(memory, \"home-refresh\", refreshFocus), icon = \"refresh\"",
       "assets": [
         "refresh"
       ],
@@ -3268,12 +3268,12 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(\"刷新\", { attempts = attempts.map { it + 1 } }, Modifier.focusMemory(memory, \"home-refresh\", refreshFocus), icon = \"refresh\")"
+      "source_excerpt": "TvAction(\"刷新\", { reload++ }, Modifier.focusMemory(memory, \"home-refresh\", refreshFocus), icon = \"refresh\")"
     },
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:HomeContinueCard:5",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 252,
+      "line": 289,
       "platforms": [
         "android-tv"
       ],
@@ -3316,7 +3316,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvAction:6",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 353,
+      "line": 396,
       "platforms": [
         "android-tv"
       ],
@@ -3360,7 +3360,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvAction:7",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 354,
+      "line": 397,
       "platforms": [
         "android-tv"
       ],
@@ -3404,7 +3404,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvAction:8",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 355,
+      "line": 398,
       "platforms": [
         "android-tv"
       ],
@@ -3448,7 +3448,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvAction:9",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 372,
+      "line": 415,
       "platforms": [
         "android-tv"
       ],
@@ -3492,7 +3492,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvAction:10",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 373,
+      "line": 416,
       "platforms": [
         "android-tv"
       ],
@@ -3536,7 +3536,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvAction:11",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 378,
+      "line": 421,
       "platforms": [
         "android-tv"
       ],
@@ -3580,7 +3580,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvAction:12",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 389,
+      "line": 432,
       "platforms": [
         "android-tv"
       ],
@@ -3624,7 +3624,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvAction:13",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 390,
+      "line": 433,
       "platforms": [
         "android-tv"
       ],
@@ -3668,7 +3668,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvAction:14",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 519,
+      "line": 562,
       "platforms": [
         "android-tv"
       ],
@@ -3710,7 +3710,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvAction:15",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 520,
+      "line": 563,
       "platforms": [
         "android-tv"
       ],
@@ -3752,7 +3752,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvAction:16",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 632,
+      "line": 675,
       "platforms": [
         "android-tv"
       ],
@@ -3794,7 +3794,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt:TvAction:17",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/BrowseScreens.kt",
-      "line": 680,
+      "line": 723,
       "platforms": [
         "android-tv"
       ],
@@ -4902,6 +4902,95 @@
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
       "source_excerpt": "Poster(api, posterPath(row), title, Modifier.size(58.dp, 87.dp), showPlaceholderLabel = false)"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/HomeWatchlistRail.kt:TvIcon:0",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/HomeWatchlistRail.kt",
+      "line": 56,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "asset",
+      "feature": "设置与引导",
+      "element": "TvIcon",
+      "purpose": "\"heart\"",
+      "assets": [
+        "heart"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "默认24dp，调用Modifier.size优先；品牌字标76×23dp另见品牌export",
+        "unit": "dp",
+        "profile": "tv-icon",
+        "specification": "默认24dp，调用Modifier.size优先；品牌字标76×23dp另见品牌export",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvIcon.kt",
+          "design/tokens.json"
+        ],
+        "modifier_expressions": [],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvIcon(\"heart\")"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/HomeWatchlistRail.kt:TvAction:1",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/HomeWatchlistRail.kt",
+      "line": 61,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "设置与引导",
+      "element": "TvAction",
+      "purpose": "\"查看全部\", { navigate(TvRoute(\"watchlist\")) }, Modifier.focusMemory(memory, WATCHLIST_ALL, all), icon = \"forward\"",
+      "assets": [
+        "arrow-right"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(\"查看全部\", { navigate(TvRoute(\"watchlist\")) }, Modifier.focusMemory(memory, WATCHLIST_ALL, all), icon = \"forward\")"
     },
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/LiveChannelPanel.kt:TvIcon:0",
@@ -8476,7 +8565,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt:TvAction:3",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt",
-      "line": 593,
+      "line": 595,
       "platforms": [
         "android-tv"
       ],
@@ -8518,7 +8607,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt:TvAction:4",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt",
-      "line": 613,
+      "line": 615,
       "platforms": [
         "android-tv"
       ],
@@ -8560,7 +8649,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt:TvAction:5",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt",
-      "line": 630,
+      "line": 631,
       "platforms": [
         "android-tv"
       ],
@@ -8602,7 +8691,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt:TvAction:6",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt",
-      "line": 632,
+      "line": 633,
       "platforms": [
         "android-tv"
       ],
@@ -8644,7 +8733,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt:TvAction:7",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt",
-      "line": 634,
+      "line": 635,
       "platforms": [
         "android-tv"
       ],
@@ -8686,7 +8775,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt:TvAction:8",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt",
-      "line": 645,
+      "line": 646,
       "platforms": [
         "android-tv"
       ],
@@ -8730,7 +8819,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt:TvAction:9",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt",
-      "line": 646,
+      "line": 647,
       "platforms": [
         "android-tv"
       ],
@@ -8774,7 +8863,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt:TvAction:10",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt",
-      "line": 666,
+      "line": 667,
       "platforms": [
         "android-tv"
       ],
@@ -8818,7 +8907,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt:TvAction:11",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt",
-      "line": 795,
+      "line": 801,
       "platforms": [
         "android-tv"
       ],
@@ -8860,7 +8949,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt:TvAction:12",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt",
-      "line": 800,
+      "line": 806,
       "platforms": [
         "android-tv"
       ],
@@ -8905,7 +8994,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt:TvAction:13",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt",
-      "line": 802,
+      "line": 808,
       "platforms": [
         "android-tv"
       ],
@@ -8949,7 +9038,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt:TvAction:14",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt",
-      "line": 817,
+      "line": 823,
       "platforms": [
         "android-tv"
       ],
@@ -8994,7 +9083,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt:TvAction:15",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt",
-      "line": 888,
+      "line": 894,
       "platforms": [
         "android-tv"
       ],
@@ -9040,7 +9129,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt:TvAction:16",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt",
-      "line": 898,
+      "line": 904,
       "platforms": [
         "android-tv"
       ],
@@ -9084,7 +9173,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt:TvAction:17",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt",
-      "line": 900,
+      "line": 906,
       "platforms": [
         "android-tv"
       ],
@@ -9128,7 +9217,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt:TvAction:18",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt",
-      "line": 921,
+      "line": 927,
       "platforms": [
         "android-tv"
       ],
@@ -9174,7 +9263,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt:TvAction:19",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvApp.kt",
-      "line": 925,
+      "line": 931,
       "platforms": [
         "android-tv"
       ],
@@ -10367,8 +10456,7 @@
         "library",
         "settings",
         "play",
-        "tv",
-        "heart"
+        "tv"
       ],
       "dynamic_expression": "kind",
       "display_size": {
@@ -10404,7 +10492,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvNavigation.kt:NavigationButton:0",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvNavigation.kt",
-      "line": 107,
+      "line": 106,
       "platforms": [
         "android-tv"
       ],
@@ -10446,7 +10534,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvNavigation.kt:NavigationButton:1",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvNavigation.kt",
-      "line": 112,
+      "line": 111,
       "platforms": [
         "android-tv"
       ],
@@ -10488,7 +10576,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvNavigation.kt:Image:2",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvNavigation.kt",
-      "line": 115,
+      "line": 114,
       "platforms": [
         "android-tv"
       ],
@@ -10535,7 +10623,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvNavigation.kt:Button:4",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvNavigation.kt",
-      "line": 125,
+      "line": 124,
       "platforms": [
         "android-tv"
       ],
@@ -10580,7 +10668,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvNavigation.kt:TvNavIcon:5",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvNavigation.kt",
-      "line": 133,
+      "line": 132,
       "platforms": [
         "android-tv"
       ],
@@ -10598,8 +10686,7 @@
         "settings",
         "eye",
         "play",
-        "tv",
-        "heart"
+        "tv"
       ],
       "dynamic_expression": "if (item.kind == \"viewing\") \"eye\" else item.kind",
       "display_size": {
@@ -10975,7 +11062,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/WatchlistScreen.kt:TvAction:0",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/WatchlistScreen.kt",
-      "line": 114,
+      "line": 130,
       "platforms": [
         "android-tv"
       ],
@@ -11019,14 +11106,14 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/WatchlistScreen.kt:TvAction:1",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/WatchlistScreen.kt",
-      "line": 125,
+      "line": 141,
       "platforms": [
         "android-tv"
       ],
       "category": "control",
       "feature": "通用控件与导航",
       "element": "TvAction",
-      "purpose": "choice.name, { selectLibrary(choice.id, choice.name) }, Modifier.fillMaxWidth().focusMemory(memory, \"watchlist-library:${choice.id}\"), icon = \"library\", fillContent = true",
+      "purpose": "choice.name, { selectLibrary(choice.id, choice.name) }, Modifier.fillMaxWidth().focusMemory(memory, \"watchlist-library:${choice.id}\", first.takeIf { index == 0 }), icon = \"library\"",
       "assets": [
         "library"
       ],
@@ -11060,12 +11147,12 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(choice.name, { selectLibrary(choice.id, choice.name) }, Modifier.fillMaxWidth().focusMemory(memory, \"watchlist-library:${choice.id}\"), icon = \"library\", fillContent = true"
+      "source_excerpt": "TvAction(choice.name, { selectLibrary(choice.id, choice.name) }, Modifier.fillMaxWidth().focusMemory(memory, \"watchlist-library:${choice.id}\", first.takeIf { index == 0 }), icon = "
     },
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/WatchlistScreen.kt:TvAction:2",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/WatchlistScreen.kt",
-      "line": 134,
+      "line": 150,
       "platforms": [
         "android-tv"
       ],
@@ -11109,7 +11196,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/WatchlistScreen.kt:TvAction:3",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/WatchlistScreen.kt",
-      "line": 147,
+      "line": 162,
       "platforms": [
         "android-tv"
       ],
@@ -11153,7 +11240,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/WatchlistScreen.kt:TvAction:4",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/WatchlistScreen.kt",
-      "line": 148,
+      "line": 163,
       "platforms": [
         "android-tv"
       ],
