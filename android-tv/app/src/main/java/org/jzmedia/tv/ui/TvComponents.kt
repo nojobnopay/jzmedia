@@ -629,10 +629,10 @@ internal fun BoxScope.PosterBottomLabel(label: String) {
 }
 
 @Composable
-internal fun BoxScope.PosterProgress(fraction: Float) {
+internal fun BoxScope.PosterProgress(fraction: Float, color: Color = Accent) {
     if (!fraction.isFinite()) return
     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = .6f))) {
-        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(4.dp).background(Accent))
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(4.dp).background(color))
     }
 }
 

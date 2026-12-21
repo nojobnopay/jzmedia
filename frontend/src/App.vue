@@ -44,6 +44,10 @@
       </Teleport>
     </div>
   </nav>
+  <div v-if="viewingReady && failedRoute" class="app-route-alert" role="alert">
+    <span>页面加载失败，请检查连接后重试。</span>
+    <a :href="failedRoute">重新打开</a>
+  </div>
   <div v-if="viewingReady && !isChildren && (!viewing.enabled || viewing.management_unlocked) && dataUsage?.over_limit" class="app-storage-alert" role="alert">
     <span>应用数据已使用 {{ fmtBytes(dataUsage.total_bytes) }}，达到 {{ fmtBytes(dataUsage.warning_bytes) }} 总预算。可在系统维护中重新分配容量或清理缓存。</span>
     <router-link to="/settings?sec=sec-index">前往系统维护</router-link>
@@ -105,6 +109,7 @@ import { viewing, isChildren, refreshViewing, reconnectViewing, startViewingLife
   isManagementRoute, ensureManagement } from './viewing.js'
 import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { failedRoute } from './routeRecovery.js'
 import { setToken, api } from './api.js'
 import { clearBrowse } from './browseHistory.js'
 import { fmtBytes } from './format.js'

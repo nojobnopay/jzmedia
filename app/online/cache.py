@@ -170,6 +170,7 @@ def storage_info():
 
 def list_items(*, include_storage=True, include_entries=True):
     groups = {}
+    active = {}
     for row in ledger.list_rows():
         item_id = row["identity"]["item_id"]
         if item_id not in groups:
@@ -184,11 +185,17 @@ def list_items(*, include_storage=True, include_entries=True):
             group["entries"].append(public_entry(row))
         else:
             counts = group["state_counts"]
-            counts[row["state"]] = counts.get(row["state"], 0) + 1
+            state = row["state"]
+            counts[state] = counts.get(state, 0) + 1
+            # The index is in creation order. Keep just one task per poster.
+            if (state == "downloading" and counts[state] == 1) or (state == "paused" and item_id not in active):
+                active[item_id] = row
         group["total_count"] += 1
         group["ready_count"] += int(row["state"] == "ready")
         if row.get("poster_name"):
             group["poster_path"] = f"/api/online/cache/artwork/{item_id}"
+    for item_id, row in active.items():
+        groups[item_id]["active_entry"] = public_entry(row)
     result = {"items": list(groups.values())}
     if include_storage:
         result["storage"] = storage_info()

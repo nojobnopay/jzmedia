@@ -1,0 +1,81 @@
+package org.jzmedia.tv.ui
+
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.tv.material3.MaterialTheme
+import org.jzmedia.tv.data.JzApi
+import org.jzmedia.tv.data.OnlineCacheDetail
+import org.jzmedia.tv.data.OnlineCacheEntry
+import org.jzmedia.tv.data.OnlineCatalogItem
+import org.jzmedia.tv.data.OnlineDetail
+import org.jzmedia.tv.data.OnlineEntry
+import org.jzmedia.tv.data.OnlineIdentity
+import org.jzmedia.tv.data.OnlineLine
+import org.jzmedia.tv.data.OnlineSource
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+
+class OnlineEpisodeInteractionTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun remoteJumpProgressAndPlaybackReturnKeepTheSameEpisode() {
+        val device = InstrumentationRegistry.getInstrumentation()
+        device.setInTouchMode(false)
+        val api = JzApi("http://127.0.0.1/")
+        val source = OnlineSource("src_" + "1".repeat(32), "合成片源", "maccms")
+        val item = OnlineCatalogItem("itm_" + "2".repeat(32), source.id, "tv", "长篇剧集")
+        val line = "ln_" + "3".repeat(32)
+        val entries = List(2000) { index ->
+            val identity = OnlineIdentity(source.id, item.id, "episode", "ep_" + index.toString(16).padStart(32, '0'), line)
+            OnlineEntry("第${index + 1}集", identity, "hls", true, "")
+        }
+        val detail = OnlineDetail(source, item, "", "", listOf(OnlineLine(line, "线路", entries)))
+        val first = OnlineCacheEntry(entries.first().identity!!, "ready")
+        val last = OnlineCacheEntry(entries.last().identity!!, "downloading", "第2000集", totalBytes = 100)
+        val snapshot = mutableStateOf(OnlineCacheDetail(detail, "1", listOf(first, last)))
+        val ui = OnlineDetailUiState()
+        val memory = FocusMemory("nav:online")
+        val playing = mutableStateOf<OnlineEntry?>(null)
+        rule.setContent {
+            MaterialTheme {
+                if (playing.value == null) OnlineDetailScreen(
+                    api, snapshot.value.playableDetail(), null, line, autoplay = false, starting = false,
+                    playableSource = true, mutationBusy = false, notice = "", ui = ui, focusMemory = memory,
+                    allowInitialFocus = null, onSelectLine = {}, onPlay = { playing.value = it },
+                    onFavorite = {}, onAutoplayChange = {}, localCache = true, cache = snapshot.value,
+                )
+            }
+        }
+        fun click(text: String) { rule.onNodeWithText(text).performSemanticsAction(SemanticsActions.OnClick) }
+        fun press(code: Int) { device.sendKeyDownUpSync(code); rule.waitForIdle() }
+        rule.onNodeWithText("跳至集数").performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        rule.onNodeWithText("1").assertIsFocused()
+        press(KeyEvent.KEYCODE_BACK)
+        rule.onNodeWithText("跳至集数").assertIsFocused()
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        listOf("1", "9", "9", "9", "跳转").forEach(::click)
+        rule.onNodeWithText("第1999集").assertIsFocused()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        rule.onNodeWithText("第2000集").assertIsFocused()
+        rule.runOnIdle { snapshot.value = snapshot.value.copy(entries = listOf(first, last.copy(downloadedBytes = 68))) }
+        rule.onNodeWithText("下载中 68%", substring = true).assertExists()
+        rule.onNodeWithText("第2000集").assertIsFocused()
+        rule.runOnIdle { snapshot.value = snapshot.value.copy(entries = listOf(first, last.copy(state = "ready"))) }
+        rule.onNodeWithText("第2000集").assertIsFocused()
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        rule.runOnIdle {
+            assertEquals(entries.last().identity, playing.value?.identity)
+            playing.value = null
+        }
+        rule.onNodeWithText("第2000集").assertIsFocused()
+    }
+}

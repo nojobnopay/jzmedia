@@ -366,13 +366,33 @@ async function checkEpisodePage(dialog, target, total) {
   }
   return { ...grid, count, index, pages }
 }
+async function checkPosterMark(poster, state) {
+  const mark = poster.locator('[data-online-cache-mark]')
+  await mark.waitFor()
+  assert.equal(await poster.getAttribute('aria-pressed'), state)
+  assert.equal(await mark.getAttribute('aria-hidden'), 'true')
+  if (state === 'false') assert.equal(await mark.locator('svg').count(), 0)
+  else await checkTaskIcon(mark, state === 'mixed' ? 'minus' : 'check')
+  const { left, top, width, height, radius } = await mark.evaluate(node => {
+    const rect = node.getBoundingClientRect()
+    const button = node.closest('button')
+    const cover = button.getBoundingClientRect()
+    return { left: rect.left - cover.left - button.clientLeft, top: rect.top - cover.top - button.clientTop,
+      width: rect.width, height: rect.height, radius: getComputedStyle(node).borderTopLeftRadius }
+  })
+  assert.ok(left >= 0 && left <= 12 && top >= 0 && top <= 12, 'The selection mark sits inside the upper-left corner')
+  assert.ok(width >= 20 && width <= 32 && Math.abs(width - height) < 1)
+  assert.ok(parseFloat(radius) >= (radius.endsWith('%') ? 50 : width / 2), 'The selection mark is circular')
+  // The mark decorates the poster button. Hit its actual center with a pointer or touch.
+  return { x: left + width / 2, y: top + height / 2 }
+}
 async function checkBulkCache(base, width) {
   reset()
   extraItems = makeBulkItems()
   const phone = width < 700
   const context = await browser.newContext({ viewport: { width, height: 900 }, isMobile: phone, hasTouch: phone, reducedMotion: 'reduce' })
   const page = await context.newPage()
-  const select = control => phone ? control.tap() : control.click()
+  const select = (control, options) => phone ? control.tap(options) : control.click(options)
   const listResponse = response => new URL(response.url()).pathname === '/api/online/cache/items' && response.ok()
   const listRequest = request => new URL(request.url()).pathname === '/api/online/cache/items'
   const reopenGate = Promise.withResolvers()
@@ -441,11 +461,26 @@ async function checkBulkCache(base, width) {
 
     const poster = main.locator('[data-online-cache-detail]')
     const movie = itemCard(page, extraItems[2].item_id).locator('[data-online-cache-detail]')
+    const marks = items.locator('[data-online-cache-mark]')
+    assert.equal(await marks.count(), 0)
     await select(page.getByRole('button', { name: '批量选择', exact: true }))
-    await select(poster)
-    await select(movie)
-    assert.equal(await page.locator('[data-online-cache-detail][aria-pressed="true"]').count(), 2)
+    assert.equal(await marks.count(), BULK_ITEMS + 1)
     assert.equal(await page.locator('[data-online-cache-play]').count(), 0)
+    await checkPosterMark(poster, 'false')
+    await select(poster)
+    await checkPosterMark(poster, 'true')
+    const selection = await openManagement(main, phone)
+    await select(taskButton(selection, 'cache_1'))
+    await select(selection.getByRole('button', { name: '完成', exact: true }))
+    await selection.waitFor({ state: 'hidden' })
+    const partialCenter = await checkPosterMark(poster, 'mixed')
+    await select(movie, { position: await checkPosterMark(movie, 'false') })
+    await checkPosterMark(movie, 'true')
+    await poster.scrollIntoViewIfNeeded()
+    await screenshot(page, 'cache-batch-partial', width)
+    await select(poster, { position: partialCenter })
+    await checkPosterMark(poster, 'true')
+    assert.equal(await page.locator('[data-online-cache-detail][aria-pressed="true"]').count(), 2)
     await screenshot(page, 'cache-batch', width)
     await select(page.getByRole('button', { name: '删除所选 6 项', exact: true }))
     const deleting = page.getByRole('dialog', { name: '删除本地缓存' })
@@ -453,8 +488,16 @@ async function checkBulkCache(base, width) {
     await select(deleting.getByRole('button', { name: '保留缓存' }))
     assert.equal(await poster.getAttribute('aria-pressed'), 'true')
     assert.equal(await movie.getAttribute('aria-pressed'), 'true')
+    // This poster normally has a play shortcut in the center.
+    const singlePoster = single.locator('[data-online-cache-detail]')
+    await select(singlePoster)
+    await select(singlePoster, { position: await checkPosterMark(singlePoster, 'true') })
+    await checkPosterMark(singlePoster, 'false')
+    assert.equal(requests.some(row => row.key === '/api/online/sessions' || row.key.startsWith('/api/online/cache/items/')), false,
+      'Poster and circle clicks only change the selection')
     await select(page.getByRole('button', { name: '取消选择', exact: true }))
     assert.equal(await page.locator('[data-online-cache-detail][aria-pressed]').count(), 0)
+    assert.equal(await marks.count(), 0)
     assert.equal(requests.some(row => row.key === '/api/online/cache/entries/delete'), false)
 
     const dialog = await openManagement(regular, phone)
@@ -629,7 +672,7 @@ async function checkBulkCache(base, width) {
       episode_grid: { columns: compact.columns, fullyVisible: compact.fullyVisible, fits: compact.fits, pages: compact.pages },
       large_show: { episodes: LONG_EPISODES, peak_mounted: peak, columns: first.columns, pages: first.pages,
         editing_pages: editing.pages, resized_pages: resized.pages, jump: 1999, retained_episode: anchor },
-      cross_range_selection: true, multi_title_cancel: true, cross_range_failures: true,
+      cross_range_selection: true, multi_title_cancel: true, cross_range_failures: true, poster_selection_marks: ['false', 'true', 'mixed'],
       active_summary_visible: true, polled_progress: [40, 70],
       refresh_and_detail_return_keep_range: true, reopens_before_network: true })
     console.log(`PASS cache list ${width}px: ${BULK_ITEMS + 1} groups, ${metrics.columns} columns, ${metrics.fully_visible_cards} full cards, no initial episode rows, cached reopening`)

@@ -88,11 +88,34 @@ class OnlineApi(val api: JzApi) {
     suspend fun cacheLibrary(): OnlineCacheLibrary =
         readCache("items?include_storage=false&include_entries=false", OnlineCacheLibrary::fromJson)
 
-    suspend fun cacheDetail(itemId: String): OnlineCacheDetail {
+    suspend fun cacheDetail(itemId: String): OnlineCacheDetail = readCacheDetail(itemId, null)
+
+    private suspend fun readCacheDetail(itemId: String, previous: OnlineCacheDetail?): OnlineCacheDetail {
         checkedOnlineItem(itemId)
         return readCache("items/$itemId") {
-            OnlineCacheDetail.fromJson(it).also { result -> require(result.detail.item.id == itemId) }
+            OnlineCacheDetail.fromJson(it).also { result ->
+                require(result.detail.item.id == itemId)
+                if (previous != null) {
+                    require(result.detail.source.id == previous.detail.source.id &&
+                        result.detail.item.kind == previous.detail.item.kind && result.externalId == previous.externalId)
+                }
+            }
         }
+    }
+
+    @Volatile private var legacyCacheProgress = false
+
+    suspend fun refreshCacheProgress(previous: OnlineCacheDetail): OnlineCacheDetail {
+        val item = checkedOnlineItem(previous.detail.item.id)
+        if (legacyCacheProgress) return readCacheDetail(item, previous)
+        val updated = try {
+            readCache("items/$item/progress", previous::withProgress)
+        } catch (error: ApiException) {
+            // A missing route on older servers has no business code. Preserve real removals and access errors.
+            if (error.status != 404 || error.code.isNotEmpty()) throw error
+            return readCacheDetail(item, previous).also { legacyCacheProgress = true }
+        }
+        return if (previous.needsNewSnapshot(updated)) readCacheDetail(item, previous) else updated
     }
 
     suspend fun cacheLookup(sourceId: String, externalId: String): OnlineCacheDetail? {

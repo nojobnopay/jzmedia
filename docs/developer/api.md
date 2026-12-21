@@ -315,7 +315,7 @@ claim 不接收任意播放身份，而是核对 `session_id` 的设备归属。
 |---|---|
 | `GET /api/online/cache/items` | `{enabled,items,storage}`，按节目分组的任务及磁盘容量 |
 | `GET /api/online/cache/items?include_storage=false` | `{enabled,items}`，只读取节目及任务状态 |
-| `GET /api/online/cache/items?include_storage=false&include_entries=false` | 电视列表按节目返回 `ready_count`、`total_count` 和 `state_counts`，省略容量与逐集明细。各状态只列非零任务数 |
+| `GET /api/online/cache/items?include_storage=false&include_entries=false` | 按作品返回 `ready_count`、`total_count` 和仅含非零任务数的 `state_counts`，省略容量与逐集明细。可选的 `active_entry` 按创建顺序取首个下载中任务，没有下载时取首个暂停任务，字段与单条缓存任务相同 |
 | `GET /api/online/cache/storage` | 与列表中 `storage` 字段相同的容量对象 |
 | `GET /api/online/cache/items/{item_id}` | `{enabled,external_id,detail,entries}`；保存的 `CatalogDetail` 及缓存任务，不访问上游 |
 | `GET /api/online/cache/items/{item_id}/progress` | `{enabled,item_id,entries}`，仅读取该节目的缓存任务进度。无任务时返回 404 |
@@ -589,6 +589,8 @@ P5 专用计划通过 `plan.color_pipeline="dovi_p5_sdr"`、`color_revision`、`
 电影/剧集列表、继续观看、相关推荐、人物作品、合集及其成员，以及 TV 客户端搜索/演员作品的卡片条目提供 `media_library_id` 和 `media_library_name`；名称属于父媒体库，区别于视频库的 `library_id/library_name`。电影和剧集条目提供可空的 `tmdb_rating`；剧集继续观看使用与剧名/海报对应的整剧评分，合集不合成评分。字段为向后兼容追加，不改变现有筛选或去重范围。
 
 ## 详情图片
+
+`GET` 或 `HEAD /posters/…` 优先使用本地文件。电影、剧集、季海报和剧集背景文件缺失时，仅对当前观看范围内仍引用该路径的作品，按已保存的 TMDB 图片地址尝试补图。电影和剧集优先使用手选地址。补图不覆盖已有文件，不触发扫描或重新匹配。下载失败时仍返回 404，同一来源和尺寸在一分钟内不重复下载。
 
 `GET /api/movies/{id}/backdrop` 优先返回本地横版背景缓存；缺图时只按已有 TMDB 缓存中的图片路径下载，不重新刮削影片。缺少背景为 404，下载失败为 502，前端保留渐变底色；图片请求独立于电影详情 JSON，避免拖慢资料加载。季和单集详情的 `show_backdrop_path` 沿用所属剧集的本地背景，空字符串表示暂无图片。
 

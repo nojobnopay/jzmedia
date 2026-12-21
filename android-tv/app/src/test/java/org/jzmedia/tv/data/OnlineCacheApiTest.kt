@@ -17,12 +17,12 @@ class OnlineCacheApiTest {
     private val line = "ln_" + "3".repeat(32)
     private val scope = "a".repeat(64)
     private fun identity(index: Int) = OnlineIdentity(source, item, "episode", "ep_" + "%032x".format(index), line)
-    private fun detail() = JSONObject().put("source", JSONObject().put("id", source).put("name", "Source")
+    private fun detail(episodes: Int = 3) = JSONObject().put("source", JSONObject().put("id", source).put("name", "Source")
         .put("provider", "maccms").put("enabled", false))
         .put("item", JSONObject().put("id", item).put("source_id", source).put("kind", "tv").put("title", "Show"))
         .put("description", "Snapshot").put("year", "2026").put("poster_path", "/api/online/cache/artwork/$item")
         .put("attribution", JSONArray()).put("lines", JSONArray().put(JSONObject().put("id", line).put("label", "Main")
-            .put("entries", JSONArray((1..3).map { index -> JSONObject().put("label", "第${index}集")
+            .put("entries", JSONArray((1..episodes).map { index -> JSONObject().put("label", "第${index}集")
                 .put("identity", identity(index).toJson()).put("transport", "hls").put("supported", true).put("reason", "") }))))
     private fun cache(states: List<String> = listOf("ready", "ready", "queued")) = JSONObject()
         .put("external_id", "show_1").put("detail", detail())
@@ -34,6 +34,8 @@ class OnlineCacheApiTest {
     private fun summary() = JSONObject().put("item_id", item).put("source_id", source)
         .put("title", "Show").put("source_name", "Source").put("ready_count", 1).put("total_count", 3)
     private fun library(row: JSONObject) = JSONObject().put("enabled", true).put("items", JSONArray().put(row))
+    private fun progress(vararg states: String) = JSONObject().put("item_id", item).put("enabled", true)
+        .put("entries", cache(states.toList()).getJSONArray("entries"))
     private fun api(server: MockWebServer) = OnlineApi(JzApi(server.url("/prefix").toString(), "write-token",
         ViewingSession(mode = "normal", token = "device-token")))
     private fun request() = OnlinePlaybackRequest(identity(1), "Show · 第1集", "show_1", scopeToken = scope,
@@ -43,22 +45,182 @@ class OnlineCacheApiTest {
         MockWebServer().use { server ->
             val counts = mapOf("ready" to 1, "downloading" to 1, "queued" to 1)
             val compact = summary().put("state_counts", JSONObject(counts))
-            val old = summary().put("entries", cache(listOf("ready", "downloading", "queued")).getJSONArray("entries"))
+            val entries = cache(listOf("ready", "downloading", "queued")).getJSONArray("entries")
+            val old = summary().put("entries", entries)
             server.enqueue(reply(library(compact)))
+            server.enqueue(reply(library(compact.put("active_entry", entries.getJSONObject(1)))))
             server.enqueue(reply(library(old).put("storage", JSONObject().put("used_bytes", 123))))
 
             val client = api(server)
             val expected = OnlineCacheItem(item, source, "Show", "Source", 1, 3, counts)
-            repeat(2) {
+            repeat(3) { index ->
                 val loaded = client.cacheLibrary()
-                assertEquals(expected, loaded.items.single())
+                val active = if (index == 0) null else OnlineCacheEntry(identity(2), "downloading")
+                assertEquals(expected.copy(activeEntry = active), loaded.items.single())
                 assertTrue(loaded.hasActiveTasks)
                 val call = server.takeRequest(1, TimeUnit.SECONDS)!!
                 assertEquals("GET", call.method)
                 assertEquals("/prefix/api/online/cache/items?include_storage=false&include_entries=false", call.path)
                 assertEquals("device-token", call.getHeader("X-Viewing-Session"))
             }
-            assertEquals(2, server.requestCount)
+            assertEquals(3, server.requestCount)
+        }
+    }
+
+    @Test fun summaryBindsThePosterAndActiveTransferToTheSameItemAndSource() {
+        val poster = "/api/online/cache/artwork/$item"
+        val task = JSONObject().put("identity", identity(2).toJson()).put("state", "downloading")
+            .put("label", "第2集").put("line_label", "高清").put("speed_bytes_per_second", 8192.5)
+            .put("downloaded_bytes", 3_000_000_000L).put("total_bytes", 6_000_000_000L)
+            .put("completed_resources", 2).put("total_resources", 10)
+        val row = summary().put("poster_path", poster).put("active_entry", task)
+            .put("state_counts", JSONObject(mapOf("ready" to 1, "queued" to 1, "downloading" to 1)))
+        val parsed = OnlineCacheItem.fromJson(row)
+        assertEquals(poster, parsed.posterPath)
+        val active = parsed.activeEntry!!
+        assertEquals("第2集", active.label)
+        assertEquals("高清", active.lineLabel)
+        assertEquals(8192L, active.speedBytesPerSecond)
+        assertEquals(0.5f, active.fraction)
+        assertEquals(0.2f, OnlineCacheEntry.fromJson(task.put("total_bytes", JSONObject.NULL)).fraction)
+        assertNull(active.copy(totalBytes = 0, totalResources = 1).fraction)
+        assertEquals(1f, active.copy(state = "ready").fraction)
+        assertEquals(1f, active.copy(downloadedBytes = 8_000_000_000L).fraction)
+        assertThrows(IllegalArgumentException::class.java) { OnlineCacheEntry.fromJson(task.put("total_bytes", -1)) }
+        task.put("total_bytes", 0)
+        for (invalid in listOf("https://example.org/poster", poster + "?v=2", "/api/online/cache/artwork/itm_" + "9".repeat(32))) {
+            assertThrows(IllegalArgumentException::class.java) { OnlineCacheItem.fromJson(row.put("poster_path", invalid)) }
+        }
+        assertNull(OnlineCacheItem.fromJson(row.put("poster_path", "")).posterPath)
+        task.put("identity", identity(2).copy(sourceId = "src_" + "9".repeat(32)).toJson())
+        assertThrows(IllegalArgumentException::class.java) { OnlineCacheItem.fromJson(row) }
+    }
+
+    @Test fun refreshReplacesTaskStatesByExactIdentityAndLeavesTheOriginalEpisodeOrderAlone() = runBlocking {
+        MockWebServer().use { server ->
+            val previous = OnlineCacheDetail.fromJson(cache(listOf("ready", "downloading", "queued")))
+            val update = progress("ready", "ready", "paused")
+            val rows = update.getJSONArray("entries")
+            update.put("entries", JSONArray().put(rows.getJSONObject(2)).put(rows.getJSONObject(1)))
+            server.enqueue(reply(update))
+            val current = api(server).refreshCacheProgress(previous)
+            assertSame(previous.detail, current.detail)
+            assertTrue(previous.hasActiveTasks)
+            assertFalse(current.hasActiveTasks)
+            assertNull(current.entryFor(null))
+            assertNull(current.entryFor(identity(1)))
+            assertEquals("paused", current.entryFor(identity(3))?.state)
+            assertFalse(current.isReady(identity(2).copy(lineId = "ln_" + "4".repeat(32))))
+            assertEquals(listOf(false, true, false), current.playableDetail().lines.single().entries.map { it.supported })
+            val call = server.takeRequest()
+            assertEquals("/prefix/api/online/cache/items/$item/progress", call.path)
+            assertEquals("device-token", call.getHeader("X-Viewing-Session"))
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test fun playableRowsAreReusableOnlyWithTheSameSnapshotAndExactSetOfReadyIdentities() {
+        val previous = OnlineCacheDetail.fromJson(cache(listOf("ready", "queued")))
+        val inFlight = previous.withProgress(progress("ready", "downloading"))
+        assertTrue(previous.samePlayableEntries(inFlight))
+        assertFalse(previous.samePlayableEntries(inFlight.copy(detail = previous.detail.copy(year = "2025"))))
+        val swapped = previous.withProgress(progress("queued", "ready"))
+        assertFalse(previous.samePlayableEntries(swapped))
+        val update = progress("ready", "queued", "ready")
+        update.getJSONArray("entries").remove(1)
+        val replaced = previous.withProgress(update)
+        assertFalse(previous.samePlayableEntries(replaced))
+        assertFalse(replaced.samePlayableEntries(previous))
+        assertEquals(listOf(true, false, true), replaced.playableDetail().lines.single().entries.map { it.supported })
+    }
+
+    @Test fun newTasksReloadTheSnapshotOnlyWhenTheCatalogueIsMissingAnEpisode() = runBlocking {
+        MockWebServer().use { server ->
+            val previous = OnlineCacheDetail.fromJson(cache(listOf("ready", "queued")))
+            val client = api(server)
+            server.enqueue(reply(progress("ready", "downloading", "queued")))
+            server.enqueue(reply(progress("ready", "downloading", "queued", "queued")))
+            server.enqueue(reply(cache(listOf("ready", "ready", "ready", "downloading")).put("detail", detail(4))))
+            server.enqueue(reply(progress("ready", "ready", "ready", "ready")))
+            val known = client.refreshCacheProgress(previous)
+            assertSame(previous.detail, known.detail)
+            assertEquals(1, server.requestCount)
+            val extended = client.refreshCacheProgress(known)
+            assertEquals(4, extended.detail.lines.single().entries.size)
+            assertEquals("downloading", extended.entryFor(identity(4))?.state)
+            assertNull(extended.playableDetail().findEntry(identity(4)))
+            val finished = client.refreshCacheProgress(extended)
+            assertSame(extended.detail, finished.detail)
+            assertNotNull(finished.playableDetail().findEntry(identity(4)))
+            val path = "/prefix/api/online/cache/items/$item"
+            assertEquals(4, server.requestCount)
+            assertEquals(listOf("$path/progress", "$path/progress", path, "$path/progress"),
+                List(4) { server.takeRequest().path })
+        }
+    }
+
+    @Test fun changingLineRequiresAFreshSnapshotAndItsErrorsAreNeverAProgressRouteFallback() = runBlocking {
+        MockWebServer().use { server ->
+            val previous = OnlineCacheDetail.fromJson(cache())
+            val client = api(server)
+            val changed = progress("ready", "ready", "queued")
+            changed.getJSONArray("entries").getJSONObject(2).put("identity",
+                identity(3).copy(lineId = "ln_" + "4".repeat(32)).toJson())
+            val errors = listOf(MockResponse().setResponseCode(404).setBody("{}") to "",
+                reply(JSONObject().put("code", "viewing_locked")).setResponseCode(403) to "viewing_locked",
+                reply(cache().put("external_id", "other")) to "invalid_online_response")
+            for ((response, expected) in errors) {
+                server.enqueue(reply(changed))
+                server.enqueue(response)
+                try { client.refreshCacheProgress(previous); fail("Unexpected snapshot") }
+                catch (error: ApiException) { assertEquals(expected, error.code) }
+            }
+            assertEquals(6, server.requestCount)
+            repeat(3) {
+                assertEquals("/prefix/api/online/cache/items/$item/progress", server.takeRequest().path)
+                assertEquals("/prefix/api/online/cache/items/$item", server.takeRequest().path)
+            }
+        }
+    }
+
+    @Test fun progressCannotOverrideDisabledAccessOrImportForeignOrDuplicateEntries() = runBlocking {
+        MockWebServer().use { server ->
+            val previous = OnlineCacheDetail.fromJson(cache())
+            val client = api(server)
+            val foreign = progress("ready").apply {
+                getJSONArray("entries").getJSONObject(0).put("identity", identity(1).copy(sourceId = "src_" + "9".repeat(32)).toJson())
+            }
+            val duplicate = progress("ready", "ready").apply {
+                getJSONArray("entries").getJSONObject(1).put("identity", identity(1).toJson())
+            }
+            val cases = listOf(reply(progress("ready").put("enabled", false)) to "online_disabled",
+                reply(progress("ready").put("item_id", "itm_" + "9".repeat(32))) to "invalid_online_response",
+                reply(foreign) to "invalid_online_response", reply(duplicate) to "invalid_online_response",
+                reply(JSONObject().put("code", "online_cache_item_not_found")).setResponseCode(404) to "online_cache_item_not_found",
+                reply(JSONObject().put("code", "viewing_locked")).setResponseCode(403) to "viewing_locked")
+            for ((response, expected) in cases) {
+                server.enqueue(response)
+                try { client.refreshCacheProgress(previous); fail("Must not refresh: $expected") }
+                catch (error: ApiException) { assertEquals(expected, error.code) }
+            }
+            assertEquals(cases.size, server.requestCount)
+        }
+    }
+
+    @Test fun missingProgressRouteFallsBackOnceToTheSameCachedSnapshotOnly() = runBlocking {
+        MockWebServer().use { server ->
+            val previous = OnlineCacheDetail.fromJson(cache())
+            val client = api(server)
+            server.enqueue(MockResponse().setResponseCode(404).setBody("{}"))
+            server.enqueue(reply(cache(listOf("ready", "ready", "ready"))))
+            server.enqueue(reply(cache().put("external_id", "different")))
+            val refreshed = client.refreshCacheProgress(previous)
+            assertTrue(refreshed.isReady(identity(3)))
+            try { client.refreshCacheProgress(refreshed); fail("Unexpected external ID") }
+            catch (error: ApiException) { assertEquals("invalid_online_response", error.code) }
+            assertEquals(3, server.requestCount)
+            assertEquals("/prefix/api/online/cache/items/$item/progress", server.takeRequest().path)
+            repeat(2) { assertEquals("/prefix/api/online/cache/items/$item", server.takeRequest().path) }
         }
     }
 

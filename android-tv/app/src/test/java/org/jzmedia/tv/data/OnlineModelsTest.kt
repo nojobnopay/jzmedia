@@ -134,11 +134,22 @@ class OnlineModelsTest {
             .put("source", sourceJson()).put("favorite", true).put("available", true).put("reason", "")
         val old = OnlineLibraryEntry.fromJson(record)
         assertNull(old.posterPath)
+        assertNull(old.cachedPosterPath)
         assertEquals("", old.episodeLabel)
         val poster = "/api/online/catalog/artwork/$source/" + "a".repeat(32)
-        val current = OnlineLibraryEntry.fromJson(record.put("poster_path", poster).put("episode_label", "第 3 集"))
+        val cached = "/api/online/cache/artwork/$item"
+        val current = OnlineLibraryEntry.fromJson(record.put("poster_path", poster).put("episode_label", "第 3 集")
+            .put("cached_poster_path", cached))
         assertEquals(poster, current.posterPath)
+        assertEquals(cached, current.cachedPosterPath)
         assertEquals("第 3 集", current.episodeLabel)
+        for (invalid in listOf("https://other.example/poster.jpg", cached.replace(item, "itm_" + "a".repeat(32)), poster)) {
+            assertThrows(IllegalArgumentException::class.java) {
+                OnlineLibraryEntry.fromJson(record.put("cached_poster_path", invalid))
+            }
+        }
+        record.put("cached_poster_path", "")
+        assertNull(OnlineLibraryEntry.fromJson(record).cachedPosterPath)
         for (invalid in listOf("https://other.example/poster.jpg", poster.replace(source, "src_" + "f".repeat(32)),
                 "/api/online/cache/artwork/$item")) {
             assertThrows(IllegalArgumentException::class.java) {

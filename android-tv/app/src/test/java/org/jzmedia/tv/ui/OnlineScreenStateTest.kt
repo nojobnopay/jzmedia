@@ -243,10 +243,10 @@ class OnlineScreenStateTest {
         val program = detail().copy(lines = listOf(OnlineLine(line, "First", listOf(entry)), OnlineLine(otherLine, "Second", entries)))
         val ui = OnlineDetailUiState()
         assertEquals(entries[104], onlinePrepareRecordResume(ui, program, selected))
-        assertEquals(2, ui.groupIndex)
+        assertEquals(104, ui.episodeAnchor)
         assertEquals(onlineEpisodeKey(otherLine, entries[104], 104), ui.pendingFocus)
         ui.bind(program.item.id, otherLine)
-        assertEquals(2, ui.groupIndex)
+        assertEquals(104, ui.episodeAnchor)
         assertNull(onlinePrepareRecordResume(ui, program, selected.copy(episodeId = "ep_" + "f".repeat(32))))
     }
 

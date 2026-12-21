@@ -23,7 +23,16 @@
 .online-cache-item h2 { margin: var(--jz-gap-xs) 0 0; font-size: var(--jz-font-m); line-height: 1.5; text-wrap: wrap; }
 .online-cache-cover { position: relative; }
 .online-cache-cover .online-poster-button:is([aria-pressed="true"], [aria-pressed="mixed"]) { outline: 2px solid var(--jz-accent); }
+.online-cache-cover :is([aria-pressed="true"], [aria-pressed="mixed"]) img { filter: brightness(.75); }
 .online-cache-cover .online-poster-button:focus-visible { outline-color: var(--jz-link); }
+.online-cache-mark {
+  position: absolute; top: var(--jz-gap-xs); left: var(--jz-gap-xs); pointer-events: none;
+  box-sizing: border-box; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--jz-on-accent) 85%, transparent); background: var(--jz-overlay-soft);
+}
+:is([aria-pressed="true"], [aria-pressed="mixed"]) .online-cache-mark {
+  border-color: var(--jz-accent); background: var(--jz-accent); color: var(--jz-on-accent);
+}
 .online-cache-badge, .online-cache-caption {
   position: absolute; display: flex; align-items: center; gap: 4px; box-sizing: border-box;
   color: var(--jz-text); font-size: var(--jz-font-s); line-height: 1.5; font-variant-numeric: tabular-nums;
@@ -33,7 +42,6 @@
   background: var(--jz-overlay); border-radius: var(--jz-radius-s); max-width: calc(100% - 12px); text-wrap: balance;
 }
 .online-cache-badge.is-failed { color: var(--jz-warn); background: var(--jz-warn-soft); }
-.online-cache-badge.is-selected { background: var(--jz-accent); color: var(--jz-on-accent); }
 .online-cache-caption {
   inset: auto 0 0; padding: var(--jz-gap-2xl) var(--jz-gap-s) var(--jz-gap-s);
   background: linear-gradient(transparent, var(--jz-overlay) 70%); text-align: left;
@@ -144,6 +152,7 @@
 .online-cache-confirm { line-height: 1.7; }
 @media (max-width: 700px), (pointer: coarse) {
   .online-cache .jz-button, [data-online-cache-management] .jz-button, .online-cache-picker .jz-button { min-height: var(--jz-touch-target); }
+  .online-cache-mark svg { width: 14px; height: 14px; }
 }
 @media (max-width: 700px) {
   .online-cache-storage { display: block; }

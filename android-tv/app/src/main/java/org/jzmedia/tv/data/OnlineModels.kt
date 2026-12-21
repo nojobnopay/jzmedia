@@ -20,13 +20,13 @@ private fun JSONObject.boolean(name: String): Boolean = opt(name) as? Boolean
     ?: throw IllegalArgumentException("Invalid online boolean")
 private fun JSONObject.number(name: String): Double = (opt(name) as? Number)?.toDouble()
     ?.also { require(it.isFinite()) } ?: throw IllegalArgumentException("Invalid online number")
-private fun JSONObject.integer(name: String): Long {
+internal fun JSONObject.integer(name: String): Long {
     val raw = opt(name)
     require(raw is Int || raw is Long) { "Invalid online integer" }
     return (raw as Number).toLong().also { require(it >= 0) }
 }
-private fun JSONObject.optionalNumber(name: String): Double? = if (!has(name) || isNull(name)) null else number(name)
-private fun JSONObject.optionalString(name: String): String? = if (!has(name) || isNull(name)) null else string(name)
+internal fun JSONObject.optionalNumber(name: String): Double? = if (!has(name) || isNull(name)) null else number(name)
+internal fun JSONObject.optionalString(name: String): String? = if (!has(name) || isNull(name)) null else string(name)
 private fun JSONObject.optionalObject(name: String): JSONObject? = if (!has(name) || isNull(name)) null else getJSONObject(name)
 private fun JSONObject.list(name: String, max: Int): List<JSONObject> {
     val array = getJSONArray(name)
@@ -59,6 +59,8 @@ private fun JSONObject.artwork(sourceId: String?, itemId: String? = null): Strin
     require(sourceId == null || match.groupValues[1] == sourceId)
     return path
 }
+internal fun JSONObject.cacheArtwork(itemId: String, field: String = "poster_path"): String? =
+    optionalString(field)?.takeIf { it.isNotEmpty() }?.also { require(it == "/api/online/cache/artwork/$itemId") }
 
 /** Absence is the old-server path; no application-version guess enables it. */
 fun supportsOnlineVod(info: JSONObject): Boolean = supportsServerFeature(info, "online_vod")
@@ -297,7 +299,8 @@ data class OnlineItemState(val itemId: String, val favorite: Boolean, val lastPr
 }
 data class OnlineLibraryEntry(val item: OnlineCatalogItem, val source: OnlineSource, val favorite: Boolean,
                               val progress: OnlineProgress?, val available: Boolean, val reason: String,
-                              val posterPath: String? = null, val episodeLabel: String = "") {
+                              val posterPath: String? = null, val episodeLabel: String = "",
+                              val cachedPosterPath: String? = null) {
     companion object { fun fromJson(value: JSONObject): OnlineLibraryEntry {
         val item = OnlineCatalogItem.fromJson(value.getJSONObject("item"))
         val source = OnlineSource.fromJson(value.getJSONObject("source"))
@@ -305,7 +308,8 @@ data class OnlineLibraryEntry(val item: OnlineCatalogItem, val source: OnlineSou
         require(item.sourceId == source.id)
         require(progress == null || progress.identity.sourceId == source.id && progress.identity.itemId == item.id)
         return OnlineLibraryEntry(item, source, value.boolean("favorite"), progress, value.boolean("available"),
-            value.string("reason", 128), value.artwork(source.id), value.optionalString("episode_label").orEmpty())
+            value.string("reason", 128), value.artwork(source.id), value.optionalString("episode_label").orEmpty(),
+            value.cacheArtwork(item.id, "cached_poster_path"))
     } }
 }
 data class OnlineLibrary(val items: List<OnlineLibraryEntry>, val total: Int, val limit: Int, val offset: Int,
@@ -360,7 +364,8 @@ data class OnlineHealth(val sourceId: String, val api: OnlineHealthObservation, 
 }
 
 fun onlineErrorMessage(error: Throwable): String = when ((error as? ApiException)?.code) {
-    "online_cache_not_found", "online_cache_not_ready" -> "本地缓存已删除或尚未完成，请返回刷新缓存列表。"
+    "online_cache_item_not_found", "online_cache_not_found", "online_cache_not_ready" ->
+        "本地缓存已删除或尚未完成，请返回刷新缓存列表。"
     "online_cache_corrupt", "online_cache_file_missing" -> "本地缓存文件不可用，请在网页重新缓存。"
     "online_progress_writer_conflict" -> "另一播放页已更新此进度，本次播放不再覆盖它；重新播放可再次保存。"
     "online_state_scope_changed", "online_state_scope_required" -> "观看身份已变化，请重新打开在线页面。"

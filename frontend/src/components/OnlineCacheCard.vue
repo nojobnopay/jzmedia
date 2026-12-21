@@ -7,8 +7,9 @@
         :aria-describedby="'cache-summary-' + item.item_id" :disabled="selecting && !selectable.length"
         @click="selecting ? $emit('select', selectable, selectedCount !== selectable.length) : $emit('detail', item)">
         <OnlineArtwork compact :path="item.poster_path || ''" :title="item.title" :retry-key="retryKey" />
-        <span v-if="selecting" class="online-cache-badge" :class="{ 'is-selected': selectedCount }">
-          <AppIcon v-if="selectedCount" name="check" :size="16" />{{ selectedCount ? '已选 ' + selectedCount + ' 项' : '选择' }}
+        <span v-if="selecting" class="online-cache-mark" data-online-cache-mark aria-hidden="true">
+          <AppIcon v-if="selectionState === 'mixed'" name="minus" :size="18" />
+          <AppIcon v-else-if="selectionState" name="check" :size="18" />
         </span>
         <span v-else-if="status" class="online-cache-badge" :class="{ 'is-failed': counts.failed }">{{ status }}</span>
         <span v-if="!downloading" class="online-cache-caption" aria-hidden="true">
@@ -80,6 +81,7 @@ const summary = computed(() => {
   const { source_name, ready_count, total_count } = props.item
   const states = ['downloading', 'queued', 'paused', 'failed', 'deleting'].filter(state => counts.value[state])
   return [source_name, `${ready_count} / ${total_count} ${unit.value}已缓存`,
-    ...states.map(state => `${counts.value[state]} ${unit.value}${onlineCacheState(state)}`)].join(' · ')
+    ...states.map(state => `${counts.value[state]} ${unit.value}${onlineCacheState(state)}`),
+    props.selecting && selectedCount.value && `已选 ${selectedCount.value} ${unit.value}`].filter(Boolean).join(' · ')
 })
 </script>

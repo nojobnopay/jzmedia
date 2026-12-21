@@ -15,6 +15,18 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 class PosterLoaderTest {
+    @Test fun viewerAccessFailureDoesNotTryTheCatalogPoster() = runBlocking {
+        for (status in listOf(401, 403)) {
+            val requested = mutableListOf<String>()
+            val image = loadPosterWithFallback<String>("cached", "catalog", onFailure = { _, _ -> }) {
+                requested += it
+                throw ApiException(status, "denied")
+            }
+            assertNull(image)
+            assertEquals(listOf("cached"), requested)
+        }
+    }
+
     @Test fun backdropsKeepFullHdWhileCardsRetainTheirSmallerDecode() {
         assertEquals(1, PosterSize.BACKDROP.sampleSize(1920, 1080))
         assertEquals(2, PosterSize.BACKDROP.sampleSize(3840, 2160))

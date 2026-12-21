@@ -2,12 +2,13 @@ package org.jzmedia.tv.ui
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +40,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -48,6 +49,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jzmedia.tv.data.JzApi
 import org.jzmedia.tv.data.ApiException
 import org.jzmedia.tv.data.OnlineApi
@@ -60,6 +62,15 @@ import org.jzmedia.tv.data.onlineHostError
 import org.jzmedia.tv.playback.OnlinePlaybackRequest
 import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
+
+@Composable
+private fun <T> OnlinePosterRow(items: List<T>, columns: Int, card: @Composable RowScope.(T) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+        items.forEach { card(it) }
+        repeat(columns - items.size) { Spacer(Modifier.weight(1f)) }
+    }
+}
 
 private enum class OnlinePicker(val returnKey: String) {
     Library("online:tab:more"), Source("online:source-button"), Category("online:root"),
@@ -108,6 +119,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
     var detailEntryFocusCurrent by remember { mutableStateOf<(() -> Boolean)?>(null) }
     var cacheRefreshing by remember { mutableStateOf(false) }
     var cacheError by remember { mutableStateOf("") }
+    var progressError by remember(state.cacheItemId) { mutableStateOf("") }
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("online_preferences", Context.MODE_PRIVATE) }
     val mode = if (api.viewing?.mode == "private") "private" else "normal"
@@ -351,6 +363,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
         val detail = state.detail ?: return
         val identity = entry.identity ?: return
         val cached = state.cacheDetail?.isReady(identity) == true
+        if (state.cacheItemId.isNotBlank() && !cached) return
         val enabled = if (cached && state.section == "cache") state.cacheLibrary?.enabled == true else state.sources?.enabled == true
         if (!entry.supported || state.starting || !enabled ||
             !cached && (state.sourcesLoading || state.sources?.items?.none { it.id == identity.sourceId && it.enabled } != false)) return
@@ -368,6 +381,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 catch (e: Exception) { if (alive()) state.notice = onlineErrorMessage(e); null }
                 coroutineContext.ensureActive()
                 if (!alive() || !playRead.current(ticket) || state.detail?.item?.id != detail.item.id) return@start
+                if (cached && state.cacheDetail?.isReady(identity) != true) return@start
                 if (current == null) state.notice = "暂时无法读取观看记录，本次从头播放。"
                 val selection = onlinePlaybackSelection(entry, current)
                 if (selection == null) { state.notice = onlineAvailabilityReason(current?.reason.orEmpty()); return@start }
@@ -388,7 +402,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
         if (state.detailSourceId != source || state.detailExternalId != externalId) state.detailUi.reset()
         itemRead.cancel(); playRead.cancel()
         state.detailSourceId = source; state.detailExternalId = externalId; state.detail = null; state.item = null; state.detailError = ""; state.notice = ""
-        state.cacheDetail = null; state.cacheItemId = cacheItemId
+        state.cacheDetail = null; state.cacheItemId = cacheItemId; progressError = ""
         state.detailOnlineRequested = onlineOnly
         state.pendingFocus = null
         catalogue.start(scope) { ticket ->
@@ -597,7 +611,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 cacheRefreshing = false
                 if (fallback != null) target(fallback, replacingContent = true)
                 if (!value.enabled || !value.hasActiveTasks) break
-                delay(5_000)
+                delay(3_000)
             }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
@@ -606,6 +620,43 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 cacheError = onlineCacheListError(e)
             }
         } finally { cacheRefreshing = false }
+    }
+    val visibleCacheId = state.cacheItemId.takeIf { visible && state.cacheDetail != null }
+    LaunchedEffect(api, refresh, visibleCacheId) {
+        if (visibleCacheId == null) return@LaunchedEffect
+        while (isActive && alive()) {
+            val previous = state.cacheDetail?.takeIf { it.hasActiveTasks } ?: break
+            fun current() = alive() && state.cacheItemId == visibleCacheId && state.cacheDetail === previous
+            delay(if (progressError.isEmpty()) 2_500L else 6_000L)
+            if (!current()) break
+            try {
+                val (updated, playable) = withContext(Dispatchers.Default) {
+                    val updated = online.refreshCacheProgress(previous)
+                    updated to if (previous.samePlayableEntries(updated)) null else updated.playableDetail()
+                }
+                if (!current()) break
+                progressError = ""
+                state.cacheDetail = updated
+                if (playable != null) {
+                    state.detail = playable
+                    if (playable.lines.none { it.id == state.lineId }) state.lineId = playable.lines.firstOrNull()?.id.orEmpty()
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                if (!current()) break
+                if (e is ApiException && (e.status in listOf(401, 403, 404) ||
+                        e.code in listOf("online_state_scope_changed", "online_disabled", "online_cache_not_found"))) {
+                    state.cacheRefreshFailed(e)
+                    playRead.cancel(); itemRead.cancel()
+                    state.starting = false; state.detail = null; state.cacheDetail = null; state.item = null
+                    val ticket = OnlineFocusTicket(focusVersion[0], memory.key, memory.revision, memory.directionalMoves)
+                    detailEntryFocusCurrent = { ticket.isCurrent(focusVersion[0], memory) }
+                    state.detailError = onlineErrorMessage(e)
+                    break
+                }
+                progressError = "缓存进度更新失败，正在重试…"
+            }
+        }
     }
     LaunchedEffect(state.sourceId, state.sourcesLoading, state.cataloguePending, state.section, state.showingDetail) {
         if (!state.sourcesLoading && state.cataloguePending && state.section == "search" && !state.showingDetail && state.sourcesError.isBlank()) {
@@ -717,12 +768,14 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 }
             }
             detail != null -> OnlineDetailScreen(api, detail, state.item, state.lineId, state.autoplay, state.starting,
-                playableSource, detail.item.id in state.mutating, state.notice, state.detailUi, memory, detailEntryFocusCurrent,
+                playableSource, detail.item.id in state.mutating, state.notice.ifBlank { progressError },
+                state.detailUi, memory, detailEntryFocusCurrent,
                 onSelectLine = { id -> state.detailUi.markUserInteraction(); playRead.cancel(); state.starting = false; state.lineId = id },
                 onPlay = ::play,
                 onFavorite = { item -> favorite(detail.item.id, !item.favorite, item.scopeToken) },
                 onAutoplayChange = { value -> state.autoplay = value; preferences.edit().putBoolean(preferenceKey, value).apply() },
                 onCheckHosts = ::openHostDialog, hostDialogOpen = hostDialog != null, localCache = state.cacheDetail != null,
+                cache = state.cacheDetail,
                 canOpenOnline = enabled && !state.sourcesLoading && state.sources?.items?.any { it.id == detail.source.id && it.enabled } == true,
                 onOpenOnline = { openDetail(detail.source.id, state.detailExternalId, onlineOnly = true) })
             else -> Status("正在读取线路与分集…", icon = "loading")
@@ -841,12 +894,9 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                         }
                     }
                     items(state.results?.items.orEmpty().chunked(columns), key = { "result-row:${it.first().externalId}" }) { row ->
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
-                            row.forEach { item ->
-                                OnlineCatalogCard(api, item, { openDetail(state.sourceId, item.externalId) },
-                                    Modifier.weight(1f).onlineFocus("online:result:${item.externalId}"))
-                            }
-                            repeat(columns - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
+                        OnlinePosterRow(row, columns) { item ->
+                            OnlineCatalogCard(api, item, { openDetail(state.sourceId, item.externalId) },
+                                Modifier.weight(1f).onlineFocus("online:result:${item.externalId}"))
                         }
                     }
                     progressive?.let { session -> item(key = "search-more") {
@@ -872,10 +922,14 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
             val cache = state.cacheLibrary
             item(key = "cache-controls") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("本地缓存", style = MaterialTheme.typography.titleLarge)
+                        val count = if (cache?.enabled == true) "${cache.items.size} 部作品" else ""
+                        Text(if (cacheRefreshing && cache != null) "正在更新…" else count,
+                            Modifier.weight(1f), color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         TvAction("刷新缓存", { if (!cacheRefreshing) state.refreshCacheList() },
                             Modifier.onlineFocus("online:refresh-cache"), icon = "refresh")
-                        Text(if (cacheRefreshing && cache != null) "正在更新缓存列表…" else "服务器磁盘中的电影和剧集 · 下载和删除请在网页管理", color = Muted)
                     }
                     if (cache != null && cacheError.isNotBlank()) Status("更新失败，仍显示上次的列表。$cacheError", icon = "error")
                 }
@@ -891,13 +945,10 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 cache == null -> item { Status("正在读取本地缓存…", icon = "loading") }
                 !cache.enabled -> item { Status("在线点播已关闭，请先在网页启用。") }
                 cache.items.isEmpty() -> item { Status("还没有本地缓存，请在网页的电影或剧集详情中添加缓存。") }
-                else -> items(cache.items, key = { "cache:${it.itemId}" }) { row ->
-                    Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(row.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(onlineCacheSummary(row), color = Muted)
-                        TvAction(if (row.kind == "movie") "查看缓存电影" else "查看缓存分集", { openDetail(row.sourceId, "", cacheItemId = row.itemId) },
-                            Modifier.onlineFocus("online:cache:${row.itemId}"), icon = "forward")
+                else -> items(cache.items.chunked(columns), key = { "cache-row:${it.first().itemId}" }) { row ->
+                    OnlinePosterRow(row, columns) { item ->
+                        OnlineCacheCard(api, item, { openDetail(item.sourceId, "", cacheItemId = item.itemId) },
+                            Modifier.weight(1f).onlineFocus("online:cache:${item.itemId}"))
                     }
                 }
             }

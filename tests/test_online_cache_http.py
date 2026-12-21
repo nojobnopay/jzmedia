@@ -1,6 +1,8 @@
 """Cache HTTP contracts keep shared management and viewing permissions separate."""
 
+from collections import Counter
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 from fastapi.testclient import TestClient
 import pytest
@@ -152,27 +154,38 @@ def test_cache_lookup_does_not_substitute_a_movie_for_a_series_with_the_same_ext
     assert lookup.status_code == 404
 
 
-def test_tv_cache_summary_matches_full_items_without_loading_storage_or_sending_episodes(api, monkeypatch):
+@pytest.mark.parametrize(("states", "selected"), [
+    (["ready", "paused", "queued", "downloading", "failed", "downloading"], 3),
+    (["ready", "paused", "paused", "failed"], 1),
+    (["ready", "failed", "queued"], None),
+])
+def test_tv_cache_summary_sends_at_most_one_active_entry_without_loading_storage(api, monkeypatch, states, selected):
     query = {"include_storage": "false", "include_entries": "false"}
     assert api.client.get("/api/online/cache/items", params=query).status_code == 401
     api.client.get("/api/viewing/session").raise_for_status()
-    for number, state in enumerate(["ready", "queued", "downloading", "failed", "queued"]):
+    for number, state in enumerate(states):
         identity = {"source_id": api.source["id"], "item_id": api.item["id"], "kind": "episode",
                     "line_id": api.body["line_id"], "episode_id": f"ep_{number:032x}"}
         ledger.insert({"id": f"oc_{number:032x}", "state": state, "identity": identity,
                        "detail": {"item": {"title": "Shared show"}}, "source_name": api.source["name"],
+                       "label": f"Episode {number}", "downloaded_bytes": 3_000_000_000, "total_bytes": 6_000_000_000,
                        "external_id": "show1"}, cache._key(identity))
     full = api.client.get("/api/online/cache/items").json()["items"][0]
     entries = full.pop("entries")
-    monkeypatch.setattr(cache, "public_entry", lambda *_: pytest.fail("unexpected per-episode response"))
+    assert "active_entry" not in full
+    serialize = Mock(wraps=cache.public_entry)
+    monkeypatch.setattr(cache, "public_entry", serialize)
     monkeypatch.setattr(cache, "storage_info", lambda: pytest.fail("unexpected storage scan"))
+    monkeypatch.setattr(ledger, "item_rows", lambda *_: pytest.fail("unexpected per-item query"))
     response = api.client.get("/api/online/cache/items", params=query)
     response.raise_for_status()
     assert response.headers["cache-control"] == "no-store"
-    assert response.json() == {"enabled": True, "items": [
-        {**full, "state_counts": {"ready": 1, "queued": 2, "downloading": 1, "failed": 1}},
-    ]}
-    assert full["total_count"] == len(entries) == 5 and full["ready_count"] == 1
+    expected = {**full, "state_counts": Counter(states)}
+    if selected is not None:
+        expected["active_entry"] = entries[selected]
+    assert response.json() == {"enabled": True, "items": [expected]}
+    assert serialize.call_count == int(selected is not None)
+    assert full["total_count"] == len(entries) == len(states) and full["ready_count"] == 1
 
 
 def test_enqueue_stable_identity_contract_and_device_access(api):

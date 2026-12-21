@@ -1,6 +1,7 @@
 package org.jzmedia.tv.ui
 
 import org.jzmedia.tv.data.OnlineEntry
+import org.jzmedia.tv.data.OnlineCacheEntry
 import org.jzmedia.tv.data.OnlineIdentity
 import org.jzmedia.tv.data.OnlineCatalogItem
 import org.jzmedia.tv.data.OnlineDetail
@@ -35,22 +36,59 @@ class OnlineDetailScreenTest {
     @Test fun restoredEpisodeScrollReservesTheStickyHeaderButOtherActionsDoNot() {
         assertEquals(-76f, onlineDetailScrollDistance(0f, 56f, 500f, 60f, 16f, "detail:entry:line:episode"), 0f)
         assertEquals(-76f, onlineDetailScrollDistance(0f, 56f, 500f, 60f, 16f, "detail:unavailable:line:51"), 0f)
-        assertEquals(-16f, onlineDetailScrollDistance(0f, 56f, 500f, 60f, 16f, "detail:group:1"), 0f)
+        assertEquals(-16f, onlineDetailScrollDistance(0f, 56f, 500f, 60f, 16f, "detail:next"), 0f)
         assertEquals(0f, onlineDetailScrollDistance(100f, 56f, 500f, 60f, 16f, "detail:entry:line:episode"), 0f)
         assertEquals(-44f, onlineDetailScrollDistance(0f, 56f, 100f, 80f, 16f, "detail:entry:line:episode"), 0f)
     }
 
-    @Test fun originalRangesAreBoundedAndUnavailableEntriesKeepTheirPositions() {
-        assertTrue(onlineEpisodeGroups(emptyList(), false).isEmpty())
-        assertEquals(listOf("1–1"), onlineEpisodeGroups(listOf(entry(0)), false).map { it.label })
-        assertEquals(listOf("1–50"), onlineEpisodeGroups((0 until 50).map { entry(it) }, false).map { it.label })
+    @Test fun capacityUsesWholeRowsWithRoomForMarginsAndLargerText() {
+        val grid = onlineEpisodeGrid(1016f, 205f, 1f)
+        assertEquals(10, grid.columns)
+        assertEquals(4, grid.rows)
+        assertEquals(40, grid.capacity)
+        assertEquals(30, onlineEpisodeGrid(1016f, 199f, 1f).capacity)
+        assertTrue(onlineEpisodeGrid(1016f, 205f, 1.35f).capacity < grid.capacity)
+        assertTrue(onlineEpisodeGrid(1250f, 310f, 1f).capacity > grid.capacity)
+        assertEquals(1, onlineEpisodeGrid(32f, -1f, 1f).capacity)
+    }
+
+    @Test fun originalPositionsIncludeUnavailableEntriesAndPageBoundariesAreExplicit() {
+        assertTrue(OnlineEpisodePage(0, 40, 0, false).positions.isEmpty())
+        val single = OnlineEpisodePage(1, 40, 141, false)
+        assertEquals(listOf(0), single.positions)
+        assertNull(single.previous)
+        assertNull(single.next)
         val entries = (0 until 51).map { entry(it, supported = it != 49) }
-        val groups = onlineEpisodeGroups(entries, false)
-        assertEquals(listOf("1–50", "51–51"), groups.map { it.label })
-        assertEquals(49, groups.first().indices.last())
-        assertFalse(entries[groups.first().indices.last()].supported)
+        val page = OnlineEpisodePage(entries.size, 40, 49, false)
+        assertEquals((40..50).toList(), page.positions)
+        assertEquals(0, page.previous)
+        assertNull(page.next)
+        assertFalse(entries[page.positions[9]].supported)
         assertEquals("媒体主机尚未加入此来源允许列表", onlineEntryUnavailableReason(entries[49]))
         assertEquals("当前线路不支持直接播放，请选择其他线路", onlineEntryUnavailableReason(entries[49].copy(reason = "other")))
+    }
+
+    @Test fun jumpHonorsProviderNumbersAndGapsOrUsesPositionsForUnnumberedEntries() {
+        val entries = listOf(entry(0), entry(51), entry(1998).copy(label = "第01999集：旅途"), entry(1999))
+        assertEquals(2, onlineEpisodeJumpIndex(entries, 1999))
+        assertEquals(3, onlineEpisodeJumpIndex(entries, 2000))
+        assertEquals(-1, onlineEpisodeJumpIndex(entries, 2))
+        assertEquals(-1, onlineEpisodeJumpIndex(entries, 2001))
+        assertEquals(0, onlineEpisodeJumpIndex(listOf(entry(51)), 1))
+        assertEquals(16, onlineEpisodeNumber("S01E16"))
+        assertEquals(18, onlineEpisodeNumber("EP018"))
+    }
+
+    @Test fun episodeStatusDistinguishesUnknownSizesAndReportsLiveProgress() {
+        val task = OnlineCacheEntry(entry(31).identity!!, "downloading")
+        assertEquals("未缓存", onlineEpisodeStatus(null))
+        assertEquals("下载中", onlineEpisodeStatus(task))
+        assertEquals("下载中 34 MiB", onlineEpisodeStatus(task.copy(downloadedBytes = 34L * 1024 * 1024)))
+        assertEquals("已暂停 25%", onlineEpisodeStatus(task.copy(state = "paused", totalBytes = 4, downloadedBytes = 1)))
+        assertEquals("下载中 68%  1 MiB/s", onlineEpisodeStatus(task.copy(
+            totalResources = 100, completedResources = 68, speedBytesPerSecond = 1048576)))
+        assertEquals("缓存失败", onlineEpisodeStatus(task.copy(state = "failed")))
+        assertEquals("已缓存", onlineEpisodeStatus(task.copy(state = "ready")))
     }
 
     @Test fun hostRepairEntryChecksEveryLineAndReturnsToMoreAfterTheBlockIsRemoved() {
@@ -68,18 +106,35 @@ class OnlineDetailScreenTest {
             listOf(OnlineEntry("Extra", null, null, false, "unsupported_format")))))))
     }
 
-    @Test fun reversingChangesDisplayOrderWithoutRenumberingSourceGroupsOrLabels() {
-        val entries = (0 until 783).map { entry(it) }
-        val descending = onlineEpisodeGroups(entries, true)
-        assertEquals(16, descending.size)
-        assertEquals("751–783", descending.first().label)
-        assertEquals(15, descending.first().index)
-        assertEquals(782, descending.first().indices.first())
-        assertEquals(750, descending.first().indices.last())
-        assertEquals("1–50", descending.last().label)
-        assertEquals(49, descending.last().indices.first())
-        assertEquals(0, descending.last().indices.last())
+    @Test fun twoThousandEpisodesAreReachableInEitherDirectionWithoutReorderingTheLine() {
+        val entries = List(2000) { entry(it) }
+        for (reversed in listOf(false, true)) {
+            var anchor = if (reversed) entries.lastIndex else 0
+            val visited = mutableListOf<Int>()
+            do {
+                val page = OnlineEpisodePage(entries.size, 42, anchor, reversed)
+                assertTrue(page.positions.size in 1..42)
+                assertEquals(visited.getOrNull(visited.size - 42), page.previous)
+                visited.addAll(page.positions)
+                anchor = page.next ?: break
+            } while (true)
+            assertEquals(if (reversed) entries.indices.reversed().toList() else entries.indices.toList(), visited)
+        }
         assertEquals("番外 · 特别长的标题", entries[51].label)
+        assertEquals("第2000集", entries.last().label)
+    }
+
+    @Test fun pageFollowsTheFocusedIdentityAcrossResizeAndSnapshots() {
+        val entries = List(2000) { entry(it) }
+        val ui = OnlineDetailUiState()
+        ui.bind(item, line)
+        val target = entries[1998]
+        ui.selectEpisode(1998, onlineEpisodeKey(line, target, 1998))
+        for (capacity in listOf(20, 40, 72)) {
+            val page = OnlineEpisodePage(entries.size, capacity, ui.currentPosition(entries, line), false)
+            assertTrue(1998 in page.positions)
+        }
+        assertEquals(1997, ui.currentPosition(entries.drop(1), line))
     }
 
     @Test fun locatingSavedEntryRequiresTheExactSupportedLineIdentity() {
@@ -88,7 +143,6 @@ class OnlineDetailScreenTest {
         assertEquals(-1, onlineEpisodeIndex(entries, entries[50].identity))
         assertEquals(-1, onlineEpisodeIndex(entries, entries[51].identity!!.copy(lineId = otherLine)))
         assertEquals(-1, onlineEpisodeIndex(entries, null))
-        assertEquals(1, onlineEpisodeIndex(entries, entries[51].identity) / ONLINE_EPISODE_GROUP_SIZE)
     }
 
     @Test fun focusKeysUseStableIdentityAndUnavailableRowsRemainDistinct() {
@@ -99,25 +153,25 @@ class OnlineDetailScreenTest {
         assertNotEquals(onlineEpisodeKey(line, unsupported, 1), onlineEpisodeKey(line, unsupported, 2))
     }
 
-    @Test fun groupAndFocusPersistAcrossPlaybackButResetForNewContentAndLines() {
+    @Test fun episodeAndFocusPersistAcrossPlaybackButResetForNewContentAndLines() {
         val ui = OnlineDetailUiState()
         ui.bind(item, line)
-        ui.selectGroup(4); ui.updateReversed(true); ui.focused("detail:entry:$line:ep_id")
+        ui.selectEpisode(4); ui.updateReversed(true); ui.focused("detail:entry:$line:ep_id")
         ui.scrollIndex = 9; ui.scrollOffset = 22
         ui.bind(item, line)
-        assertEquals(4, ui.groupIndex); assertTrue(ui.reversed)
+        assertEquals(4, ui.episodeAnchor); assertTrue(ui.reversed)
         assertEquals("detail:entry:$line:ep_id", ui.lastFocusKey)
         assertEquals(9, ui.scrollIndex); assertEquals(22, ui.scrollOffset)
-        ui.bind(item, otherLine)
-        assertEquals(0, ui.groupIndex); assertTrue(ui.reversed)
+        ui.bind(item, otherLine, 2000)
+        assertEquals(1999, ui.episodeAnchor); assertTrue(ui.reversed)
         val target = "detail:entry:$otherLine:ep_id"
-        ui.selectGroup(1); ui.focus(target)
+        ui.selectEpisode(1); ui.focus(target)
         // The recomposition after the parent applies the selected line must
-        // not reset the group or discard the explicit saved-entry focus.
+        // not reset the page or discard the explicit saved-entry focus.
         ui.bind(item, otherLine)
-        assertEquals(1, ui.groupIndex); assertEquals(target, ui.pendingFocus)
+        assertEquals(1, ui.episodeAnchor); assertEquals(target, ui.pendingFocus)
         ui.bind("itm_" + "5".repeat(32), line)
-        assertEquals(0, ui.groupIndex); assertFalse(ui.reversed)
+        assertEquals(0, ui.episodeAnchor); assertFalse(ui.reversed)
         assertEquals("", ui.lastFocusKey); assertEquals(0, ui.scrollIndex)
     }
 
@@ -170,7 +224,7 @@ class OnlineDetailScreenTest {
         ui.reset(); assertFalse(ui.userInteracted)
         ui.expectAutomaticFocus("detail:play"); ui.focused("detail:play")
         assertFalse(ui.userInteracted)
-        ui.markUserInteraction() // Includes clicking the already-selected line or the current group.
+        ui.markUserInteraction() // Includes clicking the already-selected line or the current page.
         assertTrue(ui.userInteracted)
     }
 

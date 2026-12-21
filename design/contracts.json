@@ -411,6 +411,12 @@
       "reason": "固定导航类型，观看模式入口复用eye图标"
     },
     {
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineCacheCard.kt",
+      "expression": "badge.icon",
+      "assets": ["check-circle", "download", "warning", "clock", "pause", "trash"],
+      "reason": "电视缓存海报展示作品当前下载任务或整体缓存状态"
+    },
+    {
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/OnlineSearchKeyboard.kt",
       "expression": "icon",
       "assets": [

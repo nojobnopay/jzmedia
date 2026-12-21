@@ -64,6 +64,40 @@ class OnlineCacheScreenStateTest {
             show.copy(readyCount = 1, totalCount = 2, stateCounts = mapOf("queued" to 1), kind = "movie")))
     }
 
+    @Test fun wallShowsTheCurrentEpisodeAndKeepsIndeterminateAndCompletedTasksDistinct() {
+        val identity = OnlineIdentity(source.id, item.id, "episode", "ep_" + "2".repeat(32), "ln_" + "3".repeat(32))
+        val task = OnlineCacheEntry(identity, "downloading", "第32集", downloadedBytes = 68, totalBytes = 100)
+        val show = OnlineCacheItem(item.id, source.id, "Show", "Source", 30, 2000,
+            mapOf("downloading" to 1, "failed" to 1, "queued" to 1968), activeEntry = task)
+        assertEquals("第32集", cacheBadge(show).label)
+        assertEquals("68%", cachePercent(cacheBadge(show).fraction))
+        assertEquals("正在缓存", cacheBadge(show.copy(activeEntry = null)).label)
+        assertEquals("", cachePercent(cacheBadge(show.copy(activeEntry = task.copy(totalBytes = 0))).fraction))
+        assertEquals("download", cacheBadge(show.copy(activeEntry = task.copy(downloadedBytes = 100))).icon)
+        val stopped = show.copy(activeEntry = null, stateCounts = mapOf("failed" to 1))
+        assertEquals("1 集失败", cacheBadge(stopped).label)
+        assertEquals("等待下载", cacheBadge(stopped.copy(stateCounts = mapOf("queued" to 1))).label)
+        assertEquals("68%", cachePercent(cacheBadge(show.copy(stateCounts = mapOf("paused" to 1),
+            activeEntry = task.copy(state = "paused"))).fraction))
+        val ready = stopped.copy(readyCount = 2000, stateCounts = emptyMap())
+        assertEquals("2000/2000 集", cacheBadge(ready).label)
+        assertEquals("已缓存", cacheBadge(ready.copy(kind = "movie", readyCount = 1, totalCount = 1)).label)
+        assertEquals("1.5 MiB", cacheBytes(1572864))
+    }
+
+    @Test fun wallRestoresTheActualPosterRowAtDifferentWidthsAndAfterReordering() {
+        val shows = (1..19).map { OnlineCacheItem("itm_" + it.toString().padStart(32, '0'), source.id, "Show $it", "Source", 1, 1) }
+        val all = OnlineCacheLibrary(true, shows)
+        val page = OnlineScreenState().apply { section = "cache"; cacheLibrary = all; resultColumns = 6 }
+        val key = "online:cache:${shows.last().itemId}"
+        assertEquals(5, onlineFocusItemIndex(page, key))
+        page.resultColumns = 4
+        page.notice = "notice"
+        assertEquals(7, onlineFocusItemIndex(page, key))
+        assertEquals(key, page.cacheFocusAfterRefresh(all.copy(items = shows.reversed()), key))
+        assertNull(page.cacheFocusAfterRefresh(all, key))
+    }
+
     @Test fun cacheRefreshPreservesTheFocusedShowOrMovesToTheNearestRemainingRow() {
         fun row(number: Int) = OnlineCacheItem("itm_" + number.toString().repeat(32), source.id, "Show $number", "Source", 1, 4)
         val shows = listOf(row(1), row(2), row(3))
@@ -120,7 +154,7 @@ class OnlineCacheScreenStateTest {
     }
 
     @Test fun detailEntryAndReturnAllowAutomaticNavigationFallbackUntilTheViewerMoves() {
-        for (origin in listOf("online:cache:${item.id}", "online:result:1", "online:record:1:detail", "detail:group:2")) {
+        for (origin in listOf("online:cache:${item.id}", "online:result:1", "online:record:1:detail", "detail:next")) {
             val memory = FocusMemory(origin)
             val strict = OnlineFocusTicket(7, memory.key, memory.revision)
             val ticket = strict.copy(transitionMoves = memory.directionalMoves)

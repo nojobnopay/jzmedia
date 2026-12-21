@@ -95,6 +95,8 @@ async function component(t, name, props, request, events = {}) {
 const button = (ui, text) => ui.find(node => node.type === 'button' && nodeText(node) === text)
 
 const detailButton = (ui, id = ITEM) => ui.find(node => node.props['data-online-cache-detail'] === id)
+const posterMark = (ui, id) => detailButton(ui, id).children.find(node => node.props['data-online-cache-mark'] !== undefined)
+function iconPaths(node) { return node.type === 'path' ? [node.props.d] : node.children.flatMap(iconPaths) }
 const taskButton = (ui, id) => ui.find(node => node.type === 'button' && node.props['data-online-cache-entry'] === id)
 const visibleIds = ui => ui.all().filter(node => node.props['data-online-cache-entry'] !== undefined)
   .map(node => node.props['data-online-cache-entry'])
@@ -403,11 +405,10 @@ test('each cache button performs its own action until management turns it into a
     return { ok: true }
   }, { onDetail: (item, episode) => played.push([item.item_id, episode.id]) })
   await openEntries(ui)
-  function paths(node) { return node.type === 'path' ? [node.props.d] : node.children.flatMap(paths) }
   for (const [id, icon, action] of [['cache_1', 'play', /^播放/], ['cache_2', 'refresh', /^重试/]]) {
     const task = taskButton(ui, id)
     assert.match(task.props['aria-label'], action)
-    assert.deepEqual(paths(task), resolveIcon(icon).map(path => path.d))
+    assert.deepEqual(iconPaths(task), resolveIcon(icon).map(path => path.d))
     assert.equal(task.props['aria-pressed'], undefined)
   }
   assert.match(taskButton(ui, 'cache_3').props['aria-label'], /^暂停缓存/)
@@ -442,11 +443,23 @@ test('each cache button performs its own action until management turns it into a
 
 test('explicit poster batch mode keeps episode choices across shows and ranges, without playing any entry', async t => {
   const episodes = Array.from({ length: 52 }, (_, index) => entry(index + 1))
+  episodes[1] = entry(2, 'deleting')
   const listing = list(episodes), second = 'itm_' + '9'.repeat(32)
   const extra = { ...entry(1), id: 'extra', task_id: 'extra', identity: { ...identity(1), item_id: second } }
   listing.items.push({ ...listing.items[0], item_id: second, title: '另一部剧', total_count: 1, ready_count: 1, entries: [extra] })
-  const ui = await component(t, 'OnlineCacheView', {}, async path => path === STORAGE_PATH ? storage : listing)
+  const details = []
+  const ui = await component(t, 'OnlineCacheView', {}, async path => path === STORAGE_PATH ? storage : listing,
+    { onDetail: (item, episode) => details.push([item.item_id, episode?.id]) })
+  const play = () => ui.find(node => node.props['data-online-cache-play'] === 'extra')
+  assert.equal(posterMark(ui), undefined)
+  assert.ok(play())
   await click(button(ui, '批量选择'))
+  assert.equal(play(), undefined)
+  assert.equal(detailButton(ui).props['aria-pressed'], false)
+  assert.equal(posterMark(ui).type, 'span')
+  assert.equal(posterMark(ui).props['aria-hidden'], 'true')
+  assert.deepEqual(iconPaths(posterMark(ui)), [])
+  assert.equal(nodeText(posterMark(ui)), '')
   await click(detailButton(ui, second))
   await openEntries(ui)
   await click(taskButton(ui, 'cache_1'))
@@ -454,10 +467,37 @@ test('explicit poster batch mode keeps episode choices across shows and ranges, 
   await click(taskButton(ui, 'cache_52'))
   await click(button(ui, '完成'))
   assert.equal(detailButton(ui).props['aria-pressed'], 'mixed')
+  assert.deepEqual(iconPaths(posterMark(ui)), resolveIcon('minus').map(path => path.d))
+  assert.match(detailButton(ui).props.title, /已选 2 集/)
   assert.equal(detailButton(ui, second).props['aria-pressed'], true)
+  assert.deepEqual(iconPaths(posterMark(ui, second)), resolveIcon('check').map(path => path.d))
   assert.ok(button(ui, '删除所选 3 集'))
+  await click(detailButton(ui))
+  assert.equal(detailButton(ui).props['aria-pressed'], true)
+  assert.ok(button(ui, '删除所选 52 集'), 'one episode is already being deleted')
+  await click(detailButton(ui))
+  assert.equal(detailButton(ui).props['aria-pressed'], false)
+  assert.ok(button(ui, '删除所选 1 集'))
+  assert.deepEqual(details, [])
   await click(button(ui, '取消选择'))
   assert.equal(detailButton(ui, second).props['aria-pressed'], undefined)
+  assert.equal(posterMark(ui, second), undefined)
+  await click(detailButton(ui))
+  await click(play())
+  assert.deepEqual(details, [[ITEM, undefined], [second, 'extra']])
+})
+
+test('a poster with no selectable entries stays disabled in batch mode', async t => {
+  const ui = await component(t, 'OnlineCacheView', {}, async path => path === STORAGE_PATH ? storage : list([entry(1, 'deleting')]))
+  await click(button(ui, '批量选择'))
+  assert.equal(detailButton(ui).props.disabled, true)
+  await click(button(ui, '全选'))
+  assert.equal(detailButton(ui).props['aria-pressed'], false)
+  assert.deepEqual(iconPaths(posterMark(ui)), [])
+  assert.equal(button(ui, '删除所选 0 集').props.disabled, true)
+  await click(button(ui, '取消选择'))
+  assert.equal(detailButton(ui).props.disabled, false)
+  assert.match(nodeText(detailButton(ui)), /正在删除/)
 })
 
 test('retrying the final failure keeps the failed-only filter and never exposes another episode as a failed task', async t => {

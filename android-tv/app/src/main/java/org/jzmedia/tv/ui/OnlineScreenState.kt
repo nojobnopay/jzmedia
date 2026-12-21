@@ -60,10 +60,11 @@ class OnlineScreenState(initialSearchTitle: String = "") {
     internal fun cacheFocusAfterRefresh(value: OnlineCacheLibrary, focused: String): String? {
         if (!focused.startsWith("online:cache:")) return null
         val id = focused.removePrefix("online:cache:")
-        if (value.enabled && value.items.any { it.itemId == id }) return null
         val previous = cacheLibrary?.items?.indexOfFirst { it.itemId == id } ?: -1
         if (previous < 0) return null
         if (!value.enabled || value.items.isEmpty()) return "online:refresh-cache"
+        val next = value.items.indexOfFirst { it.itemId == id }
+        if (next >= 0) return focused.takeIf { next != previous }
         return "online:cache:${value.items[previous.coerceAtMost(value.items.lastIndex)].itemId}"
     }
     internal fun cacheRefreshFailed(error: Throwable) {
@@ -304,14 +305,14 @@ internal fun onlinePlaybackSelection(entry: OnlineEntry, state: OnlineItemState?
 internal fun onlineResumeEntry(detail: OnlineDetail, lineId: String, state: OnlineItemState?): OnlineEntry? =
     state?.lastProgress?.takeIf { it.identity.lineId == lineId }?.let { detail.findEntry(it.identity) }
 
-/** A record resumes only its exact line and episode, and returns to the matching group. */
+/** Keep the original episode index so the grid can restore it at any page size. */
 internal fun onlinePrepareRecordResume(ui: OnlineDetailUiState, detail: OnlineDetail, identity: OnlineIdentity): OnlineEntry? {
     val entry = detail.findEntry(identity) ?: return null
     val line = detail.lines.firstOrNull { it.id == identity.lineId } ?: return null
     val position = onlineEpisodeIndex(line.entries, identity)
     if (position < 0) return null
     ui.bind(detail.item.id, line.id)
-    ui.selectGroup(position / ONLINE_EPISODE_GROUP_SIZE)
+    ui.selectEpisode(position)
     ui.focus(onlineEpisodeKey(line.id, entry, position))
     return entry
 }
@@ -346,7 +347,7 @@ internal fun onlineFocusItemIndex(state: OnlineScreenState, key: String): Int? {
             if (key == "online:refresh-cache") return body
             if (key == "online:retry-library") return body + 1
             return state.cacheLibrary?.items.orEmpty().indexOfFirst { "online:cache:${it.itemId}" == key }
-                .takeIf { it >= 0 }?.let { body + 1 + it }
+                .takeIf { it >= 0 }?.let { body + 1 + it / state.resultColumns.coerceAtLeast(1) }
         }
         if (key == "online:retry-library") return body
         val rows = state.library?.items.orEmpty()

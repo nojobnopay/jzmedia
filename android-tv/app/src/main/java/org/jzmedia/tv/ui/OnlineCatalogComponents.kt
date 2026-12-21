@@ -39,8 +39,10 @@ internal fun OnlineRecordCard(api: JzApi, row: OnlineLibraryEntry, actions: @Com
     Row(Modifier.fillMaxWidth().background(DesignTokens.Surface, RoundedCornerShape(DesignTokens.CardRadius)).padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(78.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(DesignTokens.CornerRadius))) {
-            Poster(api, if (row.available) row.posterPath.orEmpty() else "", row.item.title,
-                Modifier.fillMaxSize(), showPlaceholderLabel = false)
+            val online = if (row.available) row.posterPath.orEmpty() else ""
+            val cached = if (row.available) row.cachedPosterPath.orEmpty() else ""
+            Poster(api, cached.ifBlank { online }, row.item.title, Modifier.fillMaxSize(),
+                fallbackPosterPath = online, showPlaceholderLabel = false)
             row.progress?.let { progress ->
                 if (progress.completed) PosterProgress(1f)
                 else progress.duration?.let { PosterProgress((progress.position / it).toFloat()) }

@@ -3,6 +3,7 @@ package org.jzmedia.tv.ui
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import org.jzmedia.tv.data.ApiException
 
 internal enum class PosterSize(private val maxEdge: Int, private val maxPixels: Int) {
     CARD(640, 640 * 640),
@@ -40,6 +41,7 @@ internal suspend fun <T : Any> loadPosterWithFallback(
         } catch (error: Exception) {
             currentCoroutineContext().ensureActive()
             onFailure(attempt, error)
+            if (error is ApiException && (error.status == 401 || error.status == 403)) return null
             continue
         }
         if (result != null) return result

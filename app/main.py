@@ -14,6 +14,7 @@ from .config import settings
 from .db import POSTER_DIR, ensure_dirs
 from .log import get_logger, setup_logging
 from .help_site import HelpFiles
+from .poster_files import PosterFiles
 from .version import VERSION
 from .routers import (ai, ai_settings, cast, collections, extras, files, fs, health, jobs, libraries, live, live_backup,
                       live_network, media_libraries, metadata, movies, onboarding, online, online_catalog,
@@ -177,7 +178,7 @@ app.include_router(tv_client.router)
 app.include_router(cast.router)
 app.include_router(tv_cast.router)
 # check_dir=False：目录由 lifespan ensure_dirs 创建，导入期不再有副作用（评审 R01-Q1）
-app.mount("/posters", StaticFiles(directory=POSTER_DIR, check_dir=False), name="posters")
+app.mount("/posters", PosterFiles(POSTER_DIR), name="posters")
 
 DIST = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "frontend", "dist"))
 ASSETS = os.path.join(DIST, "assets")
