@@ -2,8 +2,11 @@
   <div ref="root" class="online-poster" :data-online-artwork-state="phase" :aria-busy="phase === 'loading' || phase === 'retry'" :role="image ? undefined : 'img'" :aria-label="image ? undefined : [title, stateText].filter(Boolean).join('，')">
     <img v-if="image" :src="image" :alt="title" decoding="async" referrerpolicy="no-referrer" @load="loaded" @error="decodeFailed" />
     <template v-else-if="!path || phase === 'missing' || phase === 'error'">
-      <ArtworkPlaceholder :label="title" />
-      <span class="online-artwork-note" aria-hidden="true">暂无海报</span>
+      <div v-if="compact" class="online-artwork-symbol" aria-hidden="true"><AppIcon name="image" :size="24" /></div>
+      <template v-else>
+        <ArtworkPlaceholder :label="title" />
+        <span class="online-artwork-note" aria-hidden="true">暂无海报</span>
+      </template>
     </template>
     <div v-else class="online-artwork-pending" aria-hidden="true" />
   </div>
@@ -12,9 +15,11 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onlineArtworkPath, onlineArtworkQueue } from '../onlineArtwork.js'
 import { refreshViewing, registerViewingPlaybackCleanup, viewing } from '../viewing.js'
+import AppIcon from './AppIcon.vue'
 import ArtworkPlaceholder from './ArtworkPlaceholder.vue'
 const props = defineProps({ path: { type: String, default: '' }, title: { type: String, default: '' },
-  retryKey: { type: [Number, String], default: 0 } })
+  compact: Boolean, retryKey: { type: [Number, String], default: 0 } })
+const emit = defineEmits(['unavailable'])
 const root = ref(null), image = ref(''), phase = ref('waiting')
 const path = computed(() => onlineArtworkPath(props.path))
 const allowed = computed(() => viewing.ready && !viewing.suspended && !viewing.locallyLocked && viewing.mode !== 'children')
@@ -54,15 +59,19 @@ async function load(retry = failures > 0) {
     } else if (error?.retryable && failures < 2 && visible) {
       phase.value = 'retry'
       retryTimer = setTimeout(() => { retryTimer = null; void load() }, 400)
-    } else phase.value = 'error'
+    } else unavailable(error?.status)
   }
+}
+function unavailable(status) {
+  phase.value = 'error'
+  emit('unavailable', path.value, status)
 }
 function loaded(event) {
   if (image.value && (!event?.target?.src || event.target.src === image.value)) phase.value = 'ready'
 }
 function decodeFailed(event) {
   if (!image.value || event?.target?.src && event.target.src !== image.value) return
-  stop(); phase.value = 'error'
+  stop(); unavailable()
 }
 function observe(entries) {
   for (const entry of entries) {
@@ -94,5 +103,6 @@ onUnmounted(() => { mounted = false; observer?.disconnect(); stopCleanup(); stop
 <style scoped>
 .online-poster { position: relative; }
 .online-artwork-pending { width: 100%; height: 100%; background: var(--jz-surface-2); }
+.online-artwork-symbol { display: grid; place-items: center; height: 100%; background: var(--jz-surface-3); color: var(--jz-text-faint); }
 .online-artwork-note { position: absolute; inset: auto 0 0; padding: var(--jz-gap-s); background: var(--jz-surface-2); color: var(--jz-text-faint); font-size: var(--jz-font-s); text-align: center; }
 </style>

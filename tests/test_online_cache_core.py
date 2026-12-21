@@ -837,9 +837,11 @@ def test_lightweight_list_reads_committed_tasks_during_a_write(monkeypatch):
         writer.execute("UPDATE online_cache_tasks SET state='downloading' WHERE id=?", (row["id"],))
         entries = cache.list_items(include_storage=False)["items"][0]["entries"]
         assert [(entry["id"], entry["state"]) for entry in entries] == [(row["id"], "queued")]
+        assert cache.item_progress(row["identity"]["item_id"])["entries"] == entries
 
     entries = cache.list_items(include_storage=False)["items"][0]["entries"]
     assert [(entry["id"], entry["state"]) for entry in entries] == [(row["id"], "downloading")]
+    assert cache.item_progress(row["identity"]["item_id"])["entries"] == entries
 
 
 def test_existing_cache_rows_get_compact_index_including_inline_detail(monkeypatch):
@@ -876,6 +878,7 @@ def test_existing_cache_rows_get_compact_index_including_inline_detail(monkeypat
         assert [entry["id"] for entry in item["entries"]] == [first["id"], second["id"]]
         assert item["ready_count"] == 1
         assert item["entries"][1]["downloaded_bytes"] == 2048
+        assert cache.item_progress(item["item_id"])["entries"] == item["entries"]
         assert cache.artwork_path(first["identity"]["item_id"]) is None
     assert cache.item_detail(first["identity"]["item_id"])["detail"]["item"] == first["detail"]["item"]
 

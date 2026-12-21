@@ -124,6 +124,7 @@ class LibraryEntry(_Contract):
     available: bool
     reason: str
     poster_path: str = ""
+    cached_poster_path: str = ""
     episode_label: str = ""
 
 

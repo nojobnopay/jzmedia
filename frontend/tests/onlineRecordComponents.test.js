@@ -7,11 +7,12 @@ import { renderHarness, flush, nodeText } from './helpers/renderHarness.js'
 const artwork = { default: { props: ['path', 'title'], setup: props => () => Vue.h('div', { 'data-test-artwork': props.path }, props.title) } }
 const menu = { default: { props: ['label'], setup: (_props, { slots }) => () => Vue.h('div', { 'data-test-menu': true }, slots.default?.()) } }
 const overrides = { './OnlineArtwork.vue': artwork, './ActionMenu.vue': menu }
+const sourceId = 'src_' + 'a'.repeat(32)
 function row(index = 1) {
   return {
-    item: { id: `item-${index}`, title: `测试剧集 ${index}`, kind: 'tv' },
-    source: { id: 'source-a', name: '来源 A' }, favorite: true, available: true,
-    poster_path: `/api/online/artwork/poster-${index}`, episode_label: '第十二集',
+    item: { id: `item-${index}`, source_id: sourceId, title: `测试剧集 ${index}`, kind: 'tv' },
+    source: { id: sourceId, name: '来源 A' }, favorite: true, available: true,
+    poster_path: `/api/online/catalog/artwork/${sourceId}/${String(index).padStart(32, '0')}`, episode_label: '第十二集',
     progress: { position: 125, duration: 600, completed: false, updated_at: 1730000000 },
   }
 }

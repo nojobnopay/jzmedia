@@ -293,7 +293,9 @@ MacCMS 的前台浏览、搜索和详情 GET 的主请求，在网络连接／�
 | `POST /api/online/state/progress/claim` | 请求 `{session_id,expected_revision}`，为已归属会话申请写入资格 |
 | `POST /api/online/state/progress` | 提交当前 writer 的有序位置、暂停与真实完播快照 |
 
-`section` 为 `favorites/continue/history`，`limit` 为 1–100、默认 20，`offset` 为 0–1000。列表项为 `{item,source,favorite,progress,available,reason}`；条目包含稳定 ID、来源、提供方外部 ID、类型和标题，来源只给名称、类型及启用状态。`available` 描述总开关与来源启用状态，不替代解析或设备播放验证。最近已完成内容不进入“继续观看”；未成功写入首帧后的进度也不进入历史。读取单项返回 `{item_id,favorite,last_progress,selected_progress,available,reason,generation,scope_token}`，按可选分集和线路选择精确断点，不自动借用另一线路的位置。
+`section` 为 `favorites/continue/history`，`limit` 为 1–100、默认 20，`offset` 为 0–1000。列表项为 `{item,source,favorite,progress,available,reason,episode_label,poster_path,cached_poster_path}`。条目包含稳定 ID、来源、提供方外部 ID、类型和标题，来源包含 ID、名称、类型及启用状态。`available` 结合总开关、来源启用状态和完整本地缓存判断，不替代解析或设备播放验证。最近已完成内容不进入“继续观看”；未成功写入首帧后的进度也不进入历史。读取单项返回 `{item_id,favorite,last_progress,selected_progress,available,reason,generation,scope_token}`，按可选分集和线路选择精确断点，不自动借用另一线路的位置。
+
+记录中的 `poster_path` 是按当前来源配置签发的目录海报入口。`cached_poster_path` 是同一来源、同一条目的服务器缓存海报入口，旧服务可省略该字段。两者均可为空。列表读取不访问视频源或检查磁盘文件。网页优先请求缓存海报，文件缺失或图片解码失败时再尝试目录海报。观看授权失效时停止取图。
 
 所有成功状态响应都包含服务端 `generation` 与不透明 `scope_token`。每次 PUT、POST、DELETE 必须携带发起该意图时冻结的 `X-Online-State-Scope`，同时遵循已配置的全局写令牌；GET 不要求这个 header。token 绑定设备、模式、观看 generation、保护 revision 与清理历史的命名空间 revision，不能把旧回调换成当前页面最新 token 后重发。失效 token 返回 `409 online_state_scope_changed`。
 
@@ -316,6 +318,7 @@ claim 不接收任意播放身份，而是核对 `session_id` 的设备归属。
 | `GET /api/online/cache/items?include_storage=false&include_entries=false` | 电视列表按节目返回 `ready_count`、`total_count` 和 `state_counts`，省略容量与逐集明细。各状态只列非零任务数 |
 | `GET /api/online/cache/storage` | 与列表中 `storage` 字段相同的容量对象 |
 | `GET /api/online/cache/items/{item_id}` | `{enabled,external_id,detail,entries}`；保存的 `CatalogDetail` 及缓存任务，不访问上游 |
+| `GET /api/online/cache/items/{item_id}/progress` | `{enabled,item_id,entries}`，仅读取该节目的缓存任务进度。无任务时返回 404 |
 | `GET /api/online/cache/lookup?source_id=src_...&external_id=123` | 按来源和外部 ID 查快照。没有缓存或对应多个条目时返回 404 |
 | `GET /api/online/cache/artwork/{item_id}` | 持久本地封面；没有保存的封面返回 404 |
 | `POST /api/online/cache/tasks` | 电影提交 `{source_id,item_id,line_id,kind:"movie"}`，剧集提交 `{source_id,item_id,line_id,episode_ids}`。接受后返回 202 和 `{tasks}` |

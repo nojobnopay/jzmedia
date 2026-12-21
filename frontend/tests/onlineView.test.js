@@ -1689,6 +1689,80 @@ function recordArtworkLabels(ui) {
     && node.props['aria-label']?.startsWith('续播夹具，')).map(node => node.props['aria-label'])
 }
 
+test('only a matching source, kind and external ID from the current page fill an absent poster', async t => {
+  const entry = recordRow()
+  const records = [entry, recordRow(sources.items[1]), recordRow(), recordRow()].map((row, index) => ({
+    ...row, item: { ...row.item, id: 'itm_' + String(index).repeat(32), ...(index === 2 ? { kind: 'movie' } : {}),
+      ...(index === 3 ? { external_id: 'different' } : {}) },
+  }))
+  const requests = []
+  const { ui } = await setup(t, async path => {
+    requests.push(path)
+    if (path.endsWith('/sources')) return taxonomySources()
+    return { ...categoryRows(path), items: [{ ...entry.item, title: '新标题', poster_path: RECORD_POSTER }] }
+  }, { stateRequest: async () => ({ items: records, total: records.length, offset: 0, scope_token: SCOPE }) })
+  assert.deepEqual(recordArtworkLabels(ui), ['续播夹具，等待加载海报', ...Array(3).fill('续播夹具，暂无海报')])
+  assert.equal(requests.length, 2)
+  assert.equal(requests.some(path => path.includes('/detail?')), false)
+})
+
+test('a cached detail refreshes the shelf through local records without querying provider details', async t => {
+  const snapshot = cacheSnapshot(), upstream = []
+  snapshot.detail.poster_path = '/api/online/cache/artwork/' + ITEM
+  let reads = 0
+  const { ui } = await setup(t, async path => {
+    upstream.push(path)
+    return path.endsWith('/sources') ? taxonomySources() : categoryRows(path)
+  }, { cacheRequest: async () => snapshot, stateRequest: async path => {
+    if (!path.includes('/library?')) return itemState()
+    const row = recordRow(sources.items[0], { cached_poster_path: ++reads > 1 ? snapshot.detail.poster_path : '' })
+    return { items: [row], total: 1, offset: 0, scope_token: SCOPE }
+  } })
+  assert.deepEqual(recordArtworkLabels(ui), ['续播夹具，暂无海报'])
+  ui.find(node => node.props['data-online-library-detail'] === ITEM).props.onClick(); await flush()
+  ui.find(node => node.type === 'button' && nodeText(node) === '返回搜索结果').props.onClick(); await flush()
+  assert.equal(reads, 2)
+  assert.equal(upstream.some(path => path.includes('/detail?')), false)
+  assert.deepEqual(recordArtworkLabels(ui), ['续播夹具，等待加载海报'])
+})
+
+test('opening a matching detail lets a failed continue card retry even when the renewed lease has the same URL', async t => {
+  let reads = 0
+  t.mock.method(globalThis, 'fetch', async () => ++reads === 1
+    ? new Response(null, { status: 413 }) : new Response('poster', { headers: { 'Content-Type': 'image/webp' } }))
+  const { ui } = await setup(t, async path => path.endsWith('/sources') ? sources : { ...show(), poster_path: RECORD_POSTER }, {
+    session: { ready: true }, stateRequest: async path => path.includes('/library?')
+      ? { items: [recordRow(sources.items[0], { poster_path: RECORD_POSTER })], total: 1, offset: 0, scope_token: SCOPE } : itemState(),
+  })
+  assert.deepEqual(recordArtworkLabels(ui), ['续播夹具，海报暂时无法加载'])
+  ui.find(node => node.props['data-online-library-detail'] === ITEM).props.onClick(); await flush()
+  ui.find(node => node.type === 'button' && nodeText(node) === '返回搜索结果').props.onClick(); await flush()
+  assert.ok(ui.find(node => node.type === 'img' && node.props.alt === '续播夹具'))
+})
+
+test('simultaneous expired leases cause one local shelf refresh even when a replacement still returns 404', async t => {
+  let reads = 0
+  const renewed = RECORD_POSTER.replace(/c{32}$/, 'd'.repeat(32)), downloads = []
+  t.mock.method(globalThis, 'fetch', async path => {
+    downloads.push(path)
+    return path === renewed ? new Response('poster', { headers: { 'Content-Type': 'image/webp' } }) : new Response(null, { status: 404 })
+  })
+  const { ui } = await setup(t, async () => sources, { session: { ready: true }, stateRequest: async () => {
+    reads++
+    const first = recordRow(sources.items[0], { poster_path: reads > 1 ? renewed : RECORD_POSTER })
+    const second = recordRow(sources.items[0], { poster_path: RECORD_POSTER })
+    second.item.id = 'itm_' + '9'.repeat(32)
+    return { items: [first, second], total: 2, offset: 0, scope_token: SCOPE }
+  } })
+  await flush()
+  await new Promise(resolve => globalThis.setImmediate(resolve))
+  await flush()
+  assert.equal(reads, 2)
+  assert.equal(downloads.filter(path => path === renewed).length, 1)
+  assert.equal(downloads.filter(path => path === RECORD_POSTER).length, 3)
+  assert.equal(ui.all().filter(node => node.type === 'img').length, 1)
+})
+
 for (const fromRecords of [false, true]) {
   test(`opening a detail fills missing record artwork when returning to ${fromRecords ? 'My Records' : 'Continue Watching'}`, async t => {
     const record = recordRow(), detailRequests = [], libraryReads = []
@@ -2371,6 +2445,54 @@ function cacheSnapshot(entries = [cachedEpisode(EP1)]) { return { external_id: '
 function cacheListing(entries = [cachedEpisode(EP1)]) { return { enabled: true,
   items: [{ item_id: ITEM, source_id: SOURCE_A, external_id: 'movie-1', title: '合成剧集', source_name: '来源 A', ready_count: entries.filter(entry => entry.state === 'ready').length, total_count: entries.length, entries }] } }
 
+test('detail progress retries a failed read, shows the active episode and stops polling when ready', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const active = { ...cachedEpisode(EP2, 'downloading'), total_bytes: null, completed_resources: 3, total_resources: 4 }
+  let polls = 0
+  const { ui } = await setup(t, async () => { throw new Error('no provider reads') }, {
+    routeQuery: { view: 'cache', cache_item: ITEM }, cacheRequest: async path => {
+      if (path === '/api/online/cache/items/' + ITEM) return cacheSnapshot([cachedEpisode(EP2, 'queued')])
+      assert.equal(path, '/api/online/cache/items/' + ITEM + '/progress')
+      if (++polls === 1) throw { status: 503 }
+      return { enabled: true, item_id: ITEM, entries: [polls === 2 ? active : cachedEpisode(EP2)] }
+    },
+  })
+  const tick = async () => { t.mock.timers.tick(2000); await flush() }
+  assert.match(ui.text(), /等待缓存/)
+  await tick()
+  assert.match(ui.text(), /暂时无法更新缓存进度/)
+  await tick()
+  assert.match(ui.text(), /正在缓存 · 第2集 · 同一线路75%/)
+  assert.doesNotMatch(ui.text(), /暂时无法更新缓存进度/)
+  await tick()
+  assert.equal(ui.find(node => node.props['data-online-cache-progress'] !== undefined), undefined)
+  assert.ok(ui.find(node => node.props['data-online-entry-cache'] === 'ready'))
+  await tick()
+  assert.equal(polls, 3)
+})
+
+test('leaving cache detail cancels the progress read and keeps late data off the poster wall', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const pending = deferred()
+  let signal, polls = 0
+  const { ui, route } = await setup(t, async () => { throw new Error('no provider reads') }, {
+    routeQuery: { view: 'cache', cache_item: ITEM }, cacheRequest: async (path, options) => {
+      if (path === CACHE_ITEMS) return cacheListing()
+      if (!path.endsWith('/progress')) return cacheSnapshot([cachedEpisode(EP1, 'downloading')])
+      polls++; signal = options.signal
+      return pending.promise
+    },
+  })
+  t.mock.timers.tick(2000); await flush()
+  assert.equal(signal.aborted, false)
+  route.query = { view: 'cache' }; await flush()
+  assert.equal(signal.aborted, true)
+  pending.resolve({ item_id: ITEM, entries: [cachedEpisode(EP2, 'downloading')] }); await flush()
+  t.mock.timers.tick(4000); await flush()
+  assert.equal(polls, 1)
+  assert.equal(ui.find(node => node.props['data-online-cache-progress'] !== undefined), undefined)
+})
+
 test('a fully cached weekly series can explicitly reload its episodes without starting playback or losing the offline list on failure', async t => {
   const snapshot = cacheSnapshot()
   snapshot.detail.lines[0].entries.pop()
@@ -2601,9 +2723,9 @@ test('returning from a cache detail restores the list and URL while a refresh is
   assert.equal(listReads, 2)
   assert.equal(route.query.cache_item, undefined)
   assert.equal(ui.find(node => node.props['data-online-cache-view'] !== undefined).props['data-test-visible'], true)
-  assert.ok(ui.find(node => node.props['data-online-cache-entry'] === 'cache_' + EP1))
+  assert.ok(ui.find(node => node.props['data-online-cache-play'] === 'cache_' + EP1))
   pending.resolve(cacheListing([cachedEpisode(EP2)])); await flush()
-  assert.ok(ui.find(node => node.props['data-online-cache-entry'] === 'cache_' + EP2))
+  assert.ok(ui.find(node => node.props['data-online-cache-play'] === 'cache_' + EP2))
 })
 
 test('a new viewing scope cannot reuse the previous cache list request', async t => {
@@ -2619,8 +2741,8 @@ test('a new viewing scope cannot reuse the previous cache list request', async t
   assert.equal(signals.length, 2)
   assert.equal(signals[0].aborted, true)
   pending.resolve(cacheListing()); await flush()
-  assert.equal(ui.find(node => node.props['data-online-cache-entry'] === 'cache_' + EP1), undefined)
-  assert.ok(ui.find(node => node.props['data-online-cache-entry'] === 'cache_' + EP2))
+  assert.equal(ui.find(node => node.props['data-online-cache-play'] === 'cache_' + EP1), undefined)
+  assert.ok(ui.find(node => node.props['data-online-cache-play'] === 'cache_' + EP2))
 })
 
 test('reopening local cache shows the last list during refresh only in the same viewing scope', async t => {
@@ -2634,7 +2756,7 @@ test('reopening local cache shows the last list during refresh only in the same 
   })
   const open = () => ui.find(node => node.props['data-online-cache-open'] !== undefined).props.onClick()
   const back = () => ui.find(node => node.type === 'button' && nodeText(node) === '返回在线浏览').props.onClick()
-  const cached = ep => ui.find(node => node.props['data-online-cache-entry'] === 'cache_' + ep)
+  const cached = ep => ui.find(node => node.props['data-online-cache-play'] === 'cache_' + ep)
   open(); await flush()
   assert.ok(cached(EP1))
   back(); await flush()

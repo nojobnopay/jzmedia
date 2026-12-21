@@ -253,6 +253,14 @@ def _retained_snapshot(rows):
     return detail
 
 
+def item_progress(item_id):
+    """Poll only the indexed task summaries, without snapshots or package files."""
+    rows = ledger.summary_rows(item_id)
+    if not rows:
+        raise CacheError("online_cache_item_not_found", 404)
+    return {"item_id": item_id, "entries": [public_entry(row) for row in rows]}
+
+
 def item_detail(item_id):
     rows = ledger.item_rows(item_id)
     if not rows:

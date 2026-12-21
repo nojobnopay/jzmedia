@@ -17,7 +17,7 @@
           <BrowseToolbar id="online-search" input-id="online-query" :maxlength="100" embedded v-model="query" label="搜索在线视频" placeholder="搜索电影或剧集" :suggestions-enabled="false" :ai-enabled="false" :clearable="canBrowse" :submitted="loadedQuery" @clear="clearSearch" :disabled="loadingSources || !sourceId" :search-disabled="!canSearch" :loading="searching && !searchProgress" @search="search(1)"><template #filters><span /></template></BrowseToolbar>
           <details class="online-connection"><summary>连接状态</summary><div class="online-health" data-online-health><span>目录：{{ healthLoading ? '读取中' : health ? onlineHealthLabel(health.purposes?.api) : healthError || '尚未使用' }}</span><span>播放：{{ healthLoading ? '读取中' : health ? onlineHealthLabel(health.purposes?.media) : healthError || '尚未使用' }}</span><JzButton variant="ghost" :loading="healthLoading" @click="loadHealth">刷新状态</JzButton><small>卡顿时可在来源网络设置中尝试代理。</small></div></details>
         </form>
-        <OnlineContinueRow v-if="!loadedQuery" :rows="continueRows" :loading="continueLoading" :error="continueError" :disabled="loadingSources || !!sourcesError" :starting="starting" :reason-label="availabilityReason" @detail="openSaved($event, false)" @resume="openSaved($event, true)" @retry="loadContinue" @all="showRecords('continue')" />
+        <OnlineContinueRow v-if="!loadedQuery" :rows="continueCards" :loading="continueLoading" :error="continueError" :disabled="loadingSources || !!sourcesError" :starting="starting" :reason-label="availabilityReason" @detail="openSaved($event, false)" @resume="openSaved($event, true)" @retry="loadContinue" @expired="renewPosters('browse')" @all="showRecords('continue')" />
         <section v-if="categories.length || canFilterYear && !searchFiltersUnavailable" class="online-discovery-filters" :class="{ 'online-year-only': !categories.length }" aria-label="目录分类与年份">
           <nav class="online-channels" aria-label="内容频道">
             <JzButton v-if="categories.length" :aria-pressed="!channelId && !loadedQuery" :disabled="searching && !searchProgress" data-online-channel="" @click="selectChannel('')">发现</JzButton>
@@ -63,11 +63,13 @@
             </JzButton>
           </div>
           </header>
+          <OnlineCacheProgress v-if="activeDownload" :entry="activeDownload" />
+          <p v-else-if="queuedDownload" class="online-scope" role="status">等待缓存 · {{ isMovie ? queuedDownload.line_label : queuedDownload.label }}，关闭网页后会继续。</p>
           <p v-if="detailCached" class="online-scope" data-online-cache-detail-note>本地缓存 · {{ isMovie ? '资料与线路' : '资料与集序' }}来自保存时的快照。
             <JzButton variant="ghost" :disabled="!enabled || starting || nextLoading" data-online-live-episodes @click="openNetworkEpisodes()">{{ isMovie ? '联网查看线路' : '联网查看分集' }}</JzButton>
             <JzButton variant="ghost" icon="refresh" @click="refreshDetailCache">刷新缓存状态</JzButton>
-            <span v-if="cacheRefreshError" role="status">{{ cacheRefreshError }}</span>
           </p>
+          <p v-if="cacheRefreshError" class="online-scope" role="status">{{ cacheRefreshError }}</p>
           <p v-if="cacheContext && !enabled" class="online-scope" role="status">在线点播已关闭，可删除缓存；重新启用后观看。</p>
           <p v-if="lastEntry" class="online-last-watched" data-online-last-watched>
             <span>{{ itemState.last_progress.completed ? '上次已看完' : '上次观看' }}：{{ lastLine?.label }}<span v-if="detail.item.kind === 'tv'"> · {{ lastEntry.label }}</span><span v-if="!itemState.last_progress.completed"> · {{ fmt(itemState.last_progress.position) }}</span></span>
@@ -114,7 +116,7 @@
         </div>
       </template>
       <div v-show="recordsVisible" ref="libraryRoot">
-        <OnlineRecordsView :rows="libraryRows" :section="librarySection" :offset="libraryOffset" :total="libraryTotal" :loading="libraryLoading" :error="libraryError" :mode-text="modeText" :disabled="loadingSources || !!sourcesError" :starting="starting" :mutation-busy="mutationBusy" :reason-label="availabilityReason" @section="selectLibrary" @page="loadLibrary" @refresh="loadLibrary()" @back="showBrowse" @detail="openSaved($event, false)" @resume="openSaved($event, true)" @favorite="favoriteRow" @clear="clearHistory" />
+        <OnlineRecordsView :rows="libraryCards" :section="librarySection" :offset="libraryOffset" :total="libraryTotal" :loading="libraryLoading" :error="libraryError" :mode-text="modeText" :disabled="loadingSources || !!sourcesError" :starting="starting" :mutation-busy="mutationBusy" :reason-label="availabilityReason" @section="selectLibrary" @page="loadLibrary" @refresh="loadLibrary()" @expired="renewPosters('records')" @back="showBrowse" @detail="openSaved($event, false)" @resume="openSaved($event, true)" @favorite="favoriteRow" @clear="clearHistory" />
       </div>
       <OnlineCacheView v-if="pageView === 'cache'" v-show="cacheVisible" :key="[viewing.mode, viewing.generation, viewing.revision].join(':')" ref="cacheView" :active="cacheVisible && safeMode" :initial-list="lastCacheList" @back="showBrowse" @detail="openCacheItem" @changed="refreshDetailCache" @listed="rememberCacheList" />
     </template>
@@ -161,6 +163,7 @@ import OnlineHostDialog from '../components/OnlineHostDialog.vue'
 import { createOnlineHostReminders } from '../onlineHosts.js'
 import { createOnlineCacheClient, onlineCachedEntry, onlineCacheError, onlineCacheMovieEntry } from '../onlineCache.js'
 import OnlineCacheView from '../components/OnlineCacheView.vue'
+import OnlineCacheProgress from '../components/OnlineCacheProgress.vue'
 import OnlineCacheDialog from '../components/OnlineCacheDialog.vue'
 import '../styles/online.css'
 
@@ -197,9 +200,14 @@ const browseTools = ref(null), libraryRoot = ref(null)
 const pageView = ref(pageViewFor(route.query.view)), cacheView = ref(null)
 const detailCached = ref(false), detailCacheEntries = ref([]), cacheItemId = ref(''), cacheDialog = ref(false), networkPrompt = ref(null), networkError = ref('')
 const cacheRefreshError = ref('')
+const pageHidden = ref(!!globalThis.document?.hidden), refreshingCache = ref(false)
+const activeDownload = computed(() => detailCacheEntries.value.find(entry => entry.state === 'downloading'))
+const queuedDownload = computed(() => detailCacheEntries.value.find(entry => entry.state === 'queued'))
 const continueRows = ref([]), continueLoading = ref(true), continueError = ref('')
 const librarySection = ref(recordTab(route.query.tab)), libraryRows = ref([]), libraryOffset = ref(0), libraryTotal = ref(0), libraryScope = ref('')
 const libraryLoading = ref(true), libraryError = ref(''), mutationBusy = ref(new Set())
+const continueCards = computed(() => continueRows.value.map(withBrowsePoster))
+const libraryCards = computed(() => libraryRows.value.map(withBrowsePoster))
 const safeMode = computed(() => !isChildren.value && !viewing?.locallyLocked && !viewing?.suspended)
 const mode = viewing?.mode === 'private' ? 'private' : 'normal'
 const modeText = computed(() => viewing.mode === 'private' ? '隐私模式' : '普通模式')
@@ -417,6 +425,7 @@ function applyCacheSnapshot(value) {
   detail.value = { ...value.detail, lines: value.detail.lines.map(line => ({ ...line,
     entries: line.entries.map(entry => onlineCachedEntry(value.entries, entry.identity)?.state === 'ready' ? { ...entry, supported: true, reason: '' } : entry) })) }
   detailCached.value = true; cacheItemId.value = value.detail.item.id
+  refreshContinuePoster(value.detail)
   lastDetailId.value = value.external_id || detail.value.item.external_id || lastDetailId.value
 }
 async function openCacheItem(item, selectedEntry = null, options = {}) {
@@ -444,13 +453,48 @@ async function openCacheItem(item, selectedEntry = null, options = {}) {
   finally { if (current(turn) && navigationCurrent(navigation)) detailLoading.value = false }
 }
 function retryDetail() { if (pageView.value === 'cache' && cacheItemId.value) void openCacheItem({ item_id: cacheItemId.value }); else void openDetail(lastDetailId.value) }
+// Poll just the open item's task summaries. A manual read or a change of
+// viewing scope cancels the in-flight poll before it can replace newer data.
+const progressItem = computed(() => {
+  if (!safeMode.value || pageHidden.value || refreshingCache.value || detailLoading.value || cacheDialog.value
+      || playing.value || starting.value || !activeDownload.value && !queuedDownload.value) return ''
+  return detail.value?.item.id || ''
+})
+watch(progressItem, (id, _previous, onCleanup) => {
+  if (!id) return
+  const client = createOnlineCacheClient(), source = detail.value.source.id
+  let timer
+  onCleanup(() => { clearTimeout(timer); client.close() })
+  async function poll() {
+    try {
+      const value = await client.progress(id, source)
+      if (!value || progressItem.value !== id) return
+      detailCacheEntries.value = value.entries
+      cacheStatus(value.enabled !== false)
+      cacheRefreshError.value = ''
+    } catch (error) {
+      if (progressItem.value !== id) return
+      if (error.status === 404 || error.status === 401 || error.status === 403) {
+        detailCacheEntries.value = []
+        cacheRefreshError.value = error.status === 404 ? '此节目的缓存已删除。' : '当前观看身份无法读取缓存进度。'
+        return
+      }
+      cacheRefreshError.value = '暂时无法更新缓存进度，正在重试。'
+    }
+    if (progressItem.value === id) timer = setTimeout(poll, 2000)
+  }
+  timer = setTimeout(poll, 2000)
+})
+watch(() => detail.value?.item.id, () => { cacheRefreshError.value = '' })
 async function refreshDetailCache() {
   const id = detail.value?.item.id, turn = generation
   if (!id) return
+  refreshingCache.value = true
   try {
     const value = await cacheDetailClient.detail(id)
     if (!value || !current(turn) || detail.value?.item.id !== id) return
     detailCacheEntries.value = value.entries
+    refreshContinuePoster(value.detail)
     cacheRefreshError.value = ''
     cacheStatus(value.enabled !== false)
   } catch (error) {
@@ -458,7 +502,7 @@ async function refreshDetailCache() {
     if (error.status === 404) detailCacheEntries.value = []
     if (detailCached.value) cacheRefreshError.value = error.status === 404
       ? '此节目的缓存已删除。' : '暂时无法刷新缓存状态，仍显示上次读取的结果。'
-  }
+  } finally { refreshingCache.value = false }
 }
 async function openCacheDialog() {
   if (movieCache.value) return router.push({ path: '/online', query: surfaceQuery('cache') })
@@ -472,7 +516,14 @@ function rememberCacheList(value) {
   lastCacheList.value = value?.items.length ? value : null
   if (value) cacheStatus(value.enabled !== false)
 }
-function cacheCreated() { cacheDialog.value = false; stateNotice.value = '已加入后台缓存队列，关闭网页后会继续。可在“本地缓存”查看进度。'; void refreshDetailCache() }
+function cacheCreated(result) {
+  cacheDialog.value = false
+  stateNotice.value = ''
+  const entries = new Map(detailCacheEntries.value.map(entry => [entry.id, entry]))
+  for (const task of result.tasks) entries.set(task.id, task)
+  detailCacheEntries.value = [...entries.values()]
+  void refreshDetailCache()
+}
 function playFromNetwork() {
   if (networkPrompt.value) return openNetworkEpisodes(networkPrompt.value)
 }
@@ -673,6 +724,7 @@ async function applyUpdates() {
   }
 }
 function visibilityChanged() {
+  pageHidden.value = !!globalThis.document?.hidden
   if (globalThis.document?.hidden) cancelAutomaticRefresh()
   else scheduleAutomaticRefresh()
 }
@@ -931,6 +983,24 @@ async function loadHealth() {
   } catch { if (!disposed && turn === healthGeneration && safeMode.value) { health.value = null; healthError.value = '状态暂不可读' } }
   finally { if (turn === healthGeneration) healthLoading.value = false }
 }
+function withBrowsePoster(row) {
+  // A provider can reuse an external ID for a movie and a series. Never match on title.
+  if (!row.available || row.item.source_id !== sourceId.value) return row
+  const item = results.value.find(item => item.external_id === row.item.external_id && item.kind === row.item.kind)
+  return item?.poster_path && item.poster_path !== row.poster_path ? { ...row, browsePoster: item.poster_path } : row
+}
+// Several cards can encounter expired leases together, e.g. after server restart.
+// Re-read the local records page at most once per minute, never individual details.
+const lastPosterRenewal = { browse: -Infinity, records: -Infinity }
+function renewPosters(view) {
+  if (disposed || !safeMode.value || !surfaceVisible.value || pageView.value !== view
+      || (view === 'browse' ? continueLoading.value : libraryLoading.value)) return
+  const now = Date.now()
+  if (now - lastPosterRenewal[view] < 60000) return
+  lastPosterRenewal[view] = now
+  if (view === 'browse') void loadContinue()
+  else void loadLibrary()
+}
 async function loadLibrary(offset = libraryOffset.value) {
   const turn = ++libraryGeneration, section = librarySection.value
   libraryLoading.value = true; libraryError.value = ''
@@ -1178,6 +1248,7 @@ async function search(nextPage = 1, text = query.value, options = {}) {
   finally { if (current(turn) && navigationCurrent(navigation)) { searching.value = false; void loadHealth(); scheduleAutomaticRefresh() } }
 }
 function refreshResults(position = null) {
+  if (!loadedQuery.value && !continueLoading.value) void loadContinue()
   categoryId.value = loadedCategoryId.value; searchCategoryScope.value = loadedCategoryScope.value
   channelId.value = loadedChannelId.value; setYear(loadedYear.value)
   return search(page.value, loadedQuery.value, { force: true, position })
@@ -1226,13 +1297,15 @@ async function showDetailTop(turn) {
 }
 function applyCatalogueDetail(response) {
   detail.value = response
-  const poster = onlineArtworkPath(response.poster_path)
-  if (!poster) return
-  // Read the snapshot through the records API so the shelf gets a current
-  // lease alongside the other data for its own rows.
+  refreshContinuePoster(response)
+}
+function refreshContinuePoster(response) {
+  if (!onlineArtworkPath(response.poster_path)) return
+  // A renewed lease can keep its URL. A fresh records read lets only failed
+  // cards retry, while successful downloads stay mounted.
   const { id, source_id: source } = response.item
   if (continueLoading.value || continueRows.value.some(row => row.available
-    && row.item.id === id && row.item.source_id === source && row.poster_path !== poster)) void loadContinue()
+    && row.item.id === id && row.item.source_id === source)) void loadContinue()
 }
 async function openDetail(externalId, options = {}) {
   const navigation = options.navigationTicket ?? ++navigationGeneration

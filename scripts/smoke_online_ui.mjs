@@ -340,11 +340,17 @@ async function checkFilters(page, width) {
   await removeCategory.waitFor()
   await removeYear.waitFor()
   assert.equal(reads().length, initial + 2)
+  const withoutYear = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return url.pathname === '/api/online/catalog/browse' && url.searchParams.get('source_id') === selectedSource
+  })
   await removeYear.click()
+  await (await withoutYear).finished()
   await settle(page)
   assert.equal(reads().at(-1).query.category_id, '12')
   assert.ok(!reads().at(-1).query.year)
   await removeCategory.click()
+  await removeCategory.waitFor({ state: 'detached' })
   await settle(page)
   assert.equal(await removeCategory.count(), 0)
   await page.locator('[data-online-channel="1"]').click()
@@ -803,10 +809,34 @@ try {
     }
     await page.goto('about:blank'); state.delay = ''
     if (!baseline) {
+      const beforePosters = state.requests.length
+      const cachePoster = index => '/api/online/cache/artwork/' + itemId(index)
+      const shelfCard = index => page.locator(`[data-online-continue-row] [data-online-state-item="${itemId(index)}"]`)
+      // The first title can recover from the current wall after cache deletion.
+      // The second belongs to a different source and needs its own detail.
       state.rows[0].poster_path = ''
+      state.rows[0].cached_poster_path = cachePoster(0)
+      state.rows[1].poster_path = ''
+      state.rows[2].cached_poster_path = cachePoster(2)
+      assets.set(cachePoster(2), assets.get(metadata[2].poster_path))
+      await page.route(base + cachePoster(0), route => route.fulfill({ status: 404, json: { code: 'online_cache_artwork_not_found' } }))
+      const cachedRequests = []
+      const tracePoster = request => { if (request.url().startsWith(base + '/api/online/cache/artwork/')) cachedRequests.push(new URL(request.url()).pathname) }
+      page.on('request', tracePoster)
       await go(page, base)
-      const savedCard = page.locator(`[data-online-continue-row] [data-online-state-item="${itemId(0)}"]`)
-      await savedCard.getByText('暂无海报', { exact: true }).waitFor()
+      await shelfCard(0).locator('[data-online-artwork-state="ready"] img').waitFor()
+      await shelfCard(2).scrollIntoViewIfNeeded()
+      await shelfCard(2).locator('[data-online-artwork-state="ready"] img').waitFor()
+      assert.ok(cachedRequests.includes(cachePoster(0)) && cachedRequests.includes(cachePoster(2)))
+      assert.equal(state.requests.slice(beforePosters).some(request => request.path.endsWith('/detail')), false)
+      page.off('request', tracePoster)
+      // The shelf still has its earlier metadata until it next reads records.
+      // Keep the deleted file's 404 in place across navigation in this context.
+      delete state.rows[0].cached_poster_path
+      const savedCard = shelfCard(1)
+      await savedCard.scrollIntoViewIfNeeded()
+      await savedCard.locator('[data-online-artwork-state][aria-label$="暂无海报"]').waitFor()
+      assert.equal(await savedCard.locator('.online-record-artwork').innerText(), '', 'Compact artwork does not repeat the title or overlay the status text')
       await savedCard.locator('[data-online-library-detail]').click()
       await page.locator('[data-online-detail]').waitFor()
       await page.getByRole('button', { name: '返回搜索结果', exact: true }).click()
@@ -863,7 +893,7 @@ try {
       await page.locator('.online-refresh-error').waitFor()
       assert.deepEqual(await page.locator('[data-online-result]').evaluateAll(elements => elements.map(element => element.getAttribute('data-online-result'))), before,
         'A failed refresh retains the previous poster wall')
-      report.checks.push({ width, checks: ['continue shelf', 'continue poster recovers after opening detail', 'initial skeleton', 'independent records view', 'browse scroll/focus return', 'browser back/forward', 'cross-source return', 'keyboard action menu', 'cancel favorite', 'browser back restores records page', 'delete last-page history', 'failed refresh preserves content', 'reduced motion', '44px touch targets', 'ask 小映 while preparing playback and return to player'] })
+      report.checks.push({ width, checks: ['continue shelf', 'cached poster, deleted poster and current catalogue fallback', 'compact poster placeholder', 'continue poster recovers after opening detail', 'initial skeleton', 'independent records view', 'browse scroll/focus return', 'browser back/forward', 'cross-source return', 'keyboard action menu', 'cancel favorite', 'browser back restores records page', 'delete last-page history', 'failed refresh preserves content', 'reduced motion', '44px touch targets', 'ask 小映 while preparing playback and return to player'] })
     }
     await context.close()
   }

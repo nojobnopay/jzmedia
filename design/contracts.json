@@ -10,6 +10,12 @@
   ],
   "dynamic_icons": [
     {
+      "source": "frontend/src/components/OnlineCacheButton.vue",
+      "expression": "icon",
+      "assets": ["play", "refresh", "pause", "clock", "trash"],
+      "reason": "缓存分集和线路按钮按任务状态显示播放、重试、暂停、排队和删除中图标"
+    },
+    {
       "source": "frontend/src/views/Online.vue",
       "expression": "itemState?.favorite ? 'heart-filled' : 'heart'",
       "assets": [
@@ -605,7 +611,7 @@
         "frontend/src/components/PreviewMaintenance.vue",
         "frontend/src/components/FsBrowser.vue",
         "frontend/src/components/CastDialog.vue",
-        "frontend/src/components/OnlineCacheView.vue",
+        "frontend/src/components/OnlineCacheProgress.vue",
         "frontend/src/components/TvIngestReviewDialog.vue"
       ],
       "reason": "原生progress为只读进度状态，保留确定/不确定进度语义及aria可访问名称；条高随组件样式，不设置44px触摸命中区或键盘焦点。"

@@ -3,7 +3,8 @@
     <div class="online-record-artwork-wrap">
       <JzButton class="online-record-artwork-button" variant="ghost" :data-online-library-detail="row.item.id"
         :aria-label="'查看详情 ' + row.item.title" :disabled="disabled || !row.available" @click="$emit('detail', row)">
-        <OnlineArtwork class="online-record-artwork" :path="row.poster_path || ''" :title="row.item.title" />
+        <OnlineArtwork class="online-record-artwork" :path="poster" :title="row.item.title" :compact="!vertical"
+          :retry-key="posterRetry" @unavailable="posterUnavailable" />
       </JzButton>
     </div>
     <div class="online-record-body">
@@ -37,7 +38,8 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { onlineArtworkPath } from '../onlineArtwork.js'
 import { fmtTime } from '../playerLabels.js'
 import ActionMenu from './ActionMenu.vue'
 import AppIcon from './AppIcon.vue'
@@ -53,7 +55,30 @@ const props = defineProps({
   busy: Boolean,
   reasonLabel: { type: Function, default: () => '视频源暂不可用，记录已保留。' },
 })
-defineEmits(['detail', 'resume', 'favorite', 'clear'])
+const emit = defineEmits(['detail', 'resume', 'favorite', 'clear', 'expired'])
+const posterPaths = computed(() => {
+  const { item, source, available, cached_poster_path: cached, poster_path: saved, browsePoster } = props.row
+  if (!available || source.id !== item.source_id) return []
+  const catalogue = [saved, browsePoster].filter(path => onlineArtworkPath(path).startsWith(`/api/online/catalog/artwork/${source.id}/`))
+  if (onlineArtworkPath(cached) === `/api/online/cache/artwork/${item.id}`) catalogue.unshift(cached)
+  return catalogue
+})
+const failedPosters = ref(new Set()), posterRetry = ref(0)
+// Keep the final failed path mounted so the placeholder stays put until a fresh read.
+const poster = computed(() => posterPaths.value.find(path => !failedPosters.value.has(path)) || posterPaths.value.at(-1) || '')
+function posterUnavailable(path, status) {
+  if (path !== poster.value) return
+  failedPosters.value.add(path)
+  if (status === 404 && path === poster.value && path.startsWith('/api/online/catalog/')) emit('expired')
+}
+watch(() => props.row, () => {
+  if (failedPosters.value.has(poster.value)) {
+    failedPosters.value.clear()
+    posterRetry.value++
+  } else {
+    for (const path of failedPosters.value) if (!posterPaths.value.includes(path)) failedPosters.value.delete(path)
+  }
+})
 const playLabel = computed(() => props.row.progress?.completed ? '重新播放' : '继续播放')
 const knownDuration = computed(() => Number.isFinite(props.row.progress?.duration) && props.row.progress.duration > 0)
 const position = computed(() => Math.max(0, Number(props.row.progress?.position) || 0))

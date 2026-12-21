@@ -18518,15 +18518,15 @@
           },
           {
             "source": "frontend/src/styles/onlineCache.css",
-            "line": 22,
-            "selector": ".online-cache-entry progress",
+            "line": 54,
+            "selector": ".online-cache-progress progress",
             "values": {
-              "width": "min(100%, 320px)",
+              "width": "100%",
               "height": "8px"
             }
           }
         ],
-        "value": "width:100%, height:8px / width:min(100%, 320px), height:8px"
+        "value": "width:100%, height:8px / width:100%, height:8px"
       },
       "target": null,
       "states": [
@@ -23863,15 +23863,15 @@
           },
           {
             "source": "frontend/src/styles/onlineCache.css",
-            "line": 22,
-            "selector": ".online-cache-entry progress",
+            "line": 54,
+            "selector": ".online-cache-progress progress",
             "values": {
-              "width": "min(100%, 320px)",
+              "width": "100%",
               "height": "8px"
             }
           }
         ],
-        "value": "width:min(240px, 80%), height:6px / height:7px, width:140px / width:min(100%, 320px), height:8px"
+        "value": "width:min(240px, 80%), height:6px / height:7px, width:140px / width:100%, height:8px"
       },
       "target": null,
       "states": [
@@ -24051,15 +24051,15 @@
           },
           {
             "source": "frontend/src/styles/onlineCache.css",
-            "line": 22,
-            "selector": ".online-cache-entry progress",
+            "line": 54,
+            "selector": ".online-cache-progress progress",
             "values": {
-              "width": "min(100%, 320px)",
+              "width": "100%",
               "height": "8px"
             }
           }
         ],
-        "value": "width:min(240px, 80%), height:6px / height:7px, width:140px / width:min(100%, 320px), height:8px"
+        "value": "width:min(240px, 80%), height:6px / height:7px, width:140px / width:100%, height:8px"
       },
       "target": null,
       "states": [
@@ -24804,10 +24804,37 @@
           },
           {
             "source": "frontend/src/styles/onlineCache.css",
-            "line": 37,
-            "selector": ".online-cache .jz-button, .online-cache-picker .jz-button",
+            "line": 5,
+            "selector": ".online-cache-nav .jz-button",
             "values": {
-              "min-height": "44px"
+              "padding-inline": "var(--jz-gap-xs)"
+            }
+          },
+          {
+            "source": "frontend/src/styles/onlineCache.css",
+            "line": 88,
+            "selector": ".online-cache-pages .jz-button, .online-cache-jump .jz-button",
+            "values": {
+              "min-height": "var(--jz-touch-target)",
+              "gap": "4px",
+              "padding-inline": "var(--jz-gap-s)"
+            }
+          },
+          {
+            "source": "frontend/src/styles/onlineCache.css",
+            "line": 145,
+            "selector": ".online-cache .jz-button, [data-online-cache-management] .jz-button, .online-cache-picker .jz-button",
+            "values": {
+              "min-height": "var(--jz-touch-target)"
+            }
+          },
+          {
+            "source": "frontend/src/styles/onlineCache.css",
+            "line": 152,
+            "selector": ".online-cache-pages .jz-button",
+            "values": {
+              "min-width": "var(--jz-touch-target)",
+              "padding-inline": "0"
             }
           },
           {
@@ -24830,7 +24857,7 @@
             }
           }
         ],
-        "value": "gap:8px, min-height:var(--jz-control-current), padding:8px 16px, font-size:var(--jz-font-m) / width:var(--jz-control-current), min-width:var(--jz-control-current), padding:0, aspect-ratio:1 / min-width:var(--jz-touch-target), min-height:var(--jz-touch-target) / max-width:100% / min-height:34px, padding:6px 12px / min-height:44px / min-width:var(--jz-touch-target) / padding-inline:4px, gap:4px / min-width:var(--jz-touch-target) / width:100%, min-height:48px, padding:var(--jz-gap-xs) var(--jz-gap-m), font-size:var(--jz-font-body) / padding-inline:2px, font-size:var(--jz-font-l) / font-size:var(--jz-font-m) / min-width:var(--jz-touch-target), min-height:var(--jz-touch-target) / padding-inline:var(--jz-gap-xs) / min-height:var(--jz-touch-target) / min-height:var(--jz-control-current) / max-width:100% / height:2px / font-size:var(--jz-font-s) / max-width:100% / width:100%, padding:0 / padding-inline:var(--jz-gap-xs) / padding-inline:var(--jz-gap-s) / padding-inline:var(--jz-gap-s) / padding:2px var(--jz-gap-xs) / min-height:44px / min-height:44px / gap:var(--jz-gap-xs), padding-inline:4px / min-height:44px / min-height:44px / gap:2px, min-width:0, min-height:44px, padding:var(--jz-gap-s) / min-height:44px"
+        "value": "gap:8px, min-height:var(--jz-control-current), padding:8px 16px, font-size:var(--jz-font-m) / width:var(--jz-control-current), min-width:var(--jz-control-current), padding:0, aspect-ratio:1 / min-width:var(--jz-touch-target), min-height:var(--jz-touch-target) / max-width:100% / min-height:34px, padding:6px 12px / min-height:44px / min-width:var(--jz-touch-target) / padding-inline:4px, gap:4px / min-width:var(--jz-touch-target) / width:100%, min-height:48px, padding:var(--jz-gap-xs) var(--jz-gap-m), font-size:var(--jz-font-body) / padding-inline:2px, font-size:var(--jz-font-l) / font-size:var(--jz-font-m) / min-width:var(--jz-touch-target), min-height:var(--jz-touch-target) / padding-inline:var(--jz-gap-xs) / min-height:var(--jz-touch-target) / min-height:var(--jz-control-current) / max-width:100% / height:2px / font-size:var(--jz-font-s) / max-width:100% / width:100%, padding:0 / padding-inline:var(--jz-gap-xs) / padding-inline:var(--jz-gap-s) / padding-inline:var(--jz-gap-s) / padding:2px var(--jz-gap-xs) / min-height:44px / min-height:44px / gap:var(--jz-gap-xs), padding-inline:4px / min-height:44px / padding-inline:var(--jz-gap-xs) / min-height:var(--jz-touch-target), gap:4px, padding-inline:var(--jz-gap-s) / min-height:var(--jz-touch-target) / min-width:var(--jz-touch-target), padding-inline:0 / gap:2px, min-width:0, min-height:44px, padding:var(--jz-gap-s) / min-height:44px"
       },
       "target": {
         "policy_touch_min_css_px": 44,
@@ -35022,9 +35049,46 @@
       "source_excerpt": "<img v-if=\"image\" :src=\"image\" :alt=\"title\" decoding=\"async\" referrerpolicy=\"no-referrer\" @load=\"loaded\" @error=\"decodeFailed\" />"
     },
     {
-      "id": "frontend/src/components/OnlineArtwork.vue:ArtworkPlaceholder:4",
+      "id": "frontend/src/components/OnlineArtwork.vue:AppIcon:5",
       "source": "frontend/src/components/OnlineArtwork.vue",
       "line": 5,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "asset",
+      "feature": "通用控件与导航",
+      "element": "AppIcon",
+      "purpose": "图片或海报占位",
+      "assets": [
+        "image"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-icon",
+        "specification": "AppIcon默认20 / PlayerIcon默认22 / Spinner默认16；调用:size优先；SVG viewBox保持24×24；Spinner沿同一r9/1.7描边用CSS淡轨道承托圆弧，200ms后显现；减少动态效果时静态；在线局部反馈16/20、播放器等待32 CSS px",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/AppIcon.vue",
+          "frontend/src/components/PlayerIcon.vue",
+          "frontend/src/components/Spinner.vue"
+        ],
+        "overrides": [],
+        "value": "24"
+      },
+      "target": null,
+      "states": [
+        "normal"
+      ],
+      "accessible_name_owner": "decorative; surrounding control/text owns accessible name",
+      "classification": "shared design component",
+      "source_excerpt": "<AppIcon name=\"image\" :size=\"24\" />"
+    },
+    {
+      "id": "frontend/src/components/OnlineArtwork.vue:ArtworkPlaceholder:7",
+      "source": "frontend/src/components/OnlineArtwork.vue",
+      "line": 7,
       "platforms": [
         "web",
         "mobile-web"
@@ -35466,6 +35530,446 @@
       "source_excerpt": "<JzButton data-online-search-more :loading=\"searching\" @click=\"$emit('more')\">"
     },
     {
+      "id": "frontend/src/components/OnlineCacheButton.vue:JzButton:1",
+      "source": "frontend/src/components/OnlineCacheButton.vue",
+      "line": 2,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "JzButton",
+      "purpose": "actionLabel + ' ' + name",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-button",
+        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/JzButton.vue",
+          "design/tokens.json"
+        ],
+        "overrides": [
+          {
+            "source": "frontend/src/styles/onlineCache.css",
+            "line": 101,
+            "selector": ".online-cache-episode-list .online-cache-entry",
+            "values": {
+              "min-width": "0",
+              "min-height": "var(--jz-touch-target)",
+              "gap": "var(--jz-gap-xs)",
+              "padding": "2px 4px"
+            }
+          },
+          {
+            "source": "frontend/src/styles/onlineCache.css",
+            "line": 150,
+            "selector": ".online-cache-episode-list .online-cache-entry",
+            "values": {
+              "gap": "4px",
+              "padding-inline": "2px"
+            }
+          }
+        ],
+        "value": "min-height:40px desktop / 44px touch"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled",
+        "busy",
+        "selected"
+      ],
+      "accessible_name_owner": "actionLabel + ' ' + name",
+      "classification": "shared design component",
+      "source_excerpt": "<JzButton class=\"online-cache-entry\" :data-online-cache-entry=\"entry.id\" :data-online-cache-state=\"entry.state\" :data-online-cache-play=\"!editing && entry.state === 'ready' ? entry"
+    },
+    {
+      "id": "frontend/src/components/OnlineCacheButton.vue:AppIcon:3",
+      "source": "frontend/src/components/OnlineCacheButton.vue",
+      "line": 7,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "asset",
+      "feature": "通用控件与导航",
+      "element": "AppIcon",
+      "purpose": "确认",
+      "assets": [
+        "check"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-icon",
+        "specification": "AppIcon默认20 / PlayerIcon默认22 / Spinner默认16；调用:size优先；SVG viewBox保持24×24；Spinner沿同一r9/1.7描边用CSS淡轨道承托圆弧，200ms后显现；减少动态效果时静态；在线局部反馈16/20、播放器等待32 CSS px",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/AppIcon.vue",
+          "frontend/src/components/PlayerIcon.vue",
+          "frontend/src/components/Spinner.vue"
+        ],
+        "overrides": [],
+        "value": "14"
+      },
+      "target": null,
+      "states": [
+        "normal"
+      ],
+      "accessible_name_owner": "decorative; surrounding control/text owns accessible name",
+      "classification": "shared design component",
+      "source_excerpt": "<AppIcon v-if=\"selected\" name=\"check\" :size=\"14\" />"
+    },
+    {
+      "id": "frontend/src/components/OnlineCacheButton.vue:AppIcon:6",
+      "source": "frontend/src/components/OnlineCacheButton.vue",
+      "line": 12,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "asset",
+      "feature": "通用控件与导航",
+      "element": "AppIcon",
+      "purpose": "下载",
+      "assets": [
+        "download"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-icon",
+        "specification": "AppIcon默认20 / PlayerIcon默认22 / Spinner默认16；调用:size优先；SVG viewBox保持24×24；Spinner沿同一r9/1.7描边用CSS淡轨道承托圆弧，200ms后显现；减少动态效果时静态；在线局部反馈16/20、播放器等待32 CSS px",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/AppIcon.vue",
+          "frontend/src/components/PlayerIcon.vue",
+          "frontend/src/components/Spinner.vue"
+        ],
+        "overrides": [],
+        "value": "16"
+      },
+      "target": null,
+      "states": [
+        "normal"
+      ],
+      "accessible_name_owner": "decorative; surrounding control/text owns accessible name",
+      "classification": "shared design component",
+      "source_excerpt": "<AppIcon v-else name=\"download\" :size=\"16\" />"
+    },
+    {
+      "id": "frontend/src/components/OnlineCacheButton.vue:AppIcon:7",
+      "source": "frontend/src/components/OnlineCacheButton.vue",
+      "line": 14,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "asset",
+      "feature": "通用控件与导航",
+      "element": "AppIcon",
+      "purpose": "时间 / 删除 / 暂停 / 播放 / 刷新",
+      "assets": [
+        "play",
+        "refresh",
+        "pause",
+        "clock",
+        "delete"
+      ],
+      "dynamic_expression": "icon",
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-icon",
+        "specification": "AppIcon默认20 / PlayerIcon默认22 / Spinner默认16；调用:size优先；SVG viewBox保持24×24；Spinner沿同一r9/1.7描边用CSS淡轨道承托圆弧，200ms后显现；减少动态效果时静态；在线局部反馈16/20、播放器等待32 CSS px",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/AppIcon.vue",
+          "frontend/src/components/PlayerIcon.vue",
+          "frontend/src/components/Spinner.vue"
+        ],
+        "overrides": [],
+        "value": "16"
+      },
+      "target": null,
+      "states": [
+        "normal"
+      ],
+      "accessible_name_owner": "decorative; surrounding control/text owns accessible name",
+      "classification": "shared design component",
+      "source_excerpt": "<AppIcon v-else :name=\"icon\" :size=\"16\" />"
+    },
+    {
+      "id": "frontend/src/components/OnlineCacheCard.vue:JzButton:3",
+      "source": "frontend/src/components/OnlineCacheCard.vue",
+      "line": 4,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "JzButton",
+      "purpose": "(selecting ? '选择缓存 ' : '打开缓存详情 ') + item.title",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-button",
+        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/JzButton.vue",
+          "design/tokens.json"
+        ],
+        "overrides": [
+          {
+            "source": "frontend/src/styles/online.css",
+            "line": 57,
+            "selector": ".online-poster-button.jz-button",
+            "values": {
+              "width": "100%",
+              "padding": "0"
+            }
+          }
+        ],
+        "value": "min-height:40px desktop / 44px touch"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled",
+        "busy",
+        "selected"
+      ],
+      "accessible_name_owner": "(selecting ? '选择缓存 ' : '打开缓存详情 ') + item.title",
+      "classification": "shared design component",
+      "source_excerpt": "<JzButton class=\"online-poster-button\" variant=\"ghost\" :data-online-cache-detail=\"item.item_id\" :aria-label=\"(selecting ? '选择缓存 ' : '打开缓存详情 ') + item.title\" :aria-pressed=\"selectin"
+    },
+    {
+      "id": "frontend/src/components/OnlineCacheCard.vue:AppIcon:6",
+      "source": "frontend/src/components/OnlineCacheCard.vue",
+      "line": 11,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "asset",
+      "feature": "通用控件与导航",
+      "element": "AppIcon",
+      "purpose": "确认",
+      "assets": [
+        "check"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-icon",
+        "specification": "AppIcon默认20 / PlayerIcon默认22 / Spinner默认16；调用:size优先；SVG viewBox保持24×24；Spinner沿同一r9/1.7描边用CSS淡轨道承托圆弧，200ms后显现；减少动态效果时静态；在线局部反馈16/20、播放器等待32 CSS px",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/AppIcon.vue",
+          "frontend/src/components/PlayerIcon.vue",
+          "frontend/src/components/Spinner.vue"
+        ],
+        "overrides": [],
+        "value": "16"
+      },
+      "target": null,
+      "states": [
+        "normal"
+      ],
+      "accessible_name_owner": "decorative; surrounding control/text owns accessible name",
+      "classification": "shared design component",
+      "source_excerpt": "<AppIcon v-if=\"selectedCount\" name=\"check\" :size=\"16\" />"
+    },
+    {
+      "id": "frontend/src/components/OnlineCacheCard.vue:AppIcon:9",
+      "source": "frontend/src/components/OnlineCacheCard.vue",
+      "line": 15,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "asset",
+      "feature": "通用控件与导航",
+      "element": "AppIcon",
+      "purpose": "成功",
+      "assets": [
+        "check-circle"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-icon",
+        "specification": "AppIcon默认20 / PlayerIcon默认22 / Spinner默认16；调用:size优先；SVG viewBox保持24×24；Spinner沿同一r9/1.7描边用CSS淡轨道承托圆弧，200ms后显现；减少动态效果时静态；在线局部反馈16/20、播放器等待32 CSS px",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/AppIcon.vue",
+          "frontend/src/components/PlayerIcon.vue",
+          "frontend/src/components/Spinner.vue"
+        ],
+        "overrides": [],
+        "value": "16"
+      },
+      "target": null,
+      "states": [
+        "normal"
+      ],
+      "accessible_name_owner": "decorative; surrounding control/text owns accessible name",
+      "classification": "shared design component",
+      "source_excerpt": "<AppIcon v-if=\"complete\" name=\"check-circle\" :size=\"16\" />"
+    },
+    {
+      "id": "frontend/src/components/OnlineCacheCard.vue:AppIcon:10",
+      "source": "frontend/src/components/OnlineCacheCard.vue",
+      "line": 16,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "asset",
+      "feature": "通用控件与导航",
+      "element": "AppIcon",
+      "purpose": "下载",
+      "assets": [
+        "download"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-icon",
+        "specification": "AppIcon默认20 / PlayerIcon默认22 / Spinner默认16；调用:size优先；SVG viewBox保持24×24；Spinner沿同一r9/1.7描边用CSS淡轨道承托圆弧，200ms后显现；减少动态效果时静态；在线局部反馈16/20、播放器等待32 CSS px",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/AppIcon.vue",
+          "frontend/src/components/PlayerIcon.vue",
+          "frontend/src/components/Spinner.vue"
+        ],
+        "overrides": [],
+        "value": "16"
+      },
+      "target": null,
+      "states": [
+        "normal"
+      ],
+      "accessible_name_owner": "decorative; surrounding control/text owns accessible name",
+      "classification": "shared design component",
+      "source_excerpt": "<AppIcon v-else name=\"download\" :size=\"16\" />"
+    },
+    {
+      "id": "frontend/src/components/OnlineCacheCard.vue:JzButton:13",
+      "source": "frontend/src/components/OnlineCacheCard.vue",
+      "line": 21,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "JzButton",
+      "purpose": "'播放 ' + item.title + ' ' + (movie ? single.line_label : single.label)",
+      "assets": [
+        "play"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-button",
+        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/JzButton.vue",
+          "design/tokens.json"
+        ],
+        "overrides": [
+          {
+            "source": "frontend/src/styles/onlineCache.css",
+            "line": 67,
+            "selector": ".online-cache-cover .online-cache-play",
+            "values": {
+              "width": "var(--jz-touch-target)",
+              "height": "var(--jz-touch-target)"
+            }
+          }
+        ],
+        "value": "min-height:40px desktop / 44px touch"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "'播放 ' + item.title + ' ' + (movie ? single.line_label : single.label)",
+      "classification": "shared design component",
+      "source_excerpt": "<JzButton v-if=\"single && complete && !selecting\" class=\"online-cache-play\" icon=\"play\" icon-only :disabled=\"!enabled\" :aria-label=\"'播放 ' + item.title + ' ' + (movie ? single.line_"
+    },
+    {
+      "id": "frontend/src/components/OnlineCacheCard.vue:JzButton:17",
+      "source": "frontend/src/components/OnlineCacheCard.vue",
+      "line": 28,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "JzButton",
+      "purpose": "(movie ? '线路 ' : '选集 ') + item.title",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-button",
+        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/JzButton.vue",
+          "design/tokens.json"
+        ],
+        "overrides": [
+          {
+            "source": "frontend/src/styles/onlineCache.css",
+            "line": 73,
+            "selector": ".online-cache-info .online-cache-manage",
+            "values": {
+              "min-width": "var(--jz-touch-target)",
+              "padding-inline": "4px"
+            }
+          }
+        ],
+        "value": "min-height:36px desktop / 44px touch"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled"
+      ],
+      "accessible_name_owner": "(movie ? '线路 ' : '选集 ') + item.title",
+      "classification": "shared design component",
+      "source_excerpt": "<JzButton size=\"compact\" variant=\"ghost\" class=\"online-cache-manage\" aria-haspopup=\"dialog\" :aria-label=\"(movie ? '线路 ' : '选集 ') + item.title\" :data-online-cache-toggle=\"item.item_"
+    },
+    {
       "id": "frontend/src/components/OnlineCacheDialog.vue:JzButton:11",
       "source": "frontend/src/components/OnlineCacheDialog.vue",
       "line": 11,
@@ -35708,9 +36212,57 @@
       "source_excerpt": "<JzButton variant=\"primary\" icon=\"download\" :loading=\"busy\" :disabled=\"busy || !selection\" data-online-cache-submit @click=\"submit\">"
     },
     {
-      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:2",
+      "id": "frontend/src/components/OnlineCacheProgress.vue:progress:6",
+      "source": "frontend/src/components/OnlineCacheProgress.vue",
+      "line": 7,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "native-status",
+      "feature": "通用控件与导航",
+      "element": "progress",
+      "purpose": "label + ' 缓存进度'",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-progress",
+        "specification": "原生只读进度状态，宽度随容器、条高按组件CSS；不设置触摸命中区或键盘焦点。",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "design/contracts.json",
+          "frontend/src/components/PreviewMaintenance.vue",
+          "frontend/src/components/StorageUsagePanel.vue",
+          "frontend/src/components/FsBrowser.vue",
+          "frontend/src/components/TvIngestReviewDialog.vue"
+        ],
+        "overrides": [
+          {
+            "source": "frontend/src/styles/onlineCache.css",
+            "line": 54,
+            "selector": ".online-cache-progress progress",
+            "values": {
+              "width": "100%",
+              "height": "8px"
+            }
+          }
+        ],
+        "value": "width:100%, height:8px"
+      },
+      "target": null,
+      "states": [
+        "determinate",
+        "indeterminate"
+      ],
+      "accessible_name_owner": "label + ' 缓存进度'",
+      "classification": "原生progress为只读进度状态，保留确定/不确定进度语义及aria可访问名称；条高随组件样式，不设置44px触摸命中区或键盘焦点。",
+      "source_excerpt": "<progress :value=\"fraction ?? undefined\" max=\"1\" :aria-label=\"label + ' 缓存进度'\" :aria-valuetext=\"percent || '已下载 ' + downloaded\" />"
+    },
+    {
+      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:3",
       "source": "frontend/src/components/OnlineCacheView.vue",
-      "line": 3,
+      "line": 4,
       "platforms": [
         "web",
         "mobile-web"
@@ -35749,9 +36301,9 @@
       "source_excerpt": "<JzButton variant=\"ghost\" icon=\"arrow-left\" @click=\"$emit('back')\">"
     },
     {
-      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:7",
+      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:4",
       "source": "frontend/src/components/OnlineCacheView.vue",
-      "line": 4,
+      "line": 5,
       "platforms": [
         "web",
         "mobile-web"
@@ -35788,12 +36340,52 @@
       ],
       "accessible_name_owner": "visible text, title or enclosing media caption",
       "classification": "shared design component",
-      "source_excerpt": "<JzButton icon=\"refresh\" :loading=\"loading === 'refresh'\" @click=\"refresh\">"
+      "source_excerpt": "<JzButton variant=\"ghost\" icon=\"refresh\" :loading=\"loading === 'refresh'\" @click=\"refresh\">"
     },
     {
-      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:15",
+      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:8",
       "source": "frontend/src/components/OnlineCacheView.vue",
       "line": 10,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "JzButton",
+      "purpose": "{{ bulk ? '取消选择' : '批量选择' }}",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-button",
+        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/JzButton.vue",
+          "design/tokens.json"
+        ],
+        "overrides": [],
+        "value": "min-height:36px desktop / 44px touch"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "visible text, title or enclosing media caption",
+      "classification": "shared design component",
+      "source_excerpt": "<JzButton v-if=\"items.length\" size=\"compact\" :disabled=\"busy\" @click=\"toggleSelection\">"
+    },
+    {
+      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:19",
+      "source": "frontend/src/components/OnlineCacheView.vue",
+      "line": 21,
       "platforms": [
         "web",
         "mobile-web"
@@ -35831,9 +36423,9 @@
       "source_excerpt": "<JzButton v-if=\"storageError || storage?.ok === false\" variant=\"ghost\" size=\"compact\" :loading=\"storageLoading\" @click=\"loadStorage()\">"
     },
     {
-      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:21",
+      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:25",
       "source": "frontend/src/components/OnlineCacheView.vue",
-      "line": 16,
+      "line": 27,
       "platforms": [
         "web",
         "mobile-web"
@@ -35870,9 +36462,89 @@
       "source_excerpt": "<JzButton @click=\"$emit('back')\">"
     },
     {
-      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:24",
+      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:28",
       "source": "frontend/src/components/OnlineCacheView.vue",
-      "line": 18,
+      "line": 30,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "JzButton",
+      "purpose": "全选",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-button",
+        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/JzButton.vue",
+          "design/tokens.json"
+        ],
+        "overrides": [],
+        "value": "min-height:40px desktop / 44px touch"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "visible text, title or enclosing media caption",
+      "classification": "shared design component",
+      "source_excerpt": "<JzButton :disabled=\"busy\" @click=\"selectAll\">"
+    },
+    {
+      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:29",
+      "source": "frontend/src/components/OnlineCacheView.vue",
+      "line": 31,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "JzButton",
+      "purpose": "清空选择",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-button",
+        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/JzButton.vue",
+          "design/tokens.json"
+        ],
+        "overrides": [],
+        "value": "min-height:40px desktop / 44px touch"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "visible text, title or enclosing media caption",
+      "classification": "shared design component",
+      "source_excerpt": "<JzButton :disabled=\"busy || !selected.length\" @click=\"selected = []\">"
+    },
+    {
+      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:30",
+      "source": "frontend/src/components/OnlineCacheView.vue",
+      "line": 32,
       "platforms": [
         "web",
         "mobile-web"
@@ -35912,9 +36584,9 @@
       "source_excerpt": "<JzButton :disabled=\"busy || !selected.length\" icon=\"trash\" @click=\"confirmDelete(selected)\">"
     },
     {
-      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:25",
+      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:40",
       "source": "frontend/src/components/OnlineCacheView.vue",
-      "line": 18,
+      "line": 47,
       "platforms": [
         "web",
         "mobile-web"
@@ -35922,7 +36594,47 @@
       "category": "control",
       "feature": "通用控件与导航",
       "element": "JzButton",
-      "purpose": "全选",
+      "purpose": "{{ bulk ? '完成' : editing ? '取消管理' : '管理' }}",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-button",
+        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/JzButton.vue",
+          "design/tokens.json"
+        ],
+        "overrides": [],
+        "value": "min-height:36px desktop / 44px touch"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "visible text, title or enclosing media caption",
+      "classification": "shared design component",
+      "source_excerpt": "<JzButton size=\"compact\" :disabled=\"busy\" data-online-cache-edit @click=\"toggleEditing\">"
+    },
+    {
+      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:43",
+      "source": "frontend/src/components/OnlineCacheView.vue",
+      "line": 51,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "JzButton",
+      "purpose": "上一页",
       "assets": [],
       "dynamic_expression": null,
       "display_size": {
@@ -35947,179 +36659,51 @@
         "disabled",
         "busy"
       ],
-      "accessible_name_owner": "visible text, title or enclosing media caption",
+      "accessible_name_owner": "上一页",
       "classification": "shared design component",
-      "source_excerpt": "<JzButton :disabled=\"busy\" @click=\"selectAll\">"
+      "source_excerpt": "<JzButton aria-label=\"上一页\" title=\"上一页\" :disabled=\"!page\" @click=\"changePage(page - 1)\">"
     },
     {
-      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:26",
+      "id": "frontend/src/components/OnlineCacheView.vue:AppIcon:44",
       "source": "frontend/src/components/OnlineCacheView.vue",
-      "line": 18,
+      "line": 52,
       "platforms": [
         "web",
         "mobile-web"
       ],
-      "category": "control",
+      "category": "asset",
       "feature": "通用控件与导航",
-      "element": "JzButton",
-      "purpose": "清空选择",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "unit": "CSS px",
-        "profile": "web-button",
-        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
-        "measurement_status": "source specification; browser acceptance records actual geometry",
-        "source": [
-          "frontend/src/components/JzButton.vue",
-          "design/tokens.json"
-        ],
-        "overrides": [],
-        "value": "min-height:40px desktop / 44px touch"
-      },
-      "target": {
-        "policy_touch_min_css_px": 44,
-        "measurement_status": "not inferred from source"
-      },
-      "states": [
-        "normal",
-        "focus",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "visible text, title or enclosing media caption",
-      "classification": "shared design component",
-      "source_excerpt": "<JzButton :disabled=\"busy || !selected.length\" @click=\"selected = []\">"
-    },
-    {
-      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:34",
-      "source": "frontend/src/components/OnlineCacheView.vue",
-      "line": 23,
-      "platforms": [
-        "web",
-        "mobile-web"
-      ],
-      "category": "control",
-      "feature": "通用控件与导航",
-      "element": "JzButton",
-      "purpose": "{{ item.kind === 'movie' ? '打开缓存电影' : '打开缓存剧集' }}",
+      "element": "AppIcon",
+      "purpose": "上一级",
       "assets": [
-        "play"
+        "chevron-left"
       ],
       "dynamic_expression": null,
       "display_size": {
         "unit": "CSS px",
-        "profile": "web-button",
-        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "profile": "web-icon",
+        "specification": "AppIcon默认20 / PlayerIcon默认22 / Spinner默认16；调用:size优先；SVG viewBox保持24×24；Spinner沿同一r9/1.7描边用CSS淡轨道承托圆弧，200ms后显现；减少动态效果时静态；在线局部反馈16/20、播放器等待32 CSS px",
         "measurement_status": "source specification; browser acceptance records actual geometry",
         "source": [
-          "frontend/src/components/JzButton.vue",
-          "design/tokens.json"
+          "frontend/src/components/AppIcon.vue",
+          "frontend/src/components/PlayerIcon.vue",
+          "frontend/src/components/Spinner.vue"
         ],
         "overrides": [],
-        "value": "min-height:40px desktop / 44px touch"
+        "value": "16"
       },
-      "target": {
-        "policy_touch_min_css_px": 44,
-        "measurement_status": "not inferred from source"
-      },
+      "target": null,
       "states": [
-        "normal",
-        "focus",
-        "disabled"
+        "normal"
       ],
-      "accessible_name_owner": "visible text, title or enclosing media caption",
+      "accessible_name_owner": "decorative; surrounding control/text owns accessible name",
       "classification": "shared design component",
-      "source_excerpt": "<JzButton icon=\"play\" :data-online-cache-detail=\"item.item_id\" @click=\"$emit('detail', item)\">"
+      "source_excerpt": "<AppIcon name=\"chevron-left\" :size=\"16\" />"
     },
     {
-      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:36",
+      "id": "frontend/src/components/OnlineCacheView.vue:select:46",
       "source": "frontend/src/components/OnlineCacheView.vue",
-      "line": 25,
-      "platforms": [
-        "web",
-        "mobile-web"
-      ],
-      "category": "control",
-      "feature": "通用控件与导航",
-      "element": "JzButton",
-      "purpose": "toggleLabel(item) + ' ' + item.title",
-      "assets": [
-        "chevron-up",
-        "chevron-down"
-      ],
-      "dynamic_expression": "isExpanded(item) ? 'chevron-up' : 'chevron-down'",
-      "display_size": {
-        "unit": "CSS px",
-        "profile": "web-button",
-        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
-        "measurement_status": "source specification; browser acceptance records actual geometry",
-        "source": [
-          "frontend/src/components/JzButton.vue",
-          "design/tokens.json"
-        ],
-        "overrides": [],
-        "value": "min-height:40px desktop / 44px touch"
-      },
-      "target": {
-        "policy_touch_min_css_px": 44,
-        "measurement_status": "not inferred from source"
-      },
-      "states": [
-        "normal",
-        "focus",
-        "disabled"
-      ],
-      "accessible_name_owner": "toggleLabel(item) + ' ' + item.title",
-      "classification": "shared design component",
-      "source_excerpt": "<JzButton v-if=\"item.entries.length > 1\" variant=\"ghost\" :icon=\"isExpanded(item) ? 'chevron-up' : 'chevron-down'\" :aria-expanded=\"isExpanded(item)\" :aria-controls=\"'cache-episodes-"
-    },
-    {
-      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:37",
-      "source": "frontend/src/components/OnlineCacheView.vue",
-      "line": 29,
-      "platforms": [
-        "web",
-        "mobile-web"
-      ],
-      "category": "control",
-      "feature": "通用控件与导航",
-      "element": "JzButton",
-      "purpose": "(item.kind === 'movie' ? '删除全部线路缓存 ' : '删除整剧缓存 ') + item.title",
-      "assets": [
-        "delete"
-      ],
-      "dynamic_expression": null,
-      "display_size": {
-        "unit": "CSS px",
-        "profile": "web-button",
-        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
-        "measurement_status": "source specification; browser acceptance records actual geometry",
-        "source": [
-          "frontend/src/components/JzButton.vue",
-          "design/tokens.json"
-        ],
-        "overrides": [],
-        "value": "min-height:40px desktop / 44px touch"
-      },
-      "target": {
-        "policy_touch_min_css_px": 44,
-        "measurement_status": "not inferred from source"
-      },
-      "states": [
-        "normal",
-        "focus",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "(item.kind === 'movie' ? '删除全部线路缓存 ' : '删除整剧缓存 ') + item.title",
-      "classification": "shared design component",
-      "source_excerpt": "<JzButton v-if=\"item.kind !== 'movie' || item.entries.length > 1\" icon=\"trash\" :disabled=\"busy\" :aria-label=\"(item.kind === 'movie' ? '删除全部线路缓存 ' : '删除整剧缓存 ') + item.title\" @click="
-    },
-    {
-      "id": "frontend/src/components/OnlineCacheView.vue:select:42",
-      "source": "frontend/src/components/OnlineCacheView.vue",
-      "line": 36,
+      "line": 54,
       "platforms": [
         "web",
         "mobile-web"
@@ -36127,7 +36711,202 @@
       "category": "native-form",
       "feature": "通用控件与导航",
       "element": "select",
-      "purpose": "{{ group.label }}",
+      "purpose": "缓存条目范围",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-native",
+        "specification": "HTML原生表单/summary，表单高度与--jz-control-current、base.css及局部几何联动；须按实际呈现测量",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/styles/base.css",
+          "frontend/src/styles/tokens.css"
+        ],
+        "overrides": [],
+        "value": "intrinsic text/form size; enclosing layout and profile determine geometry"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled"
+      ],
+      "accessible_name_owner": "缓存条目范围",
+      "classification": "native control",
+      "source_excerpt": "<select aria-label=\"缓存条目范围\" :value=\"page\" @change=\"changePage(Number($event.target.value))\">"
+    },
+    {
+      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:48",
+      "source": "frontend/src/components/OnlineCacheView.vue",
+      "line": 57,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "JzButton",
+      "purpose": "下一页",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-button",
+        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/JzButton.vue",
+          "design/tokens.json"
+        ],
+        "overrides": [],
+        "value": "min-height:40px desktop / 44px touch"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "下一页",
+      "classification": "shared design component",
+      "source_excerpt": "<JzButton aria-label=\"下一页\" title=\"下一页\" :disabled=\"page === pages - 1\" @click=\"changePage(page + 1)\">"
+    },
+    {
+      "id": "frontend/src/components/OnlineCacheView.vue:AppIcon:50",
+      "source": "frontend/src/components/OnlineCacheView.vue",
+      "line": 58,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "asset",
+      "feature": "通用控件与导航",
+      "element": "AppIcon",
+      "purpose": "下一级",
+      "assets": [
+        "chevron-right"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-icon",
+        "specification": "AppIcon默认20 / PlayerIcon默认22 / Spinner默认16；调用:size优先；SVG viewBox保持24×24；Spinner沿同一r9/1.7描边用CSS淡轨道承托圆弧，200ms后显现；减少动态效果时静态；在线局部反馈16/20、播放器等待32 CSS px",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/AppIcon.vue",
+          "frontend/src/components/PlayerIcon.vue",
+          "frontend/src/components/Spinner.vue"
+        ],
+        "overrides": [],
+        "value": "16"
+      },
+      "target": null,
+      "states": [
+        "normal"
+      ],
+      "accessible_name_owner": "decorative; surrounding control/text owns accessible name",
+      "classification": "shared design component",
+      "source_excerpt": "<AppIcon name=\"chevron-right\" :size=\"16\" />"
+    },
+    {
+      "id": "frontend/src/components/OnlineCacheView.vue:input:53",
+      "source": "frontend/src/components/OnlineCacheView.vue",
+      "line": 63,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "native-form",
+      "feature": "通用控件与导航",
+      "element": "input",
+      "purpose": "定位集号",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-native",
+        "specification": "HTML原生表单/summary，表单高度与--jz-control-current、base.css及局部几何联动；须按实际呈现测量",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/styles/base.css",
+          "frontend/src/styles/tokens.css"
+        ],
+        "overrides": [],
+        "value": "intrinsic text/form size; enclosing layout and profile determine geometry"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled"
+      ],
+      "accessible_name_owner": "定位集号",
+      "classification": "native control",
+      "source_excerpt": "<input :value=\"jump\" type=\"text\" inputmode=\"numeric\" maxlength=\"8\" aria-label=\"定位集号\" :aria-invalid=\"!!jumpError\" placeholder=\"集号\" data-online-cache-jump @input=\"jump = $event.targe"
+    },
+    {
+      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:54",
+      "source": "frontend/src/components/OnlineCacheView.vue",
+      "line": 66,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "JzButton",
+      "purpose": "跳转",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-button",
+        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/JzButton.vue",
+          "design/tokens.json"
+        ],
+        "overrides": [],
+        "value": "min-height:40px desktop / 44px touch"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "visible text, title or enclosing media caption",
+      "classification": "shared design component",
+      "source_excerpt": "<JzButton data-online-cache-go :disabled=\"!jump.trim()\" @click=\"locate\">"
+    },
+    {
+      "id": "frontend/src/components/OnlineCacheView.vue:input:56",
+      "source": "frontend/src/components/OnlineCacheView.vue",
+      "line": 69,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "native-form",
+      "feature": "通用控件与导航",
+      "element": "input",
+      "purpose": "input",
       "assets": [],
       "dynamic_expression": null,
       "display_size": {
@@ -36153,100 +36932,12 @@
       ],
       "accessible_name_owner": "associated label / native form semantics",
       "classification": "native control",
-      "source_excerpt": "<select :id=\"field.id\" :value=\"selectedGroup(item)?.index\" @change=\"groupIndices.set(item.item_id, Number($event.target.value))\">"
+      "source_excerpt": "<input v-model=\"failedOnly\" type=\"checkbox\" />"
     },
     {
-      "id": "frontend/src/components/OnlineCacheView.vue:input:46",
+      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:58",
       "source": "frontend/src/components/OnlineCacheView.vue",
-      "line": 42,
-      "platforms": [
-        "web",
-        "mobile-web"
-      ],
-      "category": "native-form",
-      "feature": "通用控件与导航",
-      "element": "input",
-      "purpose": "'选择 ' + item.title + ' ' + row.entry.label",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "unit": "CSS px",
-        "profile": "web-native",
-        "specification": "HTML原生表单/summary，表单高度与--jz-control-current、base.css及局部几何联动；须按实际呈现测量",
-        "measurement_status": "source specification; browser acceptance records actual geometry",
-        "source": [
-          "frontend/src/styles/base.css",
-          "frontend/src/styles/tokens.css"
-        ],
-        "overrides": [],
-        "value": "intrinsic text/form size; enclosing layout and profile determine geometry"
-      },
-      "target": {
-        "policy_touch_min_css_px": 44,
-        "measurement_status": "not inferred from source"
-      },
-      "states": [
-        "normal",
-        "focus",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "'选择 ' + item.title + ' ' + row.entry.label",
-      "classification": "native control",
-      "source_excerpt": "<input v-model=\"selected\" type=\"checkbox\" :value=\"row.entry.id\" :disabled=\"busy || row.entry.state === 'deleting'\" :aria-label=\"'选择 ' + item.title + ' ' + row.entry.label\" />"
-    },
-    {
-      "id": "frontend/src/components/OnlineCacheView.vue:progress:52",
-      "source": "frontend/src/components/OnlineCacheView.vue",
-      "line": 44,
-      "platforms": [
-        "web",
-        "mobile-web"
-      ],
-      "category": "native-status",
-      "feature": "通用控件与导航",
-      "element": "progress",
-      "purpose": "row.entry.label + ' 缓存进度'",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "unit": "CSS px",
-        "profile": "web-progress",
-        "specification": "原生只读进度状态，宽度随容器、条高按组件CSS；不设置触摸命中区或键盘焦点。",
-        "measurement_status": "source specification; browser acceptance records actual geometry",
-        "source": [
-          "design/contracts.json",
-          "frontend/src/components/PreviewMaintenance.vue",
-          "frontend/src/components/StorageUsagePanel.vue",
-          "frontend/src/components/FsBrowser.vue",
-          "frontend/src/components/TvIngestReviewDialog.vue"
-        ],
-        "overrides": [
-          {
-            "source": "frontend/src/styles/onlineCache.css",
-            "line": 22,
-            "selector": ".online-cache-entry progress",
-            "values": {
-              "width": "min(100%, 320px)",
-              "height": "8px"
-            }
-          }
-        ],
-        "value": "width:min(100%, 320px), height:8px"
-      },
-      "target": null,
-      "states": [
-        "determinate",
-        "indeterminate"
-      ],
-      "accessible_name_owner": "row.entry.label + ' 缓存进度'",
-      "classification": "原生progress为只读进度状态，保留确定/不确定进度语义及aria可访问名称；条高随组件样式，不设置44px触摸命中区或键盘焦点。",
-      "source_excerpt": "<progress v-if=\"row.entry.state === 'downloading' || row.entry.state === 'queued'\" :value=\"onlineCacheProgress(row.entry) ?? undefined\" max=\"1\" :aria-label=\"row.entry.label + ' 缓存进"
-    },
-    {
-      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:59",
-      "source": "frontend/src/components/OnlineCacheView.vue",
-      "line": 49,
+      "line": 72,
       "platforms": [
         "web",
         "mobile-web"
@@ -36254,10 +36945,8 @@
       "category": "control",
       "feature": "通用控件与导航",
       "element": "JzButton",
-      "purpose": "播放",
-      "assets": [
-        "play"
-      ],
+      "purpose": "刷新缓存",
+      "assets": [],
       "dynamic_expression": null,
       "display_size": {
         "unit": "CSS px",
@@ -36269,7 +36958,7 @@
           "design/tokens.json"
         ],
         "overrides": [],
-        "value": "min-height:40px desktop / 44px touch"
+        "value": "min-height:36px desktop / 44px touch"
       },
       "target": {
         "policy_touch_min_css_px": 44,
@@ -36278,17 +36967,16 @@
       "states": [
         "normal",
         "focus",
-        "disabled",
-        "busy"
+        "disabled"
       ],
       "accessible_name_owner": "visible text, title or enclosing media caption",
       "classification": "shared design component",
-      "source_excerpt": "<JzButton v-if=\"row.entry.state === 'ready'\" icon=\"play\" :disabled=\"busy || !enabled\" :data-online-cache-play=\"row.entry.id\" @click=\"$emit('detail', item, row.entry)\">"
+      "source_excerpt": "<JzButton size=\"compact\" @click=\"refresh\">"
     },
     {
-      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:60",
+      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:65",
       "source": "frontend/src/components/OnlineCacheView.vue",
-      "line": 50,
+      "line": 84,
       "platforms": [
         "web",
         "mobile-web"
@@ -36296,7 +36984,7 @@
       "category": "control",
       "feature": "通用控件与导航",
       "element": "JzButton",
-      "purpose": "暂停",
+      "purpose": "{{ allSelected ? '取消全选' : '全选' }}",
       "assets": [],
       "dynamic_expression": null,
       "display_size": {
@@ -36323,12 +37011,12 @@
       ],
       "accessible_name_owner": "visible text, title or enclosing media caption",
       "classification": "shared design component",
-      "source_excerpt": "<JzButton v-if=\"['queued', 'downloading'].includes(row.entry.state)\" :disabled=\"busy\" @click=\"action(row.entry, 'pause')\">"
+      "source_excerpt": "<JzButton variant=\"ghost\" :disabled=\"busy || !deletableIds.length\" @click=\"selectItem(deletableIds, !allSelected)\">"
     },
     {
-      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:61",
+      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:66",
       "source": "frontend/src/components/OnlineCacheView.vue",
-      "line": 51,
+      "line": 85,
       "platforms": [
         "web",
         "mobile-web"
@@ -36336,89 +37024,7 @@
       "category": "control",
       "feature": "通用控件与导航",
       "element": "JzButton",
-      "purpose": "继续缓存",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "unit": "CSS px",
-        "profile": "web-button",
-        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
-        "measurement_status": "source specification; browser acceptance records actual geometry",
-        "source": [
-          "frontend/src/components/JzButton.vue",
-          "design/tokens.json"
-        ],
-        "overrides": [],
-        "value": "min-height:40px desktop / 44px touch"
-      },
-      "target": {
-        "policy_touch_min_css_px": 44,
-        "measurement_status": "not inferred from source"
-      },
-      "states": [
-        "normal",
-        "focus",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "visible text, title or enclosing media caption",
-      "classification": "shared design component",
-      "source_excerpt": "<JzButton v-if=\"row.entry.state === 'paused'\" :disabled=\"busy || !enabled\" @click=\"action(row.entry, 'resume')\">"
-    },
-    {
-      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:62",
-      "source": "frontend/src/components/OnlineCacheView.vue",
-      "line": 52,
-      "platforms": [
-        "web",
-        "mobile-web"
-      ],
-      "category": "control",
-      "feature": "通用控件与导航",
-      "element": "JzButton",
-      "purpose": "重试",
-      "assets": [
-        "refresh"
-      ],
-      "dynamic_expression": null,
-      "display_size": {
-        "unit": "CSS px",
-        "profile": "web-button",
-        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
-        "measurement_status": "source specification; browser acceptance records actual geometry",
-        "source": [
-          "frontend/src/components/JzButton.vue",
-          "design/tokens.json"
-        ],
-        "overrides": [],
-        "value": "min-height:40px desktop / 44px touch"
-      },
-      "target": {
-        "policy_touch_min_css_px": 44,
-        "measurement_status": "not inferred from source"
-      },
-      "states": [
-        "normal",
-        "focus",
-        "disabled",
-        "busy"
-      ],
-      "accessible_name_owner": "visible text, title or enclosing media caption",
-      "classification": "shared design component",
-      "source_excerpt": "<JzButton v-if=\"row.entry.state === 'failed'\" icon=\"refresh\" :disabled=\"busy || !enabled\" @click=\"action(row.entry, 'retry')\">"
-    },
-    {
-      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:63",
-      "source": "frontend/src/components/OnlineCacheView.vue",
-      "line": 53,
-      "platforms": [
-        "web",
-        "mobile-web"
-      ],
-      "category": "control",
-      "feature": "通用控件与导航",
-      "element": "JzButton",
-      "purpose": "'删除缓存 ' + (item.kind === 'movie' ? item.title + ' ' + row.entry.line_label : row.entry.label)",
+      "purpose": "删除所选 {{ managedSelected.length }} {{ managed.kind === 'movie' ? '项' : '集' }}",
       "assets": [
         "delete"
       ],
@@ -36445,14 +37051,14 @@
         "disabled",
         "busy"
       ],
-      "accessible_name_owner": "'删除缓存 ' + (item.kind === 'movie' ? item.title + ' ' + row.entry.line_label : row.entry.label)",
+      "accessible_name_owner": "visible text, title or enclosing media caption",
       "classification": "shared design component",
-      "source_excerpt": "<JzButton icon=\"trash\" :disabled=\"busy || row.entry.state === 'deleting'\" :aria-label=\"'删除缓存 ' + (item.kind === 'movie' ? item.title + ' ' + row.entry.line_label : row.entry.label)"
+      "source_excerpt": "<JzButton :disabled=\"busy || !managedSelected.length\" icon=\"trash\" @click=\"deleteSelection\">"
     },
     {
-      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:71",
+      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:74",
       "source": "frontend/src/components/OnlineCacheView.vue",
-      "line": 63,
+      "line": 90,
       "platforms": [
         "web",
         "mobile-web"
@@ -36490,9 +37096,9 @@
       "source_excerpt": "<JzButton :disabled=\"busy\" @click=\"deleting = null\">"
     },
     {
-      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:72",
+      "id": "frontend/src/components/OnlineCacheView.vue:JzButton:75",
       "source": "frontend/src/components/OnlineCacheView.vue",
-      "line": 63,
+      "line": 90,
       "platforms": [
         "web",
         "mobile-web"
@@ -36500,7 +37106,7 @@
       "category": "control",
       "feature": "通用控件与导航",
       "element": "JzButton",
-      "purpose": "确认删除 {{ deleting.ids.length }} {{ batchUnit }}",
+      "purpose": "确认删除 {{ deleting.ids.length }} {{ deleting.unit }}",
       "assets": [
         "delete"
       ],
@@ -39528,7 +40134,7 @@
         "overrides": [
           {
             "source": "frontend/src/components/OnlineRecordCard.vue",
-            "line": 75,
+            "line": 100,
             "selector": ".online-record-artwork-button.jz-button",
             "values": {
               "width": "100%",
@@ -39557,7 +40163,7 @@
     {
       "id": "frontend/src/components/OnlineRecordCard.vue:JzButton:7",
       "source": "frontend/src/components/OnlineRecordCard.vue",
-      "line": 10,
+      "line": 11,
       "platforms": [
         "web",
         "mobile-web"
@@ -39580,7 +40186,7 @@
         "overrides": [
           {
             "source": "frontend/src/components/OnlineRecordCard.vue",
-            "line": 79,
+            "line": 104,
             "selector": ".online-record-title-button.jz-button",
             "values": {
               "width": "100%",
@@ -39592,7 +40198,7 @@
           },
           {
             "source": "frontend/src/components/OnlineRecordCard.vue",
-            "line": 110,
+            "line": 135,
             "selector": ".online-record-title-button.jz-button",
             "values": {
               "min-height": "44px"
@@ -39600,7 +40206,7 @@
           },
           {
             "source": "frontend/src/components/OnlineRecordCard.vue",
-            "line": 112,
+            "line": 137,
             "selector": ".online-record-card--compact .online-record-title-button.jz-button",
             "values": {
               "min-height": "44px"
@@ -39626,7 +40232,7 @@
     {
       "id": "frontend/src/components/OnlineRecordCard.vue:AppIcon:12",
       "source": "frontend/src/components/OnlineRecordCard.vue",
-      "line": 14,
+      "line": 15,
       "platforms": [
         "web",
         "mobile-web"
@@ -39663,7 +40269,7 @@
     {
       "id": "frontend/src/components/OnlineRecordCard.vue:JzButton:16",
       "source": "frontend/src/components/OnlineRecordCard.vue",
-      "line": 18,
+      "line": 19,
       "platforms": [
         "web",
         "mobile-web"
@@ -39705,7 +40311,7 @@
     {
       "id": "frontend/src/components/OnlineRecordCard.vue:JzButton:19",
       "source": "frontend/src/components/OnlineRecordCard.vue",
-      "line": 22,
+      "line": 23,
       "platforms": [
         "web",
         "mobile-web"
@@ -39747,7 +40353,7 @@
     {
       "id": "frontend/src/components/OnlineRecordCard.vue:JzButton:20",
       "source": "frontend/src/components/OnlineRecordCard.vue",
-      "line": 24,
+      "line": 25,
       "platforms": [
         "web",
         "mobile-web"
@@ -39789,7 +40395,7 @@
     {
       "id": "frontend/src/components/OnlineRecordCard.vue:JzButton:21",
       "source": "frontend/src/components/OnlineRecordCard.vue",
-      "line": 29,
+      "line": 30,
       "platforms": [
         "web",
         "mobile-web"
@@ -39814,7 +40420,7 @@
         "overrides": [
           {
             "source": "frontend/src/components/OnlineRecordCard.vue",
-            "line": 103,
+            "line": 128,
             "selector": ".online-record-quick-play.jz-button",
             "values": {
               "width": "44px",
@@ -46584,15 +47190,15 @@
           },
           {
             "source": "frontend/src/styles/onlineCache.css",
-            "line": 22,
-            "selector": ".online-cache-entry progress",
+            "line": 54,
+            "selector": ".online-cache-progress progress",
             "values": {
-              "width": "min(100%, 320px)",
+              "width": "100%",
               "height": "8px"
             }
           }
         ],
-        "value": "width:min(100%, 420px), height:6px / min-width:0, width:100%, height:5px / width:min(100%, 320px), height:8px"
+        "value": "width:min(100%, 420px), height:6px / min-width:0, width:100%, height:5px / width:100%, height:8px"
       },
       "target": null,
       "states": [
@@ -47565,15 +48171,15 @@
           },
           {
             "source": "frontend/src/styles/onlineCache.css",
-            "line": 22,
-            "selector": ".online-cache-entry progress",
+            "line": 54,
+            "selector": ".online-cache-progress progress",
             "values": {
-              "width": "min(100%, 320px)",
+              "width": "100%",
               "height": "8px"
             }
           }
         ],
-        "value": "width:min(100%, 420px), height:6px / min-width:0, width:100%, height:5px / width:min(100%, 320px), height:8px"
+        "value": "width:min(100%, 420px), height:6px / min-width:0, width:100%, height:5px / width:100%, height:8px"
       },
       "target": null,
       "states": [
@@ -51984,15 +52590,15 @@
           },
           {
             "source": "frontend/src/styles/onlineCache.css",
-            "line": 22,
-            "selector": ".online-cache-entry progress",
+            "line": 54,
+            "selector": ".online-cache-progress progress",
             "values": {
-              "width": "min(100%, 320px)",
+              "width": "100%",
               "height": "8px"
             }
           }
         ],
-        "value": "width:min(420px, 100%) / width:min(100%, 320px), height:8px"
+        "value": "width:min(420px, 100%) / width:100%, height:8px"
       },
       "target": null,
       "states": [
@@ -65446,9 +66052,9 @@
       "source_excerpt": "<JzButton v-if=\"selectedLine || isMovie\" icon=\"download\" :disabled=\"itemStateLoading || starting || nextLoading || !enabled || isMovie && !movieEntry\" data-online-cache-create @cli"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:80",
+      "id": "frontend/src/views/Online.vue:JzButton:82",
       "source": "frontend/src/views/Online.vue",
-      "line": 67,
+      "line": 69,
       "platforms": [
         "web",
         "mobile-web"
@@ -65486,9 +66092,9 @@
       "source_excerpt": "<JzButton variant=\"ghost\" :disabled=\"!enabled || starting || nextLoading\" data-online-live-episodes @click=\"openNetworkEpisodes()\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:81",
+      "id": "frontend/src/views/Online.vue:JzButton:83",
       "source": "frontend/src/views/Online.vue",
-      "line": 68,
+      "line": 70,
       "platforms": [
         "web",
         "mobile-web"
@@ -65527,9 +66133,9 @@
       "source_excerpt": "<JzButton variant=\"ghost\" icon=\"refresh\" @click=\"refreshDetailCache\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:88",
+      "id": "frontend/src/views/Online.vue:JzButton:90",
       "source": "frontend/src/views/Online.vue",
-      "line": 74,
+      "line": 76,
       "platforms": [
         "web",
         "mobile-web"
@@ -65567,9 +66173,9 @@
       "source_excerpt": "<JzButton v-if=\"lastEntry.identity.line_id !== lineId\" variant=\"ghost\" data-online-detail-locate-last :disabled=\"starting || itemStateLoading || nextLoading\" @click=\"locateLastEntr"
     },
     {
-      "id": "frontend/src/views/Online.vue:Spinner:90",
+      "id": "frontend/src/views/Online.vue:Spinner:92",
       "source": "frontend/src/views/Online.vue",
-      "line": 76,
+      "line": 78,
       "platforms": [
         "web",
         "mobile-web"
@@ -65604,9 +66210,9 @@
       "source_excerpt": "<Spinner :size=\"16\" />"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:94",
+      "id": "frontend/src/views/Online.vue:JzButton:96",
       "source": "frontend/src/views/Online.vue",
-      "line": 80,
+      "line": 82,
       "platforms": [
         "web",
         "mobile-web"
@@ -65643,9 +66249,9 @@
       "source_excerpt": "<JzButton data-online-host-repair @click=\"openHostDialog(false)\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:98",
+      "id": "frontend/src/views/Online.vue:JzButton:100",
       "source": "frontend/src/views/Online.vue",
-      "line": 84,
+      "line": 86,
       "platforms": [
         "web",
         "mobile-web"
@@ -65683,9 +66289,9 @@
       "source_excerpt": "<JzButton v-for=\"line in detail.lines\" :key=\"line.id\" :data-online-line=\"line.id\" :aria-pressed=\"line.id === lineId\" @click=\"selectLine(line.id)\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:input:102",
+      "id": "frontend/src/views/Online.vue:input:104",
       "source": "frontend/src/views/Online.vue",
-      "line": 87,
+      "line": 89,
       "platforms": [
         "web",
         "mobile-web"
@@ -65722,9 +66328,9 @@
       "source_excerpt": "<input v-model=\"autoplay\" type=\"checkbox\" data-online-autoplay @change=\"autoplayChanged\" />"
     },
     {
-      "id": "frontend/src/views/Online.vue:summary:109",
+      "id": "frontend/src/views/Online.vue:summary:111",
       "source": "frontend/src/views/Online.vue",
-      "line": 92,
+      "line": 94,
       "platforms": [
         "web",
         "mobile-web"
@@ -65761,9 +66367,9 @@
       "source_excerpt": "<summary>"
     },
     {
-      "id": "frontend/src/views/Online.vue:a:116",
+      "id": "frontend/src/views/Online.vue:a:118",
       "source": "frontend/src/views/Online.vue",
-      "line": 93,
+      "line": 95,
       "platforms": [
         "web",
         "mobile-web"
@@ -65796,9 +66402,9 @@
       "source_excerpt": "<a v-for=\"credit in detail.attribution\" :key=\"credit.url\" :href=\"safeAttribution(credit.url)\" target=\"_blank\" rel=\"noopener noreferrer\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:Spinner:119",
+      "id": "frontend/src/views/Online.vue:Spinner:121",
       "source": "frontend/src/views/Online.vue",
-      "line": 96,
+      "line": 98,
       "platforms": [
         "web",
         "mobile-web"
@@ -65833,85 +66439,7 @@
       "source_excerpt": "<Spinner :size=\"20\" />"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:122",
-      "source": "frontend/src/views/Online.vue",
-      "line": 97,
-      "platforms": [
-        "web",
-        "mobile-web"
-      ],
-      "category": "control",
-      "feature": "通用控件与导航",
-      "element": "JzButton",
-      "purpose": "重试",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "unit": "CSS px",
-        "profile": "web-button",
-        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
-        "measurement_status": "source specification; browser acceptance records actual geometry",
-        "source": [
-          "frontend/src/components/JzButton.vue",
-          "design/tokens.json"
-        ],
-        "overrides": [],
-        "value": "min-height:40px desktop / 44px touch"
-      },
-      "target": {
-        "policy_touch_min_css_px": 44,
-        "measurement_status": "not inferred from source"
-      },
-      "states": [
-        "normal",
-        "focus",
-        "disabled"
-      ],
-      "accessible_name_owner": "visible text, title or enclosing media caption",
-      "classification": "shared design component",
-      "source_excerpt": "<JzButton data-online-related-retry @click=\"loadRelated(true)\">"
-    },
-    {
-      "id": "frontend/src/views/Online.vue:JzButton:125",
-      "source": "frontend/src/views/Online.vue",
-      "line": 98,
-      "platforms": [
-        "web",
-        "mobile-web"
-      ],
-      "category": "control",
-      "feature": "通用控件与导航",
-      "element": "JzButton",
-      "purpose": "查看相关推荐",
-      "assets": [],
-      "dynamic_expression": null,
-      "display_size": {
-        "unit": "CSS px",
-        "profile": "web-button",
-        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
-        "measurement_status": "source specification; browser acceptance records actual geometry",
-        "source": [
-          "frontend/src/components/JzButton.vue",
-          "design/tokens.json"
-        ],
-        "overrides": [],
-        "value": "min-height:40px desktop / 44px touch"
-      },
-      "target": {
-        "policy_touch_min_css_px": 44,
-        "measurement_status": "not inferred from source"
-      },
-      "states": [
-        "normal",
-        "focus",
-        "disabled"
-      ],
-      "accessible_name_owner": "visible text, title or enclosing media caption",
-      "classification": "shared design component",
-      "source_excerpt": "<JzButton data-online-related-retry @click=\"loadRelated(true)\">"
-    },
-    {
-      "id": "frontend/src/views/Online.vue:JzButton:128",
+      "id": "frontend/src/views/Online.vue:JzButton:124",
       "source": "frontend/src/views/Online.vue",
       "line": 99,
       "platforms": [
@@ -65950,9 +66478,87 @@
       "source_excerpt": "<JzButton data-online-related-retry @click=\"loadRelated(true)\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:136",
+      "id": "frontend/src/views/Online.vue:JzButton:127",
       "source": "frontend/src/views/Online.vue",
-      "line": 105,
+      "line": 100,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "JzButton",
+      "purpose": "查看相关推荐",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-button",
+        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/JzButton.vue",
+          "design/tokens.json"
+        ],
+        "overrides": [],
+        "value": "min-height:40px desktop / 44px touch"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled"
+      ],
+      "accessible_name_owner": "visible text, title or enclosing media caption",
+      "classification": "shared design component",
+      "source_excerpt": "<JzButton data-online-related-retry @click=\"loadRelated(true)\">"
+    },
+    {
+      "id": "frontend/src/views/Online.vue:JzButton:130",
+      "source": "frontend/src/views/Online.vue",
+      "line": 101,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "JzButton",
+      "purpose": "重试",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-button",
+        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/JzButton.vue",
+          "design/tokens.json"
+        ],
+        "overrides": [],
+        "value": "min-height:40px desktop / 44px touch"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled"
+      ],
+      "accessible_name_owner": "visible text, title or enclosing media caption",
+      "classification": "shared design component",
+      "source_excerpt": "<JzButton data-online-related-retry @click=\"loadRelated(true)\">"
+    },
+    {
+      "id": "frontend/src/views/Online.vue:JzButton:138",
+      "source": "frontend/src/views/Online.vue",
+      "line": 107,
       "platforms": [
         "web",
         "mobile-web"
@@ -65999,9 +66605,9 @@
       "source_excerpt": "<JzButton class=\"online-poster-button\" variant=\"ghost\" :data-online-related-id=\"item.external_id\" :aria-label=\"'查看详情 ' + item.title\" @click=\"openRelated(item.external_id)\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:AppIcon:141",
+      "id": "frontend/src/views/Online.vue:AppIcon:143",
       "source": "frontend/src/views/Online.vue",
-      "line": 105,
+      "line": 107,
       "platforms": [
         "web",
         "mobile-web"
@@ -66036,9 +66642,9 @@
       "source_excerpt": "<AppIcon name=\"chevron-right\" :size=\"16\" />"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:157",
+      "id": "frontend/src/views/Online.vue:JzButton:159",
       "source": "frontend/src/views/Online.vue",
-      "line": 124,
+      "line": 126,
       "platforms": [
         "web",
         "mobile-web"
@@ -66076,9 +66682,9 @@
       "source_excerpt": "<JzButton :disabled=\"starting\" @click=\"networkPrompt = null\">"
     },
     {
-      "id": "frontend/src/views/Online.vue:JzButton:158",
+      "id": "frontend/src/views/Online.vue:JzButton:160",
       "source": "frontend/src/views/Online.vue",
-      "line": 124,
+      "line": 126,
       "platforms": [
         "web",
         "mobile-web"

@@ -34,7 +34,9 @@ def library(access, section="continue", limit=20, offset=0):
 def _library(access, section, limit, offset):
     result = _call(storage.library, access, section, limit, offset)
     entries = {entry["item"]["id"]: entry for entry in result["items"] if entry["available"]}
-    groups = _call(online_artwork.for_library, access, result["scope_token"], tuple(entries))
+    groups, cached = _call(online_artwork.for_library, access, result["scope_token"], tuple(entries))
+    for item_id in cached:
+        entries[item_id]["cached_poster_path"] = f"/api/online/cache/artwork/{item_id}"
     for group in groups:
         paths = artwork.register_many(group["source"], [url for _item_id, url in group["items"]],
                                       expected_configuration=group["configuration"])

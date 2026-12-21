@@ -8,9 +8,9 @@ from types import SimpleNamespace
 import pytest
 
 from app import store, viewing
-from app.online import artwork, service
+from app.online import artwork, cache, service
 from app.online.models import OnlinePlaybackIdentity
-from app.store import online, online_artwork, online_network, online_state
+from app.store import online, online_artwork, online_cache, online_network, online_state
 import test_online_catalog
 
 
@@ -123,6 +123,63 @@ def test_edited_source_can_refresh_favorite_artwork_on_new_configuration_revisio
     reopened = get_detail(environment).json()
     assert reopened["poster_path"] and reopened["poster_path"] == records(environment)[0]["poster_path"]
     assert saved(detail["item"]["id"])["configuration_fingerprint"] == online_network.online_network_fingerprint(state)
+
+
+def test_continue_keeps_local_poster_when_catalogue_lease_is_invalidated(environment, tmp_path, monkeypatch):
+    monkeypatch.setenv("ONLINE_CACHE_DIR", str(tmp_path / "packages"))
+    monkeypatch.setattr(cache, "_wake", lambda: None)
+    image = b"\xff\xd8\xffisolated"
+    monkeypatch.setattr(artwork, "fetch", lambda *_: (image, "image/jpeg"))
+    detail = prepare(environment)
+    selected = seed_progress(environment, detail)
+    item_id, source_id = detail["item"]["id"], environment.source["id"]
+    task = cache.enqueue(source_id, item_id, detail["lines"][0]["id"], access=selected)["tasks"][0]
+    calls = list(environment.requests)
+    local = f"/api/online/cache/artwork/{item_id}"
+    original = records(environment)[0]
+    assert original["poster_path"] == detail["poster_path"] and original["cached_poster_path"] == local
+    online.update_online_source(source_id, {"allowed_hosts": ["new.example"]})
+    for section in ("continue", "history", "favorites"):
+        response = environment.client.get("/api/online/state/library", params={"section": section})
+        assert response.status_code == 200, response.text
+        row, = response.json()["items"]
+        assert row["poster_path"] == "" and row["cached_poster_path"] == local
+        assert row["progress"] == original["progress"]
+        assert "private-poster" not in response.text and "poster.jpg" not in response.text
+    poster = environment.client.get(local)
+    assert poster.status_code == 200 and poster.content == image
+    assert poster.headers["content-type"] == "image/jpeg" and poster.headers["cache-control"] == "no-store"
+    online.update_online_source(source_id, {"enabled": False})
+    assert records(environment)[0]["cached_poster_path"] == ""  # Only queued, no playable cache.
+    online_cache.update(task["id"], state="ready")
+    assert records(environment)[0]["cached_poster_path"] == local
+    assert environment.requests == calls
+
+
+def test_legacy_record_cache_poster_matches_item_source_and_skips_deleting_tasks(environment, monkeypatch):
+    movie = online.upsert_online_item(environment.source["id"], "movie-1", "movie", "Same title")
+    favorite(environment, movie["id"])
+    other = online.create_online_source({"name": "Other", "provider": "maccms",
+        "api_base_url": "https://other.example/api/", "enabled": True})
+    item = online.upsert_online_item(other["id"], "movie-1", "movie", "Same title")
+    favorite(environment, item["id"])
+    identity = {"source_id": movie["source_id"], "item_id": movie["id"], "kind": "movie", "line_id": "ln_" + "1" * 32}
+    task = online_cache.insert({"id": "oc_" + "1" * 32, "state": "failed", "identity": identity,
+                                "poster_name": "poster.jpg", "package": {"records": "x" * 8192}}, cache._key(identity))
+    connect = store._base._conn
+
+    def small_rows_only():
+        connection = connect()
+        connection.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 4096)  # Reading the full package would fail.
+        return connection
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store._base, "_conn", small_rows_only)
+        rows = {row["item"]["id"]: row for row in records(environment)}
+    assert rows[item["id"]]["cached_poster_path"] == ""
+    assert rows[movie["id"]]["cached_poster_path"] == "/api/online/cache/artwork/" + movie["id"]
+    online_cache.update(task["id"], state="deleting")
+    assert all(not row["cached_poster_path"] for row in records(environment))
 
 
 def test_changed_network_invalidates_snapshot_and_late_old_write_cannot_overwrite_new(environment):

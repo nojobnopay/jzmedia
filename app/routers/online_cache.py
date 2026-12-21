@@ -110,6 +110,12 @@ def item(item_id: ItemId, request: Request):
     return {**cache.item_detail(item_id), "enabled": service._state()["enabled"]}
 
 
+@router.get("/items/{item_id}/progress")
+def progress(item_id: ItemId, request: Request):
+    _access(request, require_enabled=False)
+    return JSONResponse({**cache.item_progress(item_id), "enabled": service._state()["enabled"]})
+
+
 @router.get("/lookup")
 def lookup(request: Request, source_id: SourceId,
            external_id: str = Query(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")):

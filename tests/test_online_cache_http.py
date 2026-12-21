@@ -100,6 +100,51 @@ def test_cache_list_can_skip_storage_and_preserves_legacy_response(api, monkeypa
     assert len(storage_calls) == 2
 
 
+def test_progress_reads_only_current_item_tasks_and_tracks_download_updates(api, monkeypatch):
+    item_id = api.item["id"]
+    path = f"/api/online/cache/items/{item_id}/progress"
+    assert api.client.get(path).status_code == 401
+    api.client.get("/api/viewing/session").raise_for_status()
+    assert api.client.get("/api/online/cache/items/bad-id/progress").status_code == 422
+    response = api.client.get(path)
+    assert response.status_code == 404 and response.json()["code"] == "online_cache_item_not_found"
+
+    other = online.upsert_online_item(api.source["id"], "show2", "tv", "Another show")
+    for number, selected in enumerate((item_id, other["id"], item_id)):
+        identity = {"source_id": api.source["id"], "item_id": selected, "kind": "episode",
+                    "line_id": api.body["line_id"], "episode_id": f"ep_{number:032x}"}
+        ledger.insert({"id": f"oc_{number:032x}", "state": "queued" if number else "downloading",
+                       "identity": identity, "detail": {"item": {"title": "Saved detail"}},
+                       "package": {"records": {"private": "opaque"}}, "poster_name": "poster.jpg"},
+                      cache._key(identity))
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Progress polling must only load task summaries for the requested item")
+
+    monkeypatch.setattr(ledger, "list_rows", unexpected)
+    monkeypatch.setattr(ledger, "item_rows", unexpected)
+    monkeypatch.setattr(cache, "storage_info", unexpected)
+    monkeypatch.setattr(cache, "artwork_path", unexpected)
+    api.client.post("/api/viewing/password", json={"new_password": "123456"}).raise_for_status()
+    tasks = [f"oc_{i:032x}" for i in (0, 2)]
+    for completed, enabled in [(4, True), (7, False)]:
+        online.update_online_settings(enabled)
+        ledger.update_progress(tasks[0], downloaded=completed * 1024, total=None, completed=completed,
+                               resources=10, speed=512)
+        response = api.client.get(path)
+        response.raise_for_status()
+        assert response.headers["cache-control"] == "no-store"
+        data = response.json()
+        assert data == {"enabled": enabled, "item_id": item_id,
+                        "entries": [cache.public_entry(row) for row in ledger.summary_rows(item_id)]}
+        assert [row["id"] for row in data["entries"]] == tasks
+        active = data["entries"][0]
+        assert active["completed_resources"] == completed and active["total_resources"] == 10
+        assert active["downloaded_bytes"] == completed * 1024 and active["total_bytes"] is None
+        assert active["speed_bytes_per_second"] == 512
+        assert not ({"detail", "package", "poster_name"} & active.keys())
+
+
 def test_cache_lookup_does_not_substitute_a_movie_for_a_series_with_the_same_external_id(api):
     api.client.get("/api/viewing/session").raise_for_status()
     online.upsert_online_item(api.source["id"], "show1", "movie", "Movie")
@@ -167,6 +212,7 @@ def test_children_cannot_read_or_mutate_shared_cache(api):
     assert api.client.get("/api/online/cache/items?include_storage=false").status_code == 403
     assert api.client.get("/api/online/cache/storage").status_code == 403
     assert api.client.get(f'/api/online/cache/items/{api.item["id"]}').status_code == 403
+    assert api.client.get(f'/api/online/cache/items/{api.item["id"]}/progress').status_code == 403
     assert api.client.post("/api/online/cache/tasks", json=api.body).status_code == 403
 
 

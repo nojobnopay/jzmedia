@@ -29,7 +29,7 @@ export function onlineCacheError(error) {
     online_cache_storage_unavailable: '缓存目录不可用，请检查服务器磁盘与目录权限。',
     online_cache_busy: '缓存任务正在处理，请稍后重试。',
     online_cache_in_use: '此内容正在播放，请停止播放后再删除。',
-    online_cache_corrupt: '缓存文件缺失或损坏，请删除后重新缓存。',
+    online_cache_corrupt: '缓存文件缺失或损坏，可点重试图标重新缓存。',
     online_cache_duration_mismatch: '下载的视频时长不完整，请重试或选择其他线路。',
     online_cache_length_mismatch: '下载的文件不完整，请重试缓存。',
     online_cache_range_mismatch: '来源返回的续传内容不一致，请重试缓存。',
@@ -65,9 +65,19 @@ export function onlineCachedEntry(entries, identity) {
 }
 export function onlineCacheProgress(entry) {
   if (entry.state === 'ready') return 1
-  if (Number.isFinite(entry.total_bytes) && entry.total_bytes > 0) return Math.min(1, Math.max(0, entry.downloaded_bytes / entry.total_bytes))
-  if (entry.total_resources > 0) return Math.min(1, Math.max(0, entry.completed_resources / entry.total_resources))
+  if (Number.isFinite(entry.total_bytes) && entry.total_bytes > 0 && Number.isFinite(entry.downloaded_bytes))
+    return Math.min(1, Math.max(0, entry.downloaded_bytes / entry.total_bytes))
+  // A single file of unknown size stays at 0/1 until it is fully written.
+  if (Number.isFinite(entry.total_resources) && entry.total_resources > 1 && Number.isFinite(entry.completed_resources))
+    return Math.min(1, Math.max(0, entry.completed_resources / entry.total_resources))
   return null
+}
+export function onlineCachePercent(entry) {
+  const progress = onlineCacheProgress(entry)
+  if (progress === null) return ''
+  if (progress === 1) return entry.state === 'downloading' ? '收尾中' : '100%'
+  if (progress > 0 && progress < .01) return '<1%'
+  return Math.min(99, Math.floor(progress * 100 + 1e-8)) + '%'
 }
 function checkedEntry(entry) {
   if (!entry || !opaque(entry.id) || !states.has(entry.state) || typeof entry.label !== 'string') throw new Error('invalid cache response')
@@ -77,10 +87,14 @@ function checkedEntry(entry) {
 function checkedDetail(value, expectedItem = '', expectedSource = '') {
   if (!/^itm_[0-9a-f]{32}$/.test(value?.detail?.item?.id) || !/^src_[0-9a-f]{32}$/.test(value.detail.source?.id)
     || expectedItem && value.detail.item.id !== expectedItem || expectedSource && value.detail.source.id !== expectedSource
-    || !Array.isArray(value.detail.lines) || !Array.isArray(value.entries)) throw new Error('invalid cache response')
+    || !Array.isArray(value.detail.lines)) throw new Error('invalid cache response')
+  return checkedEntries(value, value.detail.item.id, value.detail.source.id)
+}
+function checkedEntries(value, item, source) {
+  if (!Array.isArray(value?.entries)) throw new Error('invalid cache response')
   value.entries.forEach(entry => {
     checkedEntry(entry)
-    if (entry.identity.item_id !== value.detail.item.id || entry.identity.source_id !== value.detail.source.id) throw new Error('invalid cache response')
+    if (entry.identity.item_id !== item || entry.identity.source_id !== source) throw new Error('invalid cache response')
   })
   return value
 }
@@ -120,8 +134,8 @@ export function createOnlineCacheClient({ request = api, authorize = async () =>
     list: () => read('/items?include_storage=false', value => {
       if (!Array.isArray(value?.items)) throw new Error('invalid cache response')
       value.items.forEach(item => {
-        if (!opaque(item?.item_id) || !Array.isArray(item.entries)) throw new Error('invalid cache response')
-        item.entries.forEach(entry => { checkedEntry(entry); if (entry.identity.item_id !== item.item_id || entry.identity.source_id !== item.source_id) throw new Error('invalid cache response') })
+        if (!opaque(item?.item_id)) throw new Error('invalid cache response')
+        checkedEntries(item, item.item_id, item.source_id)
       })
       return value
     }),
@@ -130,11 +144,19 @@ export function createOnlineCacheClient({ request = api, authorize = async () =>
       return value
     }),
     detail: item => read('/items/' + id(item), value => checkedDetail(value, item)),
+    progress: (item, source) => read('/items/' + id(item) + '/progress', value => {
+      if (value?.item_id !== item) throw new Error('invalid cache response')
+      return checkedEntries(value, item, source)
+    }),
     async lookup(source, external) {
       try { return await read('/lookup?' + new URLSearchParams({ source_id: source, external_id: external }), value => checkedDetail(value, '', source)) }
       catch (error) { if (error.status === 404) return null; throw error }
     },
-    enqueue: selection => mutate('/tasks', selection),
+    async enqueue(selection) {
+      const result = await mutate('/tasks', selection)
+      if (result) checkedEntries({ entries: result.tasks }, selection.item_id, selection.source_id)
+      return result
+    },
     action: (task, action) => { if (!['pause', 'resume', 'retry'].includes(action)) throw new Error('invalid cache action'); return mutate('/tasks/' + id(task) + '/actions', { action }) },
     remove: ids => { if (!Array.isArray(ids) || !ids.length || ids.some(value => !opaque(value))) throw new Error('invalid cache selection'); return mutate('/entries/delete', { ids: [...new Set(ids)] }) },
     cancelRead, cancel, close() { closed = true; cancel() },

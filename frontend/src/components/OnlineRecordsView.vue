@@ -15,7 +15,7 @@
     <div v-else class="online-records-grid" :class="{ 'online-records-grid--posters': section === 'favorites' }" :aria-busy="loading">
       <OnlineRecordCard v-for="row in rows" :key="row.item.id" :row="row" :vertical="section === 'favorites'"
         :disabled="disabled" :starting="starting" :busy="mutationBusy.has(row.item.id)" :reason-label="reasonLabel"
-        @detail="$emit('detail', $event)" @resume="$emit('resume', $event)" @favorite="(item, value) => $emit('favorite', item, value)" @clear="$emit('clear', $event)" />
+        @detail="$emit('detail', $event)" @resume="$emit('resume', $event)" @expired="$emit('expired')" @favorite="(item, value) => $emit('favorite', item, value)" @clear="$emit('clear', $event)" />
     </div>
     <nav v-if="total > 20" class="online-records-pagination" aria-label="在线记录分页">
       <JzButton icon="arrow-left" :disabled="offset === 0 || loading" @click="$emit('page', Math.max(0, offset - 20))">上一页</JzButton>
@@ -44,7 +44,7 @@ const props = defineProps({
   mutationBusy: { type: Set, default: () => new Set() },
   reasonLabel: { type: Function, default: () => '视频源暂不可用，记录已保留。' },
 })
-defineEmits(['section', 'page', 'refresh', 'back', 'detail', 'resume', 'favorite', 'clear'])
+defineEmits(['section', 'page', 'refresh', 'back', 'detail', 'resume', 'favorite', 'clear', 'expired'])
 const tabs = [{ key: 'continue', label: '继续观看' }, { key: 'favorites', label: '我的收藏' }, { key: 'history', label: '观看历史' }]
 const emptyTitle = computed(() => ({ favorites: '还没有收藏的在线内容', history: '还没有在线观看记录', continue: '暂时没有继续观看的内容' }[props.section]))
 const root = ref(null), title = ref(null)

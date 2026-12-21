@@ -11,17 +11,26 @@ import { fileURLToPath } from 'node:url'
 import { build } from '../frontend/node_modules/vite/dist/node/index.js'
 import vue from '../frontend/node_modules/@vitejs/plugin-vue/dist/index.mjs'
 import { chromium } from '../docs/node_modules/playwright/index.mjs'
-import { createFixture } from './fixtures/uiReviewData.mjs'
+import { resolveIcon } from '../frontend/src/generated/design-icons.js'
+import { artworkFingerprint, createFixture } from './fixtures/uiReviewData.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url)), work = await mkdtemp(path.join(os.tmpdir(), 'jzmedia-online-cache-'))
 const output = path.join(root, 'output/playwright/online-cache'), dist = path.join(work, 'dist')
 const SOURCE = 'src_' + '1'.repeat(32), ITEM = 'itm_' + '2'.repeat(32), LINE = 'ln_' + '3'.repeat(32), scope = 'a'.repeat(64)
+const progressPath = '/api/online/cache/items/' + ITEM + '/progress'
 const MEDIA_DURATION = 8
-const BULK_ITEMS = 64, BULK_EPISODES = 61
-const cacheStorage = { used_bytes: 55 * 1024 ** 2, available_bytes: 120 * 1024 ** 3, min_free_bytes: 5 * 1024 ** 3, ok: true }
+const BULK_ITEMS = 64, BULK_EPISODES = 61, LONG_EPISODES = 2000
+const artwork = JSON.parse(await readFile(path.join(root, 'scripts/fixtures/generated/demo-artwork.json'), 'utf8')).assets
+const posters = new Map()
+function poster(itemId, asset) {
+  const key = '/api/online/cache/artwork/' + itemId
+  posters.set(key, asset)
+  return key
+}
+const cacheStorage = { available_bytes: 120 * 1024 ** 3, min_free_bytes: 5 * 1024 ** 3, ok: true }
 const identity = (number, itemId = ITEM) => ({ source_id: SOURCE, item_id: itemId, line_id: LINE, kind: 'episode', episode_id: 'ep_' + number.toString(16).padStart(32, '0') })
 const detail = { source: { id: SOURCE, name: '海岸影库' }, item: { id: ITEM, source_id: SOURCE, kind: 'tv', title: '群岛之间 · 缓存演示' },
-  year: '2026', description: '本页只使用隔离的虚构剧集和本机生成的测试画面。', attribution: [],
+  poster_path: poster(ITEM, artwork['show-0']), year: '2026', description: '本页只使用隔离的虚构剧集和本机生成的测试画面。', attribution: [],
   lines: [{ id: LINE, label: '高清线路', entries: Array.from({ length: 123 }, (_, index) => ({ label: `第${index + 1}集`, supported: true, transport: 'mp4', identity: identity(index + 1) })) }] }
 function entry(number, state, itemId = ITEM, id = 'cache_' + number) { return { id, task_id: id, identity: identity(number, itemId), label: `第${number}集`, line_label: '高清线路', state,
   downloaded_bytes: state === 'ready' ? 25 * 1024 ** 2 : 10 * 1024 ** 2, total_bytes: 25 * 1024 ** 2, completed_resources: state === 'ready' ? 10 : 4, total_resources: 10,
@@ -29,19 +38,29 @@ function entry(number, state, itemId = ITEM, id = 'cache_' + number) { return { 
 const fixture = createFixture(), sessions = new Map(), report = { generated_at: new Date().toISOString(), scope: 'Synthetic fixtures only; Chromium desktop and mobile emulation, not a physical device.', checks: [], errors: [], unexpected: [] }
 let entries = [], extraItems = [], requests = [], onlineEnabled = true, browser, server, media, failure
 function reset() { entries = [entry(1, 'ready'), entry(2, 'paused'), entry(3, 'failed'), entry(4, 'downloading')]; extraItems = []; requests = []; onlineEnabled = true; sessions.clear() }
-function cacheItem(itemId, title, rows, externalId) {
-  return { item_id: itemId, source_id: SOURCE, external_id: externalId, title, source_name: detail.source.name, poster_path: '',
+function cacheItem(itemId, title, rows, externalId, posterPath = detail.poster_path) {
+  return { item_id: itemId, source_id: SOURCE, external_id: externalId, title, source_name: detail.source.name, poster_path: posterPath, kind: 'tv',
     ready_count: rows.filter(row => row.state === 'ready').length, total_count: rows.length, entries: rows }
 }
 function makeBulkItems() {
+  // Show mixed, distinct covers at the top, then stress a large collection of long shows.
+  const firstCovers = ['show-1', 'show-2', 'movie-0', 'show-3', 'movie-1', 'show-4', 'movie-2', 'show-5',
+    ...Array.from({ length: 9 }, (_, index) => 'movie-' + (index + 3))]
   return Array.from({ length: BULK_ITEMS }, (_, index) => {
     const number = index + 1
     const itemId = 'itm_' + number.toString(16).padStart(32, '0')
-    const rows = Array.from({ length: number === BULK_ITEMS ? 1 : BULK_EPISODES }, (_, index) => {
+    const cover = firstCovers[index] || 'show-' + index % 6
+    const movie = cover.startsWith('movie-'), asset = artwork[cover]
+    const length = movie ? 2 : number === BULK_ITEMS ? 1 : number === 1 ? LONG_EPISODES : BULK_EPISODES
+    const rows = Array.from({ length }, (_, index) => {
       const episode = index + 1
-      return entry(episode, number === 2 && episode === 1 ? 'queued' : 'ready', itemId, `bulk_${number}_${episode}`)
+      const failed = (number === 1 && [2, 1999].includes(episode)) || (number === 6 && [2, 57].includes(episode))
+      const state = number === 2 && episode === 1 ? 'queued' : failed ? 'failed' : 'ready'
+      const row = entry(episode, state, itemId, `bulk_${number}_${episode}`)
+      return movie ? { ...row, identity: { source_id: SOURCE, item_id: itemId, kind: 'movie', line_id: 'ln_' + String(episode).repeat(32) },
+        label: '正片', line_label: '线路 ' + episode } : row
     })
-    return cacheItem(itemId, `隔离缓存剧集 ${number}`, rows, `fixture-bulk-${number}`)
+    return { ...cacheItem(itemId, asset.title, rows, `fixture-bulk-${number}`, poster(itemId, asset)), kind: movie ? 'movie' : 'tv' }
   })
 }
 function api(url, method, body, headers = {}) {
@@ -52,7 +71,9 @@ function api(url, method, body, headers = {}) {
     return { enabled: onlineEnabled,
       items: [...(entries.length ? [cacheItem(ITEM, detail.item.title, entries, 'fixture-show')] : []), ...extraItems] }
   }
-  if (key === '/api/online/cache/storage') return cacheStorage
+  if (key === '/api/online/cache/storage') return { ...cacheStorage,
+    used_bytes: entries.concat(...extraItems.map(item => item.entries)).reduce((sum, row) => sum + row.downloaded_bytes, 0) }
+  if (key === progressPath) return { enabled: onlineEnabled, item_id: ITEM, entries }
   if (key === '/api/online/cache/items/' + ITEM || key === '/api/online/cache/lookup') return { enabled: onlineEnabled, detail, external_id: 'fixture-show', entries }
   if (key === '/api/online/cache/tasks') {
     const tasks = body.episode_ids.map(ep => { const number = parseInt(ep.slice(3), 16); const value = entry(number, 'queued'); entries.push(value); return value })
@@ -80,18 +101,84 @@ function api(url, method, body, headers = {}) {
   return value
 }
 async function screenshot(page, name, width) {
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-online-cache-item] [data-online-artwork-state]')].every(node => {
+    const { top, bottom, height } = node.getBoundingClientRect()
+    if (!height || top >= innerHeight || bottom <= 0) return true
+    const image = node.querySelector('img')
+    return node.dataset.onlineArtworkState === 'ready' && image?.complete && image.naturalWidth > 0
+  }))
+  await page.evaluate(async () => {
+    await Promise.all([...document.querySelectorAll('[data-online-cache-item] img')].filter(image => {
+      const { top, bottom, height } = image.getBoundingClientRect()
+      return height && top < innerHeight && bottom > 0
+    }).map(image => image.decode()))
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
   await page.screenshot({ path: path.join(output, `${name}-${width}.png`), animations: 'disabled' })
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${name}: no horizontal overflow at ${width}`)
 }
 function itemCard(page, id) { return page.locator(`[data-online-cache-item="${id}"]`) }
-async function groupExpansion(card, expanded, phone = false) {
-  const toggle = card.locator('[data-online-cache-toggle]')
-  assert.ok(await toggle.getAttribute('aria-controls'))
-  if (await toggle.getAttribute('aria-expanded') !== String(expanded)) {
-    if (phone) await toggle.tap()
-    else await toggle.click()
-  }
-  await card.locator(`[data-online-cache-toggle][aria-expanded="${expanded}"]`).waitFor()
+async function checkProgress(container, percent, speed) {
+  const progress = container.locator('[data-online-cache-progress]:visible').filter({ hasText: percent + '%' })
+  await progress.waitFor()
+  const bar = progress.locator('progress')
+  assert.ok(await bar.isVisible(), 'A downloading title shows a progress bar')
+  assert.equal(await bar.evaluate(node => node.position), percent / 100)
+  assert.ok((await progress.innerText()).includes(percent + '%'))
+  assert.ok((await container.innerText()).replace(/\s+/g, ' ').includes(speed + ' MiB/s'))
+  assert.ok(await progress.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'Progress fits the available width')
+}
+function taskButton(dialog, id) { return dialog.locator(`button[data-online-cache-entry="${id}"]`) }
+async function checkFill(button, percent) {
+  await button.filter({ hasText: percent + '%' }).waitFor()
+  const fill = button.locator('[data-online-cache-fill]')
+  await fill.waitFor()
+  const geometry = await fill.evaluate(bar => {
+    const rect = bar.getBoundingClientRect()
+    const button = bar.closest('button')
+    return { width: rect.width, height: rect.height, total: button.clientWidth, buttonHeight: button.clientHeight }
+  })
+  assert.ok(Math.abs(geometry.width - geometry.total * percent / 100) <= 2, 'Fill width reflects the actual fraction')
+  assert.ok(geometry.height >= geometry.buttonHeight - 2, 'The fill spans the button height')
+  assert.equal(await button.locator('progress').count(), 0)
+}
+async function checkTaskIcon(button, name) {
+  const icon = button.locator('svg').first()
+  assert.ok(await icon.isVisible())
+  assert.deepEqual(await icon.locator('path').evaluateAll(paths => paths.map(path => path.getAttribute('d'))),
+    resolveIcon(name).map(path => path.d))
+}
+async function startManaging(dialog, select) {
+  await select(dialog.getByRole('button', { name: '管理', exact: true }))
+  await dialog.locator('button[data-online-cache-entry][aria-pressed="false"]').first().waitFor()
+  assert.equal(await dialog.locator('[data-online-cache-play]').count(), 0)
+  assert.equal(await dialog.getByRole('button', { name: /删除所选/, disabled: false }).count(), 0)
+}
+async function openManagement(card, phone) {
+  const trigger = card.locator('[data-online-cache-toggle][aria-haspopup="dialog"]')
+  if (phone) await trigger.tap()
+  else await trigger.press('Enter')
+  const dialog = card.page().locator('[data-online-cache-management][role="dialog"]')
+  await dialog.waitFor()
+  assert.ok(await dialog.evaluate(element => element.contains(document.activeElement)), 'Focus enters cache management')
+  return dialog
+}
+async function closeManagement(card, phone) {
+  const page = card.page(), dialog = page.locator('[data-online-cache-management]')
+  if (phone) await dialog.getByRole('button', { name: '关闭', exact: true }).tap()
+  else await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  if (!phone) assert.ok(await card.locator('[data-online-cache-toggle]').evaluate(element => element === document.activeElement),
+    'Escape restores the original management button')
+}
+async function checkPhoneTargets(container) {
+  const small = await container.locator('button:visible, .online-cache-filter:visible').evaluateAll(elements =>
+    elements.filter(element => {
+      const { width, height } = element.getBoundingClientRect()
+      return width < 43.5 || height < 43.5
+    }).map(element => element.getAttribute('aria-label') || element.textContent))
+  assert.deepEqual(small, [], 'Phone action targets retain 44px width and height')
 }
 async function checkDetailActions(page, width, count = 2) {
   const [play, ...secondary] = await page.locator('.online-detail-actions > button').evaluateAll(buttons => buttons.map(button => {
@@ -135,6 +222,7 @@ async function checkMovieCache(base, width) {
         return rows.length ? route.fulfill({ json: { enabled: true, detail: movie, external_id: 'movie', entries: rows } })
           : route.fulfill({ status: 404, json: { code: 'online_cache_not_found' } })
       }
+      if (key === progressPath) return route.fulfill({ json: { enabled: true, item_id: ITEM, entries: rows } })
       if (key === '/api/online/cache/tasks') {
         writes.push(route.request().postDataJSON())
         rows.push({ ...entry(1, 'queued'), identity: version.entries[0].identity, label: '正片', line_label: version.label })
@@ -142,6 +230,7 @@ async function checkMovieCache(base, width) {
       }
       if (key === '/api/online/cache/items') return route.fulfill({ json: { enabled: true,
         items: [{ ...cacheItem(ITEM, movie.item.title, rows, 'movie'), kind: 'movie' }] } })
+      if (key === '/api/online/cache/storage') return route.fulfill({ json: { ...cacheStorage, used_bytes: rows[0].downloaded_bytes } })
       return route.continue()
     })
     const create = page.getByRole('button', { name: '缓存电影', exact: true })
@@ -171,23 +260,111 @@ async function checkMovieCache(base, width) {
     await select(dialog.getByRole('button', { name: '确认缓存' }))
     await page.locator('[data-online-entry-cache="queued"]').waitFor()
     assert.deepEqual(writes, [version.entries[0].identity])
-    Object.assign(rows[0], { state: 'ready', downloaded_bytes: rows[0].total_bytes, completed_resources: rows[0].total_resources })
+    const movieUrl = page.url()
+    const detailUpdate = page.waitForResponse(response => new URL(response.url()).pathname === progressPath && response.ok())
+    Object.assign(rows[0], { state: 'downloading', total_bytes: null, speed_bytes_per_second: 1024 ** 2 })
+    await detailUpdate
+    const movieDetail = page.locator('[data-online-detail]:visible')
+    await checkProgress(movieDetail, 40, '1.0')
+    const summary = await movieDetail.locator('[data-online-cache-progress]:visible').innerText()
+    assert.match(summary, /线路 2/)
+    assert.match(summary, /10\.0\s*MiB/)
+    assert.match(summary, /4\s*\/\s*10/)
+    await screenshot(page, 'movie-downloading-detail', width)
+    await select(movieDetail.getByRole('button', { name: '查看本地缓存' }))
+    const card = itemCard(page, ITEM)
+    await checkProgress(card, 40, '1.0')
+    assert.equal(await card.locator('[data-online-cache-play]').count(), 0)
+    await screenshot(page, 'movie-downloading', width)
+    const pending = await openManagement(card, phone)
+    assert.match(await pending.innerText(), /线路 2/)
+    await checkFill(taskButton(pending, rows[0].id), 40)
+    await screenshot(page, 'movie-cache-progress', width)
+    await closeManagement(card, phone)
+    Object.assign(rows[0], { state: 'ready', downloaded_bytes: 25 * 1024 ** 2, total_bytes: 25 * 1024 ** 2,
+      completed_resources: rows[0].total_resources, speed_bytes_per_second: 0 })
+    await card.locator('[data-online-cache-play]').waitFor()
+    assert.equal(await card.locator('[data-online-cache-progress]:visible').count(), 0)
     if (phone) await page.evaluate(() => localStorage.setItem('jz.prefs', JSON.stringify({ fontSize: 20 })))
-    await page.reload()
+    await page.goto(movieUrl)
     await page.locator('[data-online-entry-cache="ready"]').waitFor()
     await checkDetailActions(page, width)
     await screenshot(page, 'movie-ready-detail', width)
     await select(page.getByRole('button', { name: '查看本地缓存' }))
     await page.locator('[data-online-cache-play]').waitFor()
     await screenshot(page, 'movie-cache', width)
+    const management = await openManagement(card, phone)
+    assert.match(await management.innerText(), /线路 2/)
+    const line = taskButton(management, rows[0].id)
+    await checkTaskIcon(line, 'play')
+    if (phone) await checkPhoneTargets(management)
+    await screenshot(page, 'movie-cache-management', width)
+    await startManaging(management, select)
+    await select(line)
+    assert.equal(await line.getAttribute('aria-pressed'), 'true')
+    assert.ok(await management.getByRole('button', { name: /删除所选.*1.*项/ }).isEnabled())
+    await select(management.getByRole('button', { name: '取消管理', exact: true }))
+    assert.equal(await line.getAttribute('aria-pressed'), null)
+    assert.equal(requests.some(row => row.key === '/api/online/sessions' || row.key.endsWith('/delete')), false)
+    await closeManagement(card, phone)
     await select(page.locator('[data-online-cache-play]'))
     await page.waitForFunction(() => document.querySelector('.online-player-video')?.currentTime > .1)
     const session = requests.find(row => row.key === '/api/online/sessions' && row.method === 'POST')
     assert.equal(session.cache_only, 'true')
     assert.equal(session.body.line_id, version.id)
-    report.checks.push({ case: 'movie-cache', width, selection: writes[0], cache_only: true })
-    console.log(`PASS movie cache ${width}px: search, second line, confirmation, local playback`)
+    report.checks.push({ case: 'movie-cache', width, selection: writes[0], download_progress: true, auto_ready: true, cache_only: true })
+    console.log(`PASS movie cache ${width}px: search, second line, confirmation, progress, local playback`)
   } finally { await context.close() }
+}
+function episodePager(dialog) {
+  return {
+    range: dialog.getByLabel('缓存条目范围'),
+    previous: dialog.getByRole('button', { name: '上一页', exact: true }),
+    next: dialog.getByRole('button', { name: '下一页', exact: true }),
+    jump: dialog.locator('[data-online-cache-jump]'),
+  }
+}
+async function checkEpisodePage(dialog, target, total) {
+  await taskButton(dialog, target).waitFor()
+  const grid = await dialog.evaluate(async element => {
+    // Allow the dialog, its footer, and the resize observer to settle after changes.
+    await document.fonts.ready
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    const body = element.querySelector('.jz-dialog-body')
+    const bounds = body.getBoundingClientRect()
+    const range = body.querySelector('select')
+    const buttons = [...body.querySelectorAll('button[data-online-cache-entry]')]
+    const rects = buttons.map(button => button.getBoundingClientRect())
+    return {
+      ids: buttons.map(button => button.dataset.onlineCacheEntry),
+      columns: rects.filter(rect => rect.top === rects[0].top).length,
+      fullyVisible: rects.filter(rect => rect.height && rect.width
+        && rect.top >= Math.max(0, bounds.top) - 1 && rect.bottom <= Math.min(innerHeight, bounds.bottom) + 1
+        && rect.left >= Math.max(0, bounds.left) - 1 && rect.right <= Math.min(innerWidth, bounds.right) + 1).length,
+      fits: body.scrollWidth <= body.clientWidth + 1,
+      rangeWidth: range?.clientWidth,
+      pagerTop: range?.getBoundingClientRect().top,
+      overflow: body.scrollHeight - body.clientHeight,
+    }
+  })
+  assert.ok(grid.ids.includes(target), `Expected ${target} to remain on the visible page`)
+  assert.ok(grid.fits, 'The episode dialog fits horizontally')
+  assert.ok(grid.overflow <= 1, 'A full page fits without scrolling')
+  if (grid.rangeWidth) assert.ok(grid.rangeWidth >= 120, 'The 4-digit ranges must fit the select')
+  const count = grid.ids.length
+  assert.equal(grid.fullyVisible, count, `All mounted episode buttons must fit on screen for ${target}`)
+  const pager = episodePager(dialog)
+  for (const [name, control] of Object.entries(pager)) {
+    assert.equal(await control.isVisible(), count < total, `${name} visibility for ${target} (${count}/${total})`)
+  }
+  const pages = count < total ? await pager.range.locator('option').count() : 1
+  const index = count < total ? Number(await pager.range.inputValue()) : 0
+  if (count < total) {
+    assert.ok(index >= 0 && index < pages && pages > 1)
+    assert.equal(await pager.previous.isDisabled(), index === 0)
+    assert.equal(await pager.next.isDisabled(), index === pages - 1)
+  }
+  return { ...grid, count, index, pages }
 }
 async function checkBulkCache(base, width) {
   reset()
@@ -219,46 +396,216 @@ async function checkBulkCache(base, width) {
     await page.waitForURL(url => url.searchParams.get('view') === 'cache')
     const main = itemCard(page, ITEM), large = itemCard(page, extraItems[0].item_id)
     const active = itemCard(page, extraItems[1].item_id), single = itemCard(page, extraItems.at(-1).item_id)
+    const regular = itemCard(page, extraItems[5].item_id)
     const items = page.locator('[data-online-cache-item]')
-    const rows = items.locator('[data-online-cache-entry]')
+    const rows = page.locator('[data-online-cache-entry]')
     await main.locator('[data-online-cache-summary]').waitFor()
     const completed = await page.evaluate(() => ({ now: performance.now(), origin: performance.timeOrigin }))
     assert.equal(completed.origin, started.origin, 'Opening cache is an in-page navigation')
     assert.equal(await items.count(), BULK_ITEMS + 1)
-    assert.equal(await items.locator('[data-online-cache-toggle][aria-expanded="false"]').count(), BULK_ITEMS)
-    assert.deepEqual(await rows.evaluateAll(elements => elements.map(element => element.dataset.onlineCacheEntry)), [`bulk_${BULK_ITEMS}_1`],
-      'Initial rendering only mounts the one single-episode row')
-    assert.equal(await single.locator('[data-online-cache-toggle]').count(), 0)
-    assert.match(await main.locator('[data-online-cache-summary]').innerText(), /1 集正在缓存/)
-    assert.match(await active.locator('[data-online-cache-summary]').innerText(), /1 集等待缓存/)
-    assert.equal(await page.locator('[data-online-cache-entry="cache_4"]').count(), 0)
+    assert.equal(await items.locator('[data-online-cache-toggle][aria-haspopup="dialog"]').count(), BULK_ITEMS + 1)
+    assert.equal(await rows.count(), 0, 'The poster grid renders no episode rows')
+    assert.equal(await single.locator('[data-online-cache-play]').count(), 1, 'Single completed entries retain direct playback')
+    assert.match(await main.locator('[data-online-cache-summary]').textContent(), /1 集正在缓存/)
+    assert.match(await active.locator('[data-online-cache-summary]').textContent(), /1 集等待缓存/)
+    await active.getByText('等待缓存', { exact: true }).waitFor()
+    await large.getByText('2 集失败', { exact: true }).waitFor()
+    await large.getByText('1998/2000 集', { exact: true }).waitFor()
+    await regular.getByText('59/61 集', { exact: true }).waitFor()
+    await page.locator('[data-online-cache-storage]').getByText(/已用/).waitFor()
+    await checkProgress(main, 40, '1.0')
+    assert.match(await main.innerText(), /第4集/)
+    assert.match(await main.innerText(), /失败/)
     await screenshot(page, 'large-cache-collapsed', width)
+    const metrics = await items.evaluateAll(cards => {
+      const boxes = cards.map(card => card.getBoundingClientRect())
+      return {
+        columns: boxes.filter(box => box.top === boxes[0].top).length,
+        fully_visible_cards: boxes.filter(box => box.top >= 0 && box.bottom <= innerHeight).length,
+      }
+    })
 
-    await groupExpansion(large, true, phone)
-    const expandedRows = await large.locator('[data-online-cache-entry]').count()
-    assert.equal(expandedRows, 50)
-    assert.equal(await rows.count(), expandedRows + 1, 'Expansion mounts only the selected range and the direct row')
-    await large.getByLabel('缓存条目范围').selectOption('1')
-    await large.locator('[data-online-cache-entry="bulk_1_51"]').waitFor()
-    assert.equal(await large.locator('[data-online-cache-entry]').count(), 11)
-    await groupExpansion(large, false, phone)
-    assert.equal(await large.locator('[data-online-cache-entry]').count(), 0)
-    await groupExpansion(large, true, phone)
-    assert.equal(await large.getByLabel('缓存条目范围').inputValue(), '1')
+    assert.ok(metrics.columns >= (phone ? 2 : 6), 'Cache grid fits multiple posters in a row')
+    assert.ok(metrics.fully_visible_cards >= metrics.columns, 'At least one complete row fits in the viewport')
+    assert.equal(await main.locator('[data-online-cache-detail] img').evaluate(image => image.naturalWidth), 600)
+    const longTitle = extraItems[3]
+    await itemCard(page, longTitle.item_id).getByRole('heading', { name: longTitle.title, exact: true }).waitFor()
+    if (phone) await checkPhoneTargets(page.locator('[data-online-cache-view]'))
 
-    extraItems[0].title += ' · 已刷新'
+    // Simulate HLS with no byte total. Only a background list refresh may advance the card.
+    const polled = page.waitForResponse(listResponse)
+    Object.assign(entries[3], { total_bytes: null, completed_resources: 7, speed_bytes_per_second: 2 * 1024 ** 2 })
+    await polled
+    await checkProgress(main, 70, '2.0')
+    assert.equal(await rows.count(), 0, 'Live progress is visible without opening management')
+
+    const poster = main.locator('[data-online-cache-detail]')
+    const movie = itemCard(page, extraItems[2].item_id).locator('[data-online-cache-detail]')
+    await select(page.getByRole('button', { name: '批量选择', exact: true }))
+    await select(poster)
+    await select(movie)
+    assert.equal(await page.locator('[data-online-cache-detail][aria-pressed="true"]').count(), 2)
+    assert.equal(await page.locator('[data-online-cache-play]').count(), 0)
+    await screenshot(page, 'cache-batch', width)
+    await select(page.getByRole('button', { name: '删除所选 6 项', exact: true }))
+    const deleting = page.getByRole('dialog', { name: '删除本地缓存' })
+    assert.match(await deleting.innerText(), /共 6 项，占用 105.0 MiB/)
+    await select(deleting.getByRole('button', { name: '保留缓存' }))
+    assert.equal(await poster.getAttribute('aria-pressed'), 'true')
+    assert.equal(await movie.getAttribute('aria-pressed'), 'true')
+    await select(page.getByRole('button', { name: '取消选择', exact: true }))
+    assert.equal(await page.locator('[data-online-cache-detail][aria-pressed]').count(), 0)
+    assert.equal(requests.some(row => row.key === '/api/online/cache/entries/delete'), false)
+
+    const dialog = await openManagement(regular, phone)
+    const compact = await checkEpisodePage(dialog, 'bulk_6_1', BULK_EPISODES)
+    assert.ok(compact.columns >= (phone ? 2 : 6) && compact.count >= compact.columns * 3)
+    if (!phone) assert.equal(compact.count, BULK_EPISODES, 'A show that fits needs no pagination')
+    await screenshot(page, 'cache-episodes', width)
+    await closeManagement(regular, phone)
+
+    // A refresh can remove just enough entries to fit the last row by hiding
+    // the pager, even though the number of buttons on the first page is unchanged.
+    if (!phone) {
+      const short = extraItems[5]
+      const updateLength = length => {
+        short.entries = Array.from({ length }, (_, i) => entry(i + 1, 'ready', short.item_id, 'bulk_6_' + (i + 1)))
+        short.total_count = short.ready_count = length
+      }
+      updateLength(200)
+      await select(page.getByRole('button', { name: '刷新缓存', exact: true }))
+      await regular.getByText('200 集', { exact: true }).waitFor()
+      await openManagement(regular, phone)
+      const current = await checkEpisodePage(dialog, 'bulk_6_1', 200)
+      const reduced = current.count + current.columns
+      updateLength(reduced)
+      await taskButton(dialog, 'bulk_6_' + reduced).waitFor()
+      assert.equal((await checkEpisodePage(dialog, 'bulk_6_1', reduced)).pages, 1)
+      await closeManagement(regular, phone)
+      updateLength(BULK_EPISODES)
+    }
+
+    // Catch even a transient mount of the full list while the first page is being measured.
+    const monitor = await page.evaluateHandle(() => {
+      let peak = 0
+      const observer = new MutationObserver(() => {
+        peak = Math.max(peak, document.querySelectorAll('[data-online-cache-entry]').length)
+      })
+      observer.observe(document.body, { childList: true, subtree: true })
+      return () => { observer.disconnect(); return peak }
+    })
+    await openManagement(large, phone)
+    const { range, previous, next, jump } = episodePager(dialog)
+    const episode = number => taskButton(dialog, 'bulk_1_' + number)
+    const checkPage = number => checkEpisodePage(dialog, 'bulk_1_' + number, LONG_EPISODES)
+    const jumpTo = async number => {
+      await jump.fill(String(number))
+      await jump.press('Enter')
+      return checkPage(number)
+    }
+    const first = await checkPage(1)
+    assert.equal(first.index, 0)
+    assert.ok(first.count < LONG_EPISODES && first.pages > 3)
+    assert.equal(first.pages, Math.ceil(LONG_EPISODES / first.count))
+    assert.equal(first.count % first.columns, 0, 'Full pages use complete rows')
+    assert.equal(await dialog.locator('button[data-online-cache-entry][aria-pressed]').count(), 0)
+    if (phone) await checkPhoneTargets(dialog)
+    await screenshot(page, 'cache-2000-first', width)
+    await select(next)
+    const second = await checkPage(first.count + 1)
+    assert.equal(second.index, first.index + 1)
+    assert.equal(second.ids[0], 'bulk_1_' + (first.count + 1))
+    await select(previous)
+    assert.deepEqual((await checkPage(1)).ids, first.ids)
+    const middle = Math.floor(first.pages / 2)
+    await range.selectOption(String(middle))
+    assert.equal((await checkPage(first.count * middle + 1)).index, middle)
+    const last = await jumpTo(1999)
+    assert.equal(last.pagerTop, first.pagerTop, 'Navigation stays in place on the last page')
+    assert.equal(last.index, last.pages - 1)
+    assert.equal(last.ids.at(-1), 'bulk_1_2000')
+    await screenshot(page, 'cache-2000-jump', width)
+    await jump.fill('2001')
+    await jump.press('Enter')
+    await dialog.getByText('未找到该集', { exact: true }).waitFor()
+    assert.deepEqual((await checkPage(1999)).ids, last.ids, 'An invalid jump leaves the current range intact')
+    await jumpTo(1999)
+    assert.equal(requests.some(row => row.key === '/api/online/sessions' || row.key.endsWith('/actions')), false,
+      'Jumping to an episode does not start playback or retry it')
+
+    await startManaging(dialog, select)
+    const editing = await checkPage(1999)
+    await range.selectOption('0')
+    await checkPage(1)
+    await select(episode(1))
+    await select(episode(2))
+    await screenshot(page, 'cache-episodes-selected', width)
+    await jumpTo(1999)
+    await select(episode(1999))
+    const deleteThree = dialog.getByRole('button', { name: /删除所选.*3.*集/ })
+    await select(deleteThree)
+    assert.match(await deleting.innerText(), /共 3 集，占用 45.0 MiB/)
+    await select(deleting.getByRole('button', { name: '保留缓存' }))
+    assert.ok(await deleteThree.isEnabled(), 'Keeping files preserves the selection across ranges')
+    assert.equal(await episode(1999).getAttribute('aria-pressed'), 'true')
+    await range.selectOption('0')
+    await checkPage(1)
+    for (const number of [1, 2]) assert.equal(await episode(number).getAttribute('aria-pressed'), 'true')
+    await jumpTo(1999)
+    await screenshot(page, 'cache-2000-selected', width)
+    await select(dialog.getByRole('button', { name: '取消管理', exact: true }))
+    await checkPage(1999)
+    assert.equal(await dialog.locator('button[data-online-cache-entry][aria-pressed]').count(), 0)
+    assert.equal(requests.some(row => row.method === 'POST' && (row.key.startsWith('/api/online/cache/') || row.key === '/api/online/sessions')), false,
+      'Selecting across ranges followed by cancellation has no playback or cache effects')
+    await screenshot(page, 'cache-management', width)
+    if (phone) await checkPhoneTargets(dialog)
+    const failedOnly = dialog.getByRole('checkbox', { name: /只看失败/ })
+    await failedOnly.check()
+    const failedPage = await checkEpisodePage(dialog, 'bulk_1_2', 2)
+    assert.deepEqual(failedPage.ids, ['bulk_1_2', 'bulk_1_1999'], 'Failed entries span the full show including other ranges')
+    assert.equal(await dialog.getByRole('button', { name: /删除整剧/ }).count(), 0)
+    await screenshot(page, 'cache-failed', width)
+    await failedOnly.uncheck()
+    await checkPage(1999)
+
+    // A middle episode cannot be preserved just by clamping the previous page to the new last page.
+    const anchor = 1234
+    const beforeResize = await jumpTo(anchor)
+    await page.setViewportSize({ width, height: 680 })
+    const resized = await checkPage(anchor)
+    assert.ok(resized.pages > beforeResize.pages, 'Shortening the viewport reduces page capacity')
+    await screenshot(page, 'cache-2000-resized', width)
+    await page.setViewportSize({ width, height: 900 })
+    assert.equal((await checkPage(anchor)).pages, beforeResize.pages)
+    assert.equal(requests.some(row => row.key === '/api/online/sessions'), false, 'Jumping to a cached episode never plays it')
+    await closeManagement(large, phone)
+    assert.equal(await rows.count(), 0)
+    const peak = await monitor.evaluate(stop => stop())
+    await monitor.dispose()
+    assert.ok(peak >= first.count && peak < LONG_EPISODES, 'The complete 2000-episode list is never mounted')
+    await openManagement(large, phone)
+    await checkPage(anchor)
+    await closeManagement(large, phone)
+
+    extraItems[0].title += ' · 已刷新' + '特别篇'.repeat(30)
     await select(page.getByRole('button', { name: '刷新缓存', exact: true }))
     await large.getByRole('heading', { name: extraItems[0].title }).waitFor()
-    assert.equal(await large.locator('[data-online-cache-toggle]').getAttribute('aria-expanded'), 'true')
-    assert.equal(await large.getByLabel('缓存条目范围').inputValue(), '1')
-    assert.equal(await active.locator('[data-online-cache-toggle]').getAttribute('aria-expanded'), 'false')
+    await openManagement(large, phone)
+    assert.ok(await dialog.getByRole('heading', { name: extraItems[0].title }).evaluate(title =>
+      title.clientHeight <= 2 * parseFloat(getComputedStyle(title).lineHeight) + 1),
+    'Long titles leave room for episode management')
+    await checkPage(anchor)
+    await closeManagement(large, phone)
 
-    await select(main.locator('[data-online-cache-detail]'))
+    await select(poster)
     await page.locator('[data-online-cache-detail-note]').waitFor()
     await select(page.getByRole('button', { name: '返回本地缓存', exact: true }))
-    await large.locator('[data-online-cache-toggle][aria-expanded="true"]').waitFor()
-    assert.equal(await large.getByLabel('缓存条目范围').inputValue(), '1')
-    await groupExpansion(large, false, phone)
+    await poster.waitFor()
+    if (!phone) assert.ok(await poster.evaluate(element => document.activeElement === element), 'Returning restores the poster focus')
+    await openManagement(large, phone)
+    await checkPage(anchor)
+    await closeManagement(large, phone)
 
     await select(page.getByRole('button', { name: '返回在线浏览', exact: true }))
     await cacheLink.waitFor()
@@ -267,20 +614,25 @@ async function checkBulkCache(base, width) {
     await select(cacheLink)
     await requestedUpdate
     await large.getByRole('heading', { name: extraItems[0].title }).waitFor()
-    assert.equal(await rows.count(), 1, 'Reopening cached summaries does not require the held background read')
-    assert.match(await main.locator('[data-online-cache-summary]').innerText(), /1 集正在缓存/)
+    assert.equal(await rows.count(), 0, 'Reopening cached summaries does not require the held background read')
+    assert.match(await main.locator('[data-online-cache-summary]').textContent(), /1 集正在缓存/)
     extraItems[0].title += ' · 后台更新'
     const refreshCompleted = page.waitForResponse(listResponse)
     hold = false
     reopenGate.resolve()
     await refreshCompleted
     await large.getByRole('heading', { name: extraItems[0].title }).waitFor()
-    assert.equal(await rows.count(), 1)
-    report.checks.push({ case: 'bulk-cache-list', width, groups: BULK_ITEMS + 1,
-      fixture_episodes: entries.length + extraItems.reduce((count, item) => count + item.entries.length, 0),
-      initial_mounted_episode_rows: 1, expanded_range_rows: expandedRows, open_to_summary_ms: Math.round(completed.now - started.now),
-      active_summary_visible: true, refresh_and_detail_return_keep_expansion: true, reopens_before_network: true })
-    console.log(`PASS cache list ${width}px: ${BULK_ITEMS + 1} groups, one initial episode row, cached reopening`)
+    assert.equal(await rows.count(), 0)
+    report.checks.push({ case: 'bulk-cache-list', width, ...metrics, groups: BULK_ITEMS + 1,
+      fixture_entries: entries.length + extraItems.reduce((count, item) => count + item.entries.length, 0),
+      initial_mounted_episode_rows: 0, expanded_range_rows: first.count, open_to_summary_ms: Math.round(completed.now - started.now),
+      episode_grid: { columns: compact.columns, fullyVisible: compact.fullyVisible, fits: compact.fits, pages: compact.pages },
+      large_show: { episodes: LONG_EPISODES, peak_mounted: peak, columns: first.columns, pages: first.pages,
+        editing_pages: editing.pages, resized_pages: resized.pages, jump: 1999, retained_episode: anchor },
+      cross_range_selection: true, multi_title_cancel: true, cross_range_failures: true,
+      active_summary_visible: true, polled_progress: [40, 70],
+      refresh_and_detail_return_keep_range: true, reopens_before_network: true })
+    console.log(`PASS cache list ${width}px: ${BULK_ITEMS + 1} groups, ${metrics.columns} columns, ${metrics.fully_visible_cards} full cards, no initial episode rows, cached reopening`)
   } finally { reopenGate.resolve(); await context.close() }
 }
 async function command(executable, args) {
@@ -312,6 +664,8 @@ async function checkTouchPlayback(page, width) {
     await page.touchscreen.tap(frame.x + frame.width * portion, frame.y + frame.height * .36)
   }
   const waitControls = hidden => stage.locator(`.online-player-controls[aria-hidden="${hidden}"]`).waitFor({ state: 'attached' })
+  // Slow decoders may let the controls auto-hide before the first touch.
+  if (await stage.locator('.online-player-corner').getAttribute('aria-hidden') === 'true') await tapPicture(.22)
   await stage.getByRole('button', { name: '全屏', exact: true }).tap()
   await stage.locator('.online-player-controls').waitFor()
   await page.waitForFunction(() => document.fullscreenElement?.matches('.online-player-stage'))
@@ -345,6 +699,7 @@ async function checkTouchPlayback(page, width) {
 try {
   await mkdir(output, { recursive: true })
   report.source_sha256 = await fingerprint(path.join(root, 'frontend/src'))
+  report.artwork_sha256 = artworkFingerprint
   const ffmpeg = await command(path.join(root, '.venv/bin/python'), ['-c', 'from scripts.preview_onboarding import installed_binary; print(installed_binary("ffmpeg"))'])
   const mediaPath = path.join(work, 'synthetic.mp4')
   await command(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24', '-t', String(MEDIA_DURATION), '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mediaPath])
@@ -353,6 +708,11 @@ try {
   server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://127.0.0.1'), key = url.pathname
+      if (posters.has(key)) {
+        const asset = posters.get(key), bytes = await readFile(path.join(root, asset.master))
+        assert.equal(createHash('sha256').update(bytes).digest('hex'), asset.sha256)
+        res.writeHead(200, { 'Content-Type': 'image/webp', 'Content-Length': bytes.length }); res.end(bytes); return
+      }
       if (/^\/api\/online\/sessions\/[\w-]+\/media$/.test(key)) {
         const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '')
         const start = range ? Number(range[1]) : 0, end = range?.[2] ? Math.min(media.length - 1, Number(range[2])) : media.length - 1
@@ -371,6 +731,7 @@ try {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${server.address().port}`
   browser = await chromium.launch({ headless: true })
+  for (const width of [1440, 390, 320]) await checkBulkCache(base, width)
   for (const width of [1440, 390, 320]) await checkMovieCache(base, width)
   for (const width of [1440, 390]) {
     reset()
@@ -402,8 +763,7 @@ try {
     const card = itemCard(page, ITEM)
     await page.getByRole('heading', { name: '本地缓存', exact: true }).waitFor()
     await card.locator('[data-online-cache-summary]').waitFor()
-    assert.equal(await card.locator('[data-online-cache-toggle]').getAttribute('aria-expanded'), 'false')
-    assert.equal(await card.locator('[data-online-cache-entry]').count(), 0)
+    assert.equal(await page.locator('[data-online-cache-management], [data-online-cache-entry]').count(), 0)
     assert.ok(listFailed && requests.some(row => row.key === '/api/online/cache/items'))
     assert.equal(requests.some(row => row.key.includes('/catalog/')), false)
     assert.match(await page.locator('[data-online-cache-storage]').innerText(), /正在读取缓存容量/)
@@ -413,14 +773,51 @@ try {
     await page.getByRole('button', { name: '重试读取容量' }).click()
     await page.getByText(/已用 55.0 MiB/).waitFor()
     await screenshot(page, 'cache-list', width)
-    await groupExpansion(card, true, phone)
-    await card.getByRole('button', { name: '暂停', exact: true }).click()
-    await page.locator('[data-online-cache-entry="cache_4"] [data-online-cache-state="paused"]').waitFor()
-    await page.locator('[data-online-cache-entry="cache_2"]').getByRole('button', { name: '继续缓存' }).click()
-    await page.locator('[data-online-cache-entry="cache_2"] [data-online-cache-state="queued"]').waitFor()
-    await page.locator('[data-online-cache-entry="cache_3"]').getByRole('button', { name: '重试', exact: true }).click()
-    await page.locator('[data-online-cache-entry="cache_3"] [data-online-cache-state="queued"]').waitFor()
-    await page.locator('[data-online-cache-detail]').click()
+    const management = await openManagement(card, phone)
+    const select = button => phone ? button.tap() : button.click()
+    const ready = taskButton(management, 'cache_1'), paused = taskButton(management, 'cache_2')
+    const failed = taskButton(management, 'cache_3'), active = taskButton(management, 'cache_4')
+    assert.equal(await management.locator('button[data-online-cache-entry]').count(), 4)
+    assert.match(await ready.getAttribute('aria-label'), /^播放.*第1集/)
+    assert.match(await failed.getAttribute('aria-label'), /^重试.*第3集/)
+    assert.match(await paused.getAttribute('aria-label'), /^继续缓存.*第2集/)
+    assert.match(await active.getAttribute('aria-label'), /^暂停缓存.*第4集/)
+    await checkTaskIcon(ready, 'play')
+    await checkTaskIcon(failed, 'refresh')
+    await checkFill(active, 40)
+    await screenshot(page, 'cache-tasks', width)
+    if (phone) await checkPhoneTargets(management)
+    Object.assign(entries[3], { total_bytes: null, completed_resources: 7 })
+    await checkFill(active, 70)
+    await startManaging(management, select)
+    for (const button of [ready, paused, failed, active]) {
+      await select(button)
+      assert.equal(await button.getAttribute('aria-pressed'), 'true')
+    }
+    await select(paused)
+    assert.equal(await paused.getAttribute('aria-pressed'), 'false')
+    assert.ok(await management.getByRole('button', { name: /删除所选.*3.*集/ }).isEnabled())
+    if (phone) await checkPhoneTargets(management)
+    await screenshot(page, 'cache-tasks-selected', width)
+    await select(management.getByRole('button', { name: '取消管理', exact: true }))
+    assert.equal(await management.locator('[data-online-cache-entry][aria-pressed]').count(), 0)
+    assert.equal(requests.some(row => row.method === 'POST' && (row.key.startsWith('/api/online/cache/') || row.key === '/api/online/sessions')), false)
+    await select(active)
+    await management.locator('[data-online-cache-entry="cache_4"][data-online-cache-state="paused"]').waitFor()
+    await select(paused)
+    await management.locator('[data-online-cache-entry="cache_2"][data-online-cache-state="queued"]').waitFor()
+    await select(failed)
+    await management.locator('[data-online-cache-entry="cache_3"][data-online-cache-state="queued"]').waitFor()
+    assert.deepEqual(requests.filter(row => row.key.endsWith('/actions')).map(row => [row.key.split('/').at(-2), row.body.action]),
+      [['cache_4', 'pause'], ['cache_2', 'resume'], ['cache_3', 'retry']])
+    await select(ready)
+    await management.waitFor({ state: 'hidden' })
+    await page.waitForFunction(() => document.querySelector('.online-player-video')?.currentTime > .1)
+    const firstSession = requests.find(row => row.key === '/api/online/sessions' && row.method === 'POST')
+    assert.equal(firstSession.cache_only, 'true')
+    assert.deepEqual(firstSession.body, identity(1))
+    await select(page.getByRole('button', { name: '关闭播放器', exact: true }))
+    await page.locator('.online-player-video').waitFor({ state: 'detached' })
     await page.locator('[data-online-cache-detail-note]').waitFor()
     await checkDetailActions(page, width)
     await page.locator('[data-online-cache-create]').click()
@@ -442,13 +839,18 @@ try {
     assert.equal(requests.some(row => row.key === '/api/online/catalog/detail'), false)
     await page.getByRole('button', { name: '暂不播放', exact: true }).click()
     await page.getByRole('button', { name: '返回本地缓存', exact: true }).click()
-    await card.locator('[data-online-cache-toggle][aria-expanded="true"]').waitFor()
+    await card.locator('[data-online-cache-toggle]').waitFor()
+    assert.equal(await management.count(), 0)
     onlineEnabled = false
     await page.getByRole('button', { name: '刷新缓存', exact: true }).click()
     await page.locator('[data-online-cache-disabled]').waitFor()
-    assert.equal(await page.locator('[data-online-cache-play="cache_1"]').isDisabled(), true)
-    assert.equal(await page.getByRole('button', { name: '删除整剧', exact: false }).isEnabled(), true)
-    await page.getByRole('button', { name: '删除整剧', exact: false }).click()
+    await openManagement(card, phone)
+    assert.equal(await management.locator('[data-online-cache-play="cache_1"]').isDisabled(), true)
+    await startManaging(management, select)
+    await select(management.getByRole('button', { name: '全选', exact: true }))
+    assert.equal(await management.locator('[data-online-cache-entry][aria-pressed="true"]').count(), 6)
+    const deleteSelected = management.getByRole('button', { name: /删除所选.*6.*集/ })
+    await select(deleteSelected)
     const deleting = page.getByRole('dialog', { name: '删除本地缓存' })
     await deleting.waitFor()
     assert.equal(requests.some(row => row.key === '/api/online/cache/entries/delete'), false)
@@ -456,19 +858,18 @@ try {
     assert.match(await deleting.innerText(), /停止相关设备的播放/)
     await screenshot(page, 'cache-delete-confirm', width)
     await page.keyboard.press('Escape'); await deleting.waitFor({ state: 'hidden' })
-    assert.equal(await page.getByRole('button', { name: '删除整剧', exact: false }).evaluate(element => element === document.activeElement), true)
-    await page.getByRole('button', { name: '删除整剧', exact: false }).click()
+    assert.equal(await deleteSelected.evaluate(element => element === document.activeElement), true)
+    await select(deleteSelected)
     await page.locator('[data-online-cache-delete-confirm]').click()
     await page.getByRole('heading', { name: '还没有本地缓存' }).waitFor()
-    if (width < 700) {
-      const small = await page.locator('button:visible, .online-cache-entry > label:visible').evaluateAll(elements => elements.map(element => ({ text: element.textContent, height: element.getBoundingClientRect().height })).filter(value => value.height < 43.5))
-      assert.deepEqual(small, [], 'Phone action targets retain 44px height')
-    }
+    assert.deepEqual(requests.filter(row => row.key === '/api/online/cache/entries/delete').map(row => row.body.ids),
+      [[1, 2, 3, 4, 5, 123].map(n => 'cache_' + n)])
+    if (phone) await checkPhoneTargets(page.locator('[data-online-cache-view]'))
     report.checks.push({ width, independent_storage: true, transient_list_retry: true, actual_mp4_decoded: true, fullscreen_touch: phone,
-      offline_catalog_requests: requests.filter(row => row.key.includes('/catalog/')).length, selection: queued.episode_ids, confirmed_delete: true })
+      offline_catalog_requests: requests.filter(row => row.key.includes('/catalog/')).length, selection: queued.episode_ids,
+      button_fill_percent: [40, 70], manage_cancel: true, episode_button_play: true, confirmed_delete: true })
     await context.close()
   }
-  for (const width of [1440, 390]) await checkBulkCache(base, width)
   assert.deepEqual(report.errors, [])
   assert.deepEqual(report.unexpected, [])
 } catch (error) { failure = error; report.failure = String(error) }

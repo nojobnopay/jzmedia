@@ -3,16 +3,23 @@ import assert from 'node:assert/strict'
 import * as Vue from 'vue'
 import { loadSfc } from './helpers/loadSfc.js'
 import { renderHarness, flush, deferred } from './helpers/renderHarness.js'
+import { onlineArtworkPath } from '../src/onlineArtwork.js'
 
-const path = '/api/online/catalog/artwork/src_' + '1'.repeat(32) + '/' + '2'.repeat(32)
-async function setup(t, initialPath = path) {
+const sourceId = 'src_' + '1'.repeat(32), itemId = 'itm_' + '3'.repeat(32)
+const path = '/api/online/catalog/artwork/' + sourceId + '/' + '2'.repeat(32)
+const cached = '/api/online/cache/artwork/' + itemId
+function record(extra = {}) {
+  return { item: { id: itemId, source_id: sourceId, title: '合成海报', kind: 'movie' }, source: { id: sourceId, name: '合成来源' },
+    available: true, cached_poster_path: cached, poster_path: path, ...extra }
+}
+async function setup(t, initialPath = path, row = null) {
   const viewing = Vue.reactive({ ready: true, suspended: false, locallyLocked: false, mode: 'normal', generation: 0, revision: 0 })
   const calls = [], cleanups = new Set(), refreshes = []
-  const component = await loadSfc(new URL('../src/components/OnlineArtwork.vue', import.meta.url), {
+  const component = await loadSfc(new URL(row ? '../src/components/OnlineRecordCard.vue' : '../src/components/OnlineArtwork.vue', import.meta.url), {
     '../viewing.js': { viewing, refreshViewing: async () => refreshes.push(true), registerViewingPlaybackCleanup(cleanup) {
       cleanups.add(cleanup); return () => cleanups.delete(cleanup)
     } },
-    '../onlineArtwork.js': { onlineArtworkPath: value => typeof value === 'string' && /^\/api\/online\/catalog\/artwork\/src_[0-9a-f]{32}\/[0-9a-f]{32}$/.exec(value)?.[0] === value ? value : '',
+    '../onlineArtwork.js': { onlineArtworkPath,
       onlineArtworkQueue: { enqueue(value, options) {
         const pending = deferred()
         const call = { value, options, pending, cancelled: false, priorities: [] }
@@ -21,13 +28,70 @@ async function setup(t, initialPath = path) {
       } },
     },
   })
-  const props = Vue.reactive({ title: '合成海报', path: initialPath, retryKey: 0 })
+  const props = Vue.reactive(row ? { row, compact: true } : { title: '合成海报', path: initialPath, retryKey: 0 })
   const ui = renderHarness(component, props)
   let mounted = true
   const unmount = () => { if (mounted) { mounted = false; ui.app.unmount() } }
   t.after(unmount)
   return { ui, calls, props, viewing, cleanups, refreshes, unmount }
 }
+
+for (const failure of ['missing', 'decode']) {
+  test(`records prefer a matching local poster and recover from ${failure} failure without reloading the successful fallback`, async t => {
+    const { ui, props, calls } = await setup(t, '', record())
+    assert.deepEqual(calls.map(call => call.value), [cached])
+    if (failure === 'missing') calls[0].pending.reject({ status: 404 })
+    else {
+      calls[0].pending.resolve({ url: 'blob:corrupt' })
+      await flush()
+      ui.find(node => node.type === 'img').props.onError()
+    }
+    await flush()
+    assert.deepEqual(calls.map(call => call.value), [cached, path])
+    calls[1].pending.resolve({ url: 'blob:catalogue' })
+    await flush()
+    const image = ui.find(node => node.type === 'img')
+    image.props.onLoad()
+    props.row = record()
+    await flush()
+    assert.equal(ui.find(node => node.type === 'img'), image)
+    assert.equal(calls.length, 2)
+  })
+}
+
+test('record refresh retries an exhausted chain, and the compact placeholder never duplicates or crops its title', async t => {
+  const { ui, props, calls } = await setup(t, '', record())
+  calls[0].pending.reject({ status: 404 })
+  await flush()
+  calls[1].pending.reject({ status: 502 })
+  await flush()
+  assert.equal(calls.length, 2)
+  assert.equal(ui.text().match(/合成海报/g).length, 1)
+  assert.equal(ui.text().includes('暂无海报'), false)
+  assert.match(ui.find(node => node.props['data-online-artwork-state'] === 'error').props['aria-label'], /海报暂时无法加载/)
+  props.row = record()
+  await flush()
+  assert.deepEqual(calls.map(call => call.value), [cached, path, cached])
+  calls[2].pending.resolve({ url: 'blob:local' })
+  await flush()
+  assert.equal(ui.find(node => node.type === 'img').props.src, 'blob:local')
+})
+
+test('missing permission, mismatched identities and disabled records never start a fallback image request', async t => {
+  const { props, calls, refreshes } = await setup(t, '', record({ available: false }))
+  assert.equal(calls.length, 0)
+  props.row = record({ cached_poster_path: cached.replace('3333', '4444'), poster_path: path.replace('1111', '5555') })
+  await flush()
+  assert.equal(calls.length, 0)
+  props.row = record()
+  await flush()
+  calls[0].pending.reject({ status: 403 })
+  await flush()
+  props.row = record()
+  await flush()
+  assert.equal(refreshes.length, 1)
+  assert.deepEqual(calls.map(call => call.value), [cached])
+})
 
 test('online posters use only queued opaque leases and distinguish loading, decode failure and missing art', async t => {
   const { ui, calls, props } = await setup(t, 'https://untrusted.invalid/poster.jpg')

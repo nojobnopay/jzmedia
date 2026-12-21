@@ -5,7 +5,7 @@
     <OnlineSkeleton v-if="loading && !rows.length" variant="continue" :count="4" label="正在读取观看记录…" />
     <div v-else-if="rows.length" class="online-continue-scroll" :aria-busy="loading" tabindex="0" aria-label="继续观看列表，可左右滚动">
       <OnlineRecordCard v-for="row in rows.slice(0, 12)" :key="row.item.id" :row="row" compact :disabled="disabled" :starting="starting" :reason-label="reasonLabel"
-        @detail="$emit('detail', $event)" @resume="$emit('resume', $event)" />
+        @detail="$emit('detail', $event)" @resume="$emit('resume', $event)" @expired="$emit('expired')" />
     </div>
   </section>
 </template>
@@ -22,7 +22,7 @@ defineProps({
   starting: Boolean,
   reasonLabel: { type: Function, default: () => '视频源暂不可用，记录已保留。' },
 })
-defineEmits(['detail', 'resume', 'retry', 'all'])
+defineEmits(['detail', 'resume', 'retry', 'all', 'expired'])
 </script>
 
 <style scoped>
