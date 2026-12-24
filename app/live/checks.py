@@ -71,7 +71,8 @@ def due(limit, excluded=()):
             AND l.host IN (SELECT value FROM json_each(s.hosts))
             ORDER BY (x.next_at=0 AND x.requested_at>0) IS NOT TRUE,
                      (x.next_at IS NULL AND s.id=? AND c.id IN
-                      ('cctv_1','cctv_13','sat_hunan','sat_jiangsu','sat_zhejiang')) IS NOT TRUE,
+                      ('cctv_1','cctv_3','cctv_5','cctv_5plus','cctv_6','cctv_13',
+                       'sat_hunan','sat_jiangsu','sat_zhejiang')) IS NOT TRUE,
                      coalesce(x.next_at,s.updated_at),
                      c.sort_order,l.ordinal LIMIT 64""",
             (now, json.dumps(list(excluded)), catalog.DOMESTIC_ID))

@@ -2,7 +2,9 @@ package org.jzmedia.tv.playback
 
 import java.io.IOException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.jzmedia.tv.data.JzApi
@@ -63,6 +65,60 @@ class LivePlaybackModelsTest {
         }
         job.cancelAndJoin()
         assertEquals(1, reads)
+    }
+
+    @Test fun pendingChecksAddChannelsWithoutRetuningOrShowingManualRefresh() = runBlocking {
+        val initial = LiveCatalog(true, listOf(main), LiveSummary(1, 2, 0))
+        var state = LivePlaybackState(selected = main.id, line = "line2", manual = true,
+            playing = true, loading = false).withCatalog(initial)
+        val updates = listOf(
+            LiveCatalog(true, listOf(main, first), LiveSummary(2, 1, 0)),
+            LiveCatalog(true, listOf(main, first, local), LiveSummary(3, 0, 0)),
+        ).iterator()
+        var waits = 0
+        refreshLiveCatalog(false, { updates.next() }, { result ->
+            state = state.withCatalog(result)
+            assertEquals(main, state.channel)
+            assertEquals("line2", state.line)
+            assertTrue(state.manual && state.playing && !state.loading && !state.refreshing)
+        }, {
+            assertTrue(state.pendingChecks)
+            assertEquals(++waits, state.channels.size)
+        })
+        assertEquals(2, waits)
+        assertEquals(listOf(main, first, local), state.channels)
+        assertFalse(state.pendingChecks)
+    }
+
+    @Test fun manualRefreshIsImmediateAndStopsOnDisabledCompleteOrLegacyResults() = runBlocking {
+        for (result in listOf(LiveCatalog(false, emptyList(), LiveSummary(0, 2, 0)),
+            LiveCatalog(true, listOf(main), LiveSummary(1, 0, 1)), LiveCatalog(true, listOf(main)))) {
+            val applied = mutableListOf<LiveCatalog>()
+            refreshLiveCatalog(true, { result }, { applied.add(it) }, { fail("Unexpected polling") })
+            assertEquals(listOf(result), applied)
+            assertFalse(LivePlaybackState().withCatalog(result).pendingChecks)
+        }
+    }
+
+    @Test fun cancelledBackgroundReadCannotOverwriteAFavoriteOrApplyAfterClosing() = runBlocking {
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            refreshLiveCatalog(false, {
+                currentCoroutineContext().cancel()
+                LiveCatalog(true, listOf(main.copy(favorite = false)))
+            }, { fail("Applied stale catalog") }, {})
+        }
+        job.join()
+        assertTrue(job.isCancelled)
+    }
+
+    @Test fun backgroundNetworkFailureStopsAfterOneAttempt() = runBlocking {
+        var reads = 0
+        try {
+            refreshLiveCatalog(false, { reads++; throw IOException() }, { fail("Unexpected update") }, {})
+            fail("Expected a refresh failure")
+        } catch (_: IOException) {
+            assertEquals(1, reads)
+        }
     }
 
     @Test fun refreshingAvailableChannelsDoesNotResetThePlayingChannelOrBringBackRemovedLines() {

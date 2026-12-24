@@ -26,6 +26,12 @@ _RESOURCE_PATH = re.compile(r"/(?!/)[A-Za-z0-9_./-]{1,511}\Z")
 _NO_ARGUMENT = {"#EXT-X-INDEPENDENT-SEGMENTS", "#EXT-X-DISCONTINUITY", "#EXT-X-ENDLIST",
                 "#EXT-X-I-FRAMES-ONLY", "#EXT-X-GAP"}
 _MEDIA_INTEGER = {"#EXT-X-TARGETDURATION", "#EXT-X-MEDIA-SEQUENCE", "#EXT-X-DISCONTINUITY-SEQUENCE"}
+# Obsolete cache hints and encoder bookkeeping used by Hebei live feeds.
+# Accept only known scalar forms and discard them before registering resources.
+_LIVE_METADATA = re.compile(
+    r"#EXT-X-(?:ALLOW-CACHE:(?:YES|NO)|BVJWZTUUID:[a-fA-F0-9]{32}|CreateTime:[0-9]{2}:[0-9]{2}:[0-9]{2}"
+    r"|(?:INTCreateTime|BeginIndex|EndIndex|VodBeginIndex|ShiftTime):[0-9]{1,20})"
+)
 _STREAM_ATTRIBUTES = {"BANDWIDTH", "AVERAGE-BANDWIDTH", "CODECS", "RESOLUTION", "FRAME-RATE",
                       "HDCP-LEVEL", "AUDIO", "VIDEO", "SUBTITLES", "CLOSED-CAPTIONS", "VIDEO-RANGE",
                       "PROGRAM-ID"}
@@ -317,10 +323,9 @@ def _plan(body, base_url, *, cached=False, live=False):
                     raise ManifestError("unsupported_hls_playlist")
                 singleton.add(tag)
                 result.append(line)
-            elif live and tag == "#EXT-X-ALLOW-CACHE":
-                # Obsolete on-air metadata. It cannot override no-store.
+            elif live and _LIVE_METADATA.fullmatch(line):
                 classify("media")
-                if not separator or value not in {"YES", "NO"} or tag in singleton:
+                if tag in singleton:
                     raise ManifestError("invalid_hls_structure")
                 singleton.add(tag)
             elif tag == "#EXT-X-PROGRAM-DATE-TIME":

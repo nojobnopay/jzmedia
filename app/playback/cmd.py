@@ -91,11 +91,18 @@ def _seek_args(cmd: list, vcopy: bool, start: float) -> tuple[float, float]:
 def _sub_overlay_filter(plan: dict) -> tuple[str, bool]:
     """烧录 overlay 滤镜：返回 (filter_complex 串, 是否外挂第二输入)。
     - 内嵌图片字幕：ffprobe ff_index 是绝对流号，使用 [0:v:0][0:N]；
-    - 外挂图片字幕（VobSub）：第二输入 [0:v][1:s:0]。"""
-    side = str(plan.get("sub_sidecar") or "")
-    if side:
-        return "[0:v][1:s:0]overlay=eof_action=pass", True
-    return ("[0:v:0][0:%d]overlay=eof_action=pass" % int(plan["sub_ff_index"]), False)
+    - 外挂图片字幕：第二输入 [1:s:0]。"""
+    side = bool(plan.get("sub_sidecar"))
+    subtitle = "[1:s:0]" if side else "[0:%d]" % int(plan["sub_ff_index"])
+    if plan.get("pgs_target_size"):
+        # overlay 只叠加、不缩放。先把整个透明画布对齐视频，避免低分辨率片源裁掉底部字幕。
+        width, height = plan["pgs_target_size"]
+        # 主视频须为滤镜图的首个输入，否则 FFmpeg 8 可能在外挂 SUP 结束时提前截断视频。
+        return ("[0:v:0]null[main];"
+                f"{subtitle}scale={width:d}:{height:d},format=yuva420p[pgs];"
+                "[main][pgs]overlay=eof_action=pass", side)
+    video = "[0:v]" if side else "[0:v:0]"
+    return f"{video}{subtitle}overlay=eof_action=pass", side
 
 
 def build_cmd(abs_path: str, plan: dict,
@@ -145,7 +152,7 @@ def _is_burn(plan: dict) -> bool:
 
 
 def _append_sub_input(cmd: list, plan: dict, pre: float) -> None:
-    """外挂图片字幕（VobSub）第二输入：与主输入同样的输入侧提前量（时间轴对齐）。
+    """外挂图片字幕第二输入：与主输入同样的输入侧提前量（时间轴对齐）。
     `sub_sidecar_input` 由调用方按 StorageBackend 解析（本地路径或内网 URL）。"""
     rel = str(plan.get("sub_sidecar") or "")
     if not rel:

@@ -11,7 +11,7 @@ import pytest
 
 from app import library_paths, secrets, store, viewing
 from app.config import settings
-from app.live import LiveError, catalog, checks, domestic, gateway, sources, storage
+from app.live import LiveError, catalog, checks, domestic, gateway, playback, sources, storage
 from app.main import app
 from app.network.targets import TargetPolicyError
 from app.online.service import capture_access
@@ -263,6 +263,15 @@ def test_domestic_is_offline_opt_in_and_merges_independent_lines(api):
     check(api.post(f"/api/live/sources/{sid}/refresh"))
     names = {row["name"]: row for row in channels(api)}
     assert {"CCTV-1 综合", "CCTV-13 新闻", "湖南卫视", "江苏卫视", "浙江卫视"} <= names.keys()
+    assert {"CCTV-3 综艺", "北京卫视", "河南卫视", "清河经济综艺", "平泉影视", "浙江教科影视",
+            "内蒙古文体娱乐", "金鹰卡通", "北京卡酷少儿"} <= names.keys()
+    assert names["CCTV-5 体育"]["number"] == 5
+    assert names["CCTV-6 电影"]["number"] == 6
+    assert names["CCTV-5+ 体育赛事"]["id"] == "cctv_5plus"
+    assert len({row["number"] for row in names.values()}) == len(names)
+    for cid, key in (("cctv_5", "G_CCTV-5-HQ"), ("cctv_5plus", "G_CCTV-5PLUS"), ("cctv_6", "G_CCTV-6-HQ")):
+        line, = [entry for entry in data.entries if entry.channel_id == cid]
+        assert line.height == 1080 and line.url.endswith(f"/{key}/{key}.m3u8")
     assert not check(api.get("/api/live/channels"))["channels"]
     for name in ("浙江卫视", "河北卫视", "甘肃卫视"):
         assert len({entry.host for entry in data.entries if entry.name == name}) >= 2
@@ -270,6 +279,55 @@ def test_domestic_is_offline_opt_in_and_merges_independent_lines(api):
     assert len(channels(api)[0]["lines"]) == 3
     assert check(api.post(f"/api/live/sources/{sid}/probe"))["started"]
     assert not check(api.post(f"/api/live/sources/{sid}/probe"))["started"]
+
+
+def test_startup_syncs_enabled_presets_before_probing_and_preserves_consent(api, monkeypatch):
+    sid = catalog.DOMESTIC_ID
+    data = domestic.playlist()
+    old = catalog.Catalogue([e for e in data.entries if e.channel_id in {"cctv_1", "cctv_3"}], 0)
+    storage.publish(sid, "国内电视台精选", "builtin", "", old, activate=True)
+    check(api.put("/api/live/channels/cctv_1/favorite", json={"enabled": True}))
+    first, = checks.due(1)
+    assert checks.finish(first, int(time.time()), speed=2.0)
+    monkeypatch.setattr(checks, "monitor", lambda stop: stop.wait())
+
+    async def restart():
+        await playback.start()
+        await playback.shutdown()
+
+    asyncio.run(restart())
+    ready, = check(api.get("/api/live/channels"))["channels"]
+    assert ready["favorite"] and ready["lines"][0]["id"] == first["id"]
+    by_id = {row["id"]: row for row in channels(api)}
+    assert {"cctv_5", "cctv_5plus", "cctv_6"} <= by_id.keys()
+    assert by_id["cctv_6"]["lines"][0]["state"] == "pending"
+    item, = storage.sources()["sources"]
+    host = "jwcdnqx.hebyun.com.cn"
+    assert set(item["pending_channels"][host]) == {"平泉影视", "清河经济综艺"}
+    with storage.connection() as db:
+        synced = storage.source(db, sid)
+    asyncio.run(restart())
+    with storage.connection() as db:
+        assert storage.source(db, sid) == synced
+    check(api.patch(f"/api/live/sources/{sid}", json={"allow_hosts": [host]}))
+    assert {"平泉影视", "清河经济综艺"} <= {row["name"] for row in channels(api)}
+
+
+def test_bundled_sync_skips_disabled_and_removed_sources(api):
+    sid = catalog.DOMESTIC_ID
+    old = catalog.Catalogue([e for e in domestic.playlist().entries if e.channel_id == "cctv_1"], 0)
+    storage.publish(sid, "国内电视台精选", "builtin", "", old, activate=True)
+    check(api.patch("/api/live/settings", json={"enabled": False}))
+    sources.sync_bundled()
+    assert not storage.sources()["enabled"] and storage.sources()["sources"][0]["count"] == 1
+    check(api.patch(f"/api/live/sources/{sid}", json={"enabled": False}))
+    check(api.patch("/api/live/settings", json={"enabled": True}))
+    assert not channels(api) and storage.sources()["sources"][0]["count"] == 1
+    check(api.patch(f"/api/live/sources/{sid}", json={"enabled": True}))
+    assert "cctv_5" in {row["id"] for row in channels(api)}
+    check(api.delete(f"/api/live/sources/{sid}"))
+    sources.sync_bundled()
+    assert not storage.sources()["sources"]
 
 
 def test_probe_sustainability_and_feedback_priority(api):

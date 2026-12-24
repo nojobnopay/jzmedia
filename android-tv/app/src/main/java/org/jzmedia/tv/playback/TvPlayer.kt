@@ -239,10 +239,13 @@ fun TvPlayer(api: JzApi, request: PlaybackRequest, onClose: () -> Unit, onPlayNe
             it.keepScreenOn = state.playing
         }, onRelease = { it.keepScreenOn = false; it.player = null })
 
+        controller.pgsOverlay?.let { overlay ->
+            PgsSubtitles(overlay, state.videoAspectRatio, Modifier.align(Alignment.Center))
+        }
         controller.assRenderer?.let { renderer ->
             AndroidView(factory = { AssSubtitleView(it) }, modifier = Modifier.fillMaxSize(), update = {
                 it.bind(renderer = renderer, videoAspectRatio = state.videoAspectRatio,
-                    sourceTime = controller::assSourceMillis,
+                    sourceTime = controller::subtitleSourceMillis,
                     fontScale = listOf(.8f, 1f, 1.2f)[state.subtitleSize],
                     onError = { controller.assRenderFailed(renderer) },
                     storageWidth = controller.subtitleStorageWidth(), storageHeight = controller.subtitleStorageHeight())
@@ -401,14 +404,28 @@ fun TvPlayer(api: JzApi, request: PlaybackRequest, onClose: () -> Unit, onPlayNe
                         }
                         item { TvAction("字幕延迟归零", { controller.adjustSubtitleDelay(-state.subtitleDelay) }, Modifier.fillMaxWidth(), icon = "refresh", fillContent = true) }
                         if (request.kind == "episode" && request.remoteSessionId == null) item { TvAction("自动下一集 · ${if (state.autoNext) "开" else "关"}", { controller.toggleAutoNext() }, Modifier.fillMaxWidth(), icon = "next", fillContent = true) }
-                        item { Text("音量使用遥控器音量键；图片字幕的外观由服务器烧录决定。", color = Muted) }
+                        item { Text("音量使用遥控器音量键。图片字幕保留原有大小和样式。", color = Muted) }
                     }
                     "quality" -> items(listOf("auto", "source", "1080p", "720p")) { quality -> TvAction(qualityName(quality), { controller.setQuality(quality); menu = null }, Modifier.fillMaxWidth(), selected = state.quality == quality, fillContent = true) }
                     "rate" -> items(PLAYBACK_RATES) { rate -> TvAction("${rate}×", { controller.setRate(rate); menu = null }, Modifier.fillMaxWidth(), selected = state.rate == rate, fillContent = true) }
                     "audio" -> items(state.audios) { track -> TvAction(track.label, { controller.setAudio(track.index); menu = null }, Modifier.fillMaxWidth(), selected = state.audio == track.index, fillContent = true) }
                     "subtitle" -> {
                         item { TvAction("关闭字幕", { controller.setSubtitle(null); menu = null }, Modifier.fillMaxWidth(), selected = state.subtitle == null, icon = "subtitles", fillContent = true) }
-                        items(state.subtitles) { track -> TvAction(track.label + if (track.image) " · 图片字幕" else "", { controller.setSubtitle(track.index); menu = null }, Modifier.fillMaxWidth(), selected = state.subtitle == track.index, fillContent = true) }
+                        if (state.canBurnPgs) item {
+                            TvAction("用服务器烧录当前 PGS 字幕（重新准备播放）", {
+                                controller.setSubtitle(state.subtitle, burn = true)
+                                menu = null
+                            }, Modifier.fillMaxWidth(), fillContent = true)
+                        }
+                        items(state.subtitles) { track ->
+                            val suffix = when {
+                                request.localPgs(track) -> " · 本机显示"
+                                track.image -> " · 图片字幕"
+                                else -> ""
+                            }
+                            TvAction(track.label + suffix, { controller.setSubtitle(track.index); menu = null },
+                                Modifier.fillMaxWidth(), selected = state.subtitle == track.index, fillContent = true)
+                        }
                     }
                 }
             }

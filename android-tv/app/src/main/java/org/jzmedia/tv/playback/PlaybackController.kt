@@ -70,6 +70,9 @@ class PlaybackController(context: Context, private val api: JzApi, val request: 
     private var subtitleJob: Job? = null
     private var timeline = SubtitleTimeline(emptyList())
     private var subtitleMode = "none"
+    private var burnPgs = false
+    internal var pgsOverlay by mutableStateOf<PgsOverlay?>(null)
+        private set
     var assRenderer by mutableStateOf<AssSubtitleRenderer?>(null)
         private set
     private var segmentType = "fmp4"
@@ -257,12 +260,12 @@ class PlaybackController(context: Context, private val api: JzApi, val request: 
                 val audios = media.optJSONArray("audio") ?: JSONArray()
                 val subs = media.optJSONArray("subs") ?: JSONArray()
                 val audio = (0 until audios.length()).firstOrNull { audios.optJSONObject(it)?.optInt("default") == 1 } ?: 0
-                val sub = (0 until subs.length()).firstOrNull {
-                    val item = subs.optJSONObject(it)
-                    item?.optInt("default") == 1 && item.optInt("image") != 1
-                }
                 val audioTracks = trackList(audios)
                 val subtitleTracks = trackList(subs)
+                val sub = subtitleTracks.indices.firstOrNull {
+                    val track = subtitleTracks[it]
+                    subs.optJSONObject(it)?.optInt("default") == 1 && (!track.image || request.localPgs(track))
+                }
                 val selection = handoffTrackSelection(request, audioTracks.size, subtitleTracks.size,
                     continuationSelection(audioTracks, subtitleTracks, audio, sub, request.continuation))
                 selectionNotice = selection.notice
@@ -320,8 +323,7 @@ class PlaybackController(context: Context, private val api: JzApi, val request: 
 
     private fun body(start: Double) = JSONObject().put("client", "android_tv").put("kind", request.kind)
         .put("caps", capabilities).put("quality", state.quality).put("audio", state.audio)
-        // Image subtitles from a phone handoff must never request server burning.
-        .put("sub", serverSubtitleSelection(request, state.subtitles, state.subtitle) ?: JSONObject.NULL).put("start", start)
+        .put("sub", serverSubtitleSelection(request, state.subtitles, state.subtitle, burnPgs) ?: JSONObject.NULL).put("start", start)
 
     private fun open(start: Double) {
         if (disposed) return
@@ -506,11 +508,14 @@ class PlaybackController(context: Context, private val api: JzApi, val request: 
         }
     }
 
-    fun setSubtitle(index: Int?) {
+    fun setSubtitle(index: Int?, burn: Boolean = false) {
         if (index != null && index !in state.subtitles.indices) return
+        val track = index?.let { state.subtitles[it] }
+        if (burn && (!state.canBurnPgs || index != state.subtitle || !request.localPgs(track))) return
         val wasBurn = subtitleMode == "burn"
+        burnPgs = burn
         state = state.copy(subtitle = index, subtitleText = "")
-        if (!ready || wasBurn || index?.let { state.subtitles[it].image } == true) open(state.position)
+        if (!ready || wasBurn || burn || (track?.image == true && !request.localPgs(track))) open(state.position)
         else loadSubtitle()
     }
 
@@ -522,11 +527,12 @@ class PlaybackController(context: Context, private val api: JzApi, val request: 
         subtitleJob?.cancel()
         subtitleJob = null
         timeline = SubtitleTimeline(emptyList())
+        pgsOverlay = null
         val oldRenderer = assRenderer
         assRenderer = null
         oldRenderer?.close()
         subtitleNotice = null
-        state = state.copy(subtitleText = "", notice = playbackNotice)
+        state = state.copy(subtitleText = "", canBurnPgs = false, notice = playbackNotice)
     }
 
     private fun applyNativeSubtitleTrack(): Boolean {
@@ -558,8 +564,8 @@ class PlaybackController(context: Context, private val api: JzApi, val request: 
 
     private fun selectedAssSubtitle() = state.subtitles.getOrNull(state.subtitle ?: -1)?.codec in listOf("ass", "ssa")
 
-    /** Read Media3 on its application thread; the view sends the resulting time to its worker. */
-    fun assSourceMillis(): Long = if (ready && !disposed) {
+    /** Both overlay renderers use the source clock, sampled on Media3's application thread. */
+    fun subtitleSourceMillis(): Long = if (ready && !disposed) {
         ((sourcePosition(player.currentPosition, mediaStart, state.duration) + state.subtitleDelay) * 1000).toLong()
     } else -1L
 
@@ -572,6 +578,15 @@ class PlaybackController(context: Context, private val api: JzApi, val request: 
         val index = state.subtitle ?: run { subtitleMode = "none"; return }
         subtitleJob = scope.launch {
             try {
+                if (!burnPgs && request.localPgs(state.subtitles[index])) {
+                    subtitleMode = "pgs_client"
+                    setSubtitleNotice("正在加载 PGS 字幕…")
+                    showPgsSubtitles(api, "/api/stream/${request.id}/sub/$index.sup?kind=${request.kind}",
+                        appContext.cacheDir, ::subtitleSourceMillis,
+                        loaded = { setSubtitleNotice("PGS 字幕由电视显示") },
+                        display = { pgsOverlay = it })
+                    return@launch
+                }
                 // Ask the connected server on track changes as old servers only return WebVTT.
                 val mode = decidedMode ?: api.postPlayback("/api/stream/${request.id}/decide", body(state.position))
                     .optString("subtitle_mode", "none")
@@ -606,8 +621,15 @@ class PlaybackController(context: Context, private val api: JzApi, val request: 
                 if (subtitleMode == "webvtt") loadVttSubtitle(index, current)
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) {
-                if (!disposed && current == subtitleGeneration) setSubtitleNotice("字幕加载失败，可重新选择字幕重试")
-                Log.w("JzPlayback", "Subtitle load failed")
+                if (disposed || current != subtitleGeneration) return@launch
+                if (subtitleMode == "pgs_client") {
+                    pgsOverlay = null
+                    val canBurn = !DolbyVisionCapabilities.isP5Source(media)
+                    state = state.copy(canBurnPgs = canBurn)
+                    setSubtitleNotice(if (canBurn) "PGS 字幕加载失败，可在字幕菜单重试或选择服务器烧录"
+                        else "PGS 字幕加载失败，可重试或选择其他字幕")
+                } else setSubtitleNotice("字幕加载失败，可重新选择字幕重试")
+                Log.w("JzPlayback", "Subtitle load failed mode=$subtitleMode type=${error.javaClass.simpleName}")
             }
         }
     }

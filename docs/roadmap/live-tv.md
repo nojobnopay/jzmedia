@@ -33,6 +33,19 @@
 
 随后用 FFprobe 核对了这五台的 1080p 线路，样本均为 H.264 视频和 AAC 音频。已给这些线路及三组区域备线添加初始分辨率提示，供首次选线使用。播放器实测分辨率优先。
 
+## 2026-12-24 体育、综艺和影视频道抽查
+
+本次从[公开频道表](https://gitee.com/gly358617629/iptv/blob/master/IPTV.txt)、[卫视和少儿频道表](https://github.com/wnhhh/iptv-list/blob/main/iptv.m3u)、[各地频道表](https://github.com/yy-niuma/live-tv/blob/main/output/all_merged.m3u)及[河北频道记录](https://github.com/zbefine/iptv/blob/main/iptv.txt)筛选固定地址。国内电视台精选新增 11 个频道，合计 63 个频道、66 条候选线路。新增地址均使用 HTTPS。
+
+| 抽查频道 | 单帧核对的视频高度 |
+| --- | --- |
+| CCTV-5 体育、CCTV-5+ 体育赛事、CCTV-6 电影、原有的 CCTV-3 综艺 | 1080p |
+| 北京卫视、河南卫视、浙江教科影视、内蒙古文体娱乐、清河经济综艺 | 1080p |
+| 平泉影视 | 720p |
+| 金鹰卡通、北京卡酷少儿 | 576p |
+
+开发机直连，使用临时数据库，仅检测表中的 12 台。每台均通过服务端两轮分片检测，成功创建会话并读取网关改写后的 HLS 清单。没有测量长播、声音和电视硬件解码。清河的频道名称取自[公开记录](https://github.com/zilong7728/Collect-IPTV/blob/main/best_sorted.m3u8)，抽查时画面标示 TV-1。龙游生活娱乐和句容影视显示测试卡，余姚姚江文化的清单未推进，均未加入。
+
 ## 实施与验收状态
 
 | 阶段 | 证据与状态 | 通过条件 |

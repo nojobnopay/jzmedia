@@ -95,9 +95,10 @@ async def _maintain():
             _refresh = asyncio.create_task(_background(sources.refresh_due), name="live-directory-refresh")
 
 
-def start():
+async def start():
     global _maintenance, _monitor, _stop
     if _monitor is None or _monitor.done():
+        await _background(sources.sync_bundled)
         _stop = asyncio.Event()
         _monitor = asyncio.create_task(checks.monitor(_stop), name="live-line-monitor")
     if _maintenance is None or _maintenance.done():

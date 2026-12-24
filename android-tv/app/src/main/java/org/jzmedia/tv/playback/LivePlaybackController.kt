@@ -23,6 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jzmedia.tv.BuildConfig
@@ -65,7 +66,7 @@ internal class LivePlaybackController(context: Context, private val api: JzApi) 
     fun reload() {
         if (disposed) return
         if (state.channel != null && state.error == null) {
-            refreshCatalog()
+            refreshCatalog(manual = true)
             return
         }
         retire()
@@ -95,22 +96,26 @@ internal class LivePlaybackController(context: Context, private val api: JzApi) 
         }
     }
 
-    private fun refreshCatalog() {
-        if (state.refreshing || state.favoritePending) return
+    private fun refreshCatalog(manual: Boolean = false) {
+        if (disposed || state.channel == null || state.error != null || state.refreshing || state.favoritePending) return
+        if (!manual && (!state.pendingChecks || refresh?.isActive == true)) return
         val ticket = generation
-        state = state.copy(refreshing = true)
+        if (manual) {
+            refresh?.cancel()
+            state = state.copy(refreshing = true)
+        }
         refresh = scope.launch {
             try {
-                val catalog = live.catalog()
-                if (disposed || generation != ticket) return@launch
-                if (catalog.enabled) state = state.withCatalog(catalog)
-                else {
-                    retire()
-                    state = LivePlaybackState(quality = state.quality, loading = false, error = catalog.emptyMessage())
-                }
+                refreshLiveCatalog(manual, live::catalog, onUpdate = { catalog ->
+                    if (catalog.enabled) state = state.withCatalog(catalog)
+                    else {
+                        retire()
+                        state = LivePlaybackState(quality = state.quality, loading = false, error = catalog.emptyMessage())
+                    }
+                })
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
-                if (ticket == generation) state = state.copy(refreshing = false,
+                if (isActive && ticket == generation) state = state.copy(refreshing = false, pendingChecks = false,
                     catalogNote = liveErrorMessage(e, "刷新失败，已保留原频道表，请重试。"))
             }
         }
@@ -118,6 +123,8 @@ internal class LivePlaybackController(context: Context, private val api: JzApi) 
 
     fun toggleFavorite(channel: LiveChannel) {
         if (disposed || state.favoritePending || state.refreshing) return
+        // A background read started before this write must never undo the user's favorite.
+        refresh?.cancel()
         state = state.copy(favoritePending = true, notice = "")
         scope.launch {
             try {
@@ -126,7 +133,10 @@ internal class LivePlaybackController(context: Context, private val api: JzApi) 
                 state = state.copy(channels = state.channels.map(::updated), retained = state.retained?.let(::updated))
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { state = state.copy(notice = "收藏更新失败，请重试。") }
-            finally { state = state.copy(favoritePending = false) }
+            finally {
+                state = state.copy(favoritePending = false)
+                refreshCatalog()
+            }
         }
     }
 
@@ -212,6 +222,7 @@ internal class LivePlaybackController(context: Context, private val api: JzApi) 
             state = state.copy(loading = false, width = size.width, height = size.height,
                 channels = state.channels.map { if (it.id == state.selected) it.copy(lastPlayed = System.currentTimeMillis() / 1000) else it })
             feedback(session, "playing", now - start)
+            refreshCatalog()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {

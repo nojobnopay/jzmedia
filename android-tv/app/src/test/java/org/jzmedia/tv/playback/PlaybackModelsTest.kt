@@ -18,7 +18,7 @@ class PlaybackModelsTest {
     }
 
     @Test fun remoteImageSubtitlesNeverReachTheServerBurnDecision() {
-        val image = MediaTrack(0, "PGS", image = true)
+        val image = MediaTrack(0, "VobSub", image = true, codec = "vobsub")
         val text = MediaTrack(1, "ASS")
         val request = PlaybackRequest("movie", 42, "test", remoteSessionId = "tv_one")
         assertNull(serverSubtitleSelection(request, listOf(image, text), 0))
@@ -27,6 +27,22 @@ class PlaybackModelsTest {
         assertEquals(1, nativeSubtitleCandidateIndex(listOf(true, true), 1, 2))
         assertNull(nativeSubtitleCandidateIndex(listOf(true), 1, 2))
         assertNull(nativeSubtitleCandidateIndex(listOf(true, false), 1, 2))
+    }
+
+    @Test fun pgsSelectionIsIndependentOfVideoUnlessTheViewerRequestsBurning() {
+        val local = PlaybackRequest("episode", 23, "test")
+        val phone = local.copy(remoteSessionId = "receiver")
+        for (codec in listOf("PGS", "hdmv_pgs_subtitle", "pgssub")) {
+            val tracks = listOf(MediaTrack(0, "PGS", image = true, ffIndex = 2, codec = codec),
+                MediaTrack(1, "External", image = true, codec = codec))
+            for (track in tracks) {
+                assertTrue(local.localPgs(track))
+                assertFalse(phone.localPgs(track))
+                assertNull(serverSubtitleSelection(local, tracks, track.index))
+                assertEquals(track.index, serverSubtitleSelection(local, tracks, track.index, burnPgs = true))
+                assertNull(serverSubtitleSelection(phone, tracks, track.index, burnPgs = true))
+            }
+        }
     }
     @Test fun matroskaTrackNumbersNeverMatchFfprobeIndices() {
         // ffprobe audio streams 1/2 commonly have Matroska TrackNumbers 2/3.

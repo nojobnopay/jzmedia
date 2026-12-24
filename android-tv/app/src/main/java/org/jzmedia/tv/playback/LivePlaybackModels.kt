@@ -31,6 +31,7 @@ internal data class LivePlaybackState(
     val notice: String = "",
     val checking: Boolean = false,
     val refreshing: Boolean = false,
+    val pendingChecks: Boolean = false,
     val catalogNote: String = "",
     val retained: LiveChannel? = null,
     val officialPages: List<LiveOfficialPage> = emptyList(),
@@ -43,13 +44,13 @@ internal data class LivePlaybackState(
         val pending = catalog.summary?.pending ?: 0
         val failed = catalog.summary?.failed ?: 0
         val note = when {
-            pending > 0 -> "还有 $pending 条线路正在检测，可稍后刷新频道。"
+            pending > 0 -> "还有 $pending 条线路正在检测，频道表将自动更新。"
             failed > 0 -> "$failed 条线路检测失败，可在网页设置的“电视直播”查看原因。"
             else -> "当前有 ${catalog.channels.size} 个可用频道。"
         }
         val keep = channel?.takeUnless { old -> catalog.channels.any { it.id == old.id } }
         return copy(channels = catalog.channels, retained = keep?.copy(lines = emptyList()), officialPages = catalog.officialPages,
-            checking = false, refreshing = false, catalogNote = note)
+            checking = false, refreshing = false, pendingChecks = catalog.hasPendingChecks, catalogNote = note)
     }
 }
 
@@ -69,6 +70,21 @@ internal suspend fun awaitLiveCatalog(fetch: suspend () -> LiveCatalog, onChecki
         val pending = catalog.summary?.pending ?: 0
         if (!catalog.enabled || catalog.channels.isNotEmpty() || pending <= 0) return catalog
         onChecking(catalog)
+        wait()
+    }
+}
+
+private val LiveCatalog.hasPendingChecks get() = enabled && (summary?.pending ?: 0) > 0
+
+/** Manual refresh reads immediately. After tuning, wait for checks without delaying playback. */
+internal suspend fun refreshLiveCatalog(manual: Boolean, fetch: suspend () -> LiveCatalog, onUpdate: (LiveCatalog) -> Unit,
+                                        wait: suspend () -> Unit = { delay(5000) }) {
+    if (!manual) wait()
+    while (true) {
+        val catalog = fetch()
+        currentCoroutineContext().ensureActive()
+        onUpdate(catalog)
+        if (!catalog.hasPendingChecks) return
         wait()
     }
 }

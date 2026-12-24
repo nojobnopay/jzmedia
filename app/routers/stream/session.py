@@ -146,6 +146,11 @@ def _spawn_session(version_id: int, quality: str, audio: int,
         track = subs[si] or {}
         if not int(track.get("image") or 0):
             raise HTTPException(422, "not an image subtitle")
+        if track.get("codec") == "pgs":
+            # PGS 自带独立画布。目标为原视频尺寸，随 plan 进缓存键，避免复用旧的裁切结果。
+            width, height = int(info.get("width") or 0), int(info.get("height") or 0)
+            if width > 0 and height > 0:
+                d["plan"]["pgs_target_size"] = (width, height)
         if track.get("source") == "sidecar":
             side = str(track.get("sidecar") or "")
             d["plan"]["sub_sidecar"] = side

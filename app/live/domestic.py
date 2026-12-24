@@ -34,6 +34,17 @@ _SATELLITE = (
     ("黑龙江", "HEILONGJIANG"), ("广西", "GUANGXI"), ("贵州", "GUIZHOU"),
     ("海南", "HAINAN"), ("吉林", "JILIN"), ("陕西", "SHANXI"),
 )
+# Keep previously published HTTP URLs stable (line IDs include the URL).
+# These additional feeds were verified over HTTPS. The 5+ key has no HQ suffix.
+_HTTPS_FEEDS = (
+    ("CCTV-5", "CCTV-5-HQ", 1080),
+    ("CCTV-5+", "CCTV-5PLUS", 1080),
+    ("CCTV-6", "CCTV-6-HQ", 1080),
+    ("北京卫视", "BEIJING-HQ", 1080),
+    ("河南卫视", "HENAN-HQ", 1080),
+    ("金鹰卡通", "JINYING", 576),
+    ("北京卡酷少儿", "KAKU", 576),
+)
 _REGIONAL = (
     ("浙江卫视 (720p)", "http://ali-xwl.cztv.com/live/channel01720Plxw.m3u8"),
     ("河北卫视 (540p)", "http://event.pull.hebtv.com/jishi/weishi_tingyun.m3u8"),
@@ -52,6 +63,9 @@ _REGIONAL = (
     ("武进生活", "https://live.wjyanghu.com/live/CH2.m3u8"),
     ("上虞新闻综合", "https://l.cztvcloud.com/channels/lantian/SXshangyu1/720p.m3u8"),
     ("上虞文化影视", "https://l.cztvcloud.com/channels/lantian/SXshangyu3/720p.m3u8"),
+    ("内蒙古文体娱乐 (1080p)", "https://play1-qk.nmtv.cn/live/1769652136365000.m3u8"),
+    ("清河经济综艺 (1080p)", "https://jwcdnqx.hebyun.com.cn/live/qinghe1/1500k/tzwj_video.m3u8"),
+    ("平泉影视 (720p)", "https://jwcdnqx.hebyun.com.cn/live/pqys/1500k/tzwj_video.m3u8"),
 )
 
 
@@ -83,11 +97,18 @@ def playlist():
     lines = ["#EXTM3U"]
     for name, url in _REGIONAL:
         lines.extend((f"#EXTINF:-1,{name}", url))
+    # Use the same identity as the optional iptv-org directory.
+    lines.extend(('#EXTINF:-1 tvg-id="ZhejiangEducationTechnologyChannel.cn",浙江教科影视 (1080p)',
+                  "https://ali-xwl.cztv.com/live/channel041080Plxw.m3u8"))
     codes = [(f"CCTV-{n}", f"CCTV-{n}") for n in _CCTV]
     codes.extend((name + "卫视", code) for name, code in _SATELLITE)
+    host = "shangyan-livod-cdn.cmsrict.com/gitv_live"
     for name, code in codes:
         key = f"G_{code}-HQ"
         if code in _HEIGHTS:
             name += f" ({_HEIGHTS[code]}p)"
-        lines.extend((f"#EXTINF:-1,{name}", f"http://shangyan-livod-cdn.cmsrict.com/gitv_live/{key}/{key}.m3u8"))
+        lines.extend((f"#EXTINF:-1,{name}", f"http://{host}/{key}/{key}.m3u8"))
+    for name, code, height in _HTTPS_FEEDS:
+        key = f"G_{code}"
+        lines.extend((f"#EXTINF:-1,{name} ({height}p)", f"https://{host}/{key}/{key}.m3u8"))
     return catalog.parse("\n".join(lines).encode())

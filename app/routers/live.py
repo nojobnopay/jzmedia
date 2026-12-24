@@ -125,7 +125,9 @@ def reset_pages():
 def settings(body: Toggle):
     with storage.connection(True) as db:
         storage.set_enabled(db, body.enabled)
-    if not body.enabled:
+    if body.enabled:
+        sources.sync_bundled()
+    else:
         gateway.revoke()
     return list_sources()
 
@@ -164,6 +166,8 @@ def patch_source(source_id: Identifier, body: Patch):
     storage.patch_source(source_id, body.enabled, body.allow_hosts)
     if body.enabled is False:
         gateway.revoke(source_id)
+    elif body.enabled:
+        sources.sync_bundled()
     return list_sources()
 
 

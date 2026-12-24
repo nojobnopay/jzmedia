@@ -122,6 +122,22 @@ def confirm(access, ticket):
     storage.publish(*record[2], activate=True)
 
 
+def sync_bundled():
+    """Apply release changes before the first guide read, without fetching subscriptions."""
+    for sid, build in ((catalog.DOMESTIC_ID, domestic.playlist), (catalog.REGIONAL_ID, domestic.regional_playlist)):
+        with storage.connection() as db:
+            if not storage.enabled(db):
+                return
+            row = db.execute("SELECT * FROM live_sources WHERE id=? AND enabled=1", (sid,)).fetchone()
+            if not row:
+                continue
+            playlist = build()
+            if storage.playlist_matches(db, sid, playlist):
+                continue
+        storage.publish(sid, row["name"], row["kind"], "", playlist, previous=dict(row))
+        gateway.maintain()
+
+
 def refresh(sid, *, builtin=False):
     with storage.connection() as db:
         if builtin:
@@ -143,6 +159,7 @@ def refresh(sid, *, builtin=False):
         with storage.connection(True) as db:
             storage.set_enabled(db, True)
             db.execute("UPDATE live_sources SET enabled=1,revision=revision+1 WHERE id=?", (sid,))
+        sync_bundled()
         return
     try:
         if sid == catalog.DOMESTIC_ID:

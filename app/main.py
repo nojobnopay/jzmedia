@@ -75,7 +75,7 @@ async def _lifespan(_app: FastAPI):
     _logger.info("jzmedia %s 启动：media=[%s] DATA_DIR=%s ENV=%s",
                  app.version, lib_desc, settings.data_dir, settings.env)
     await online_runtime.start()
-    live_playback.start()
+    await live_playback.start()
     try:
         yield
     finally:

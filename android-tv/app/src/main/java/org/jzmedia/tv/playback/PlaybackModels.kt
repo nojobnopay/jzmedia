@@ -23,8 +23,21 @@ fun handoffTrackSelection(request: PlaybackRequest, audioCount: Int, subtitleCou
     return previous.copy(audio = audio, subtitle = subtitle)
 }
 
-fun serverSubtitleSelection(request: PlaybackRequest, subtitles: List<MediaTrack>, selected: Int?): Int? =
-    if (request.remoteSessionId != null && subtitles.getOrNull(selected ?: -1)?.image == true) null else selected
+internal val MediaTrack.isPgs: Boolean
+    get() = when (codec.lowercase()) {
+        "pgs", "hdmv_pgs_subtitle", "pgssub" -> true
+        else -> false
+    }
+
+internal fun PlaybackRequest.localPgs(track: MediaTrack?): Boolean = remoteSessionId == null && track?.isPgs == true
+
+fun serverSubtitleSelection(request: PlaybackRequest, subtitles: List<MediaTrack>, selected: Int?, burnPgs: Boolean = false): Int? {
+    val track = subtitles.getOrNull(selected ?: -1) ?: return null
+    // Existing servers burn any TV image index. A local SUP overlay needs no video filter.
+    if (request.remoteSessionId != null && (track.image || track.isPgs)) return null
+    if (track.isPgs && !burnPgs) return null
+    return selected
+}
 
 data class MediaTrack(val index: Int, val label: String, val image: Boolean = false, val ffIndex: Int = -1,
                       val language: String = "", val title: String = "", val codec: String = "",
@@ -63,6 +76,7 @@ data class PlaybackState(
     val subtitles: List<MediaTrack> = emptyList(),
     val rate: Float = 1f,
     val subtitleText: String = "",
+    val canBurnPgs: Boolean = false,
     val videoAspectRatio: Float = 0f,
     val subtitleDelay: Double = 0.0,
     val subtitleSize: Int = 1,

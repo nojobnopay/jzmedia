@@ -1,6 +1,8 @@
 package org.jzmedia.tv.data
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import androidx.compose.runtime.getValue
@@ -19,8 +21,10 @@ import okhttp3.Response
 import okio.BufferedSink
 import org.json.JSONObject
 import org.jzmedia.tv.BuildConfig
+import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.io.OutputStream
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -70,6 +74,10 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
     // Probe/transcode/subtitle extraction may legitimately take longer than browsing.
     private val playbackClient = client.newBuilder()
         .readTimeout(150, TimeUnit.SECONDS).callTimeout(180, TimeUnit.SECONDS).build()
+    // The server can spend up to 180 seconds extracting a cold embedded SUP.
+    private val pgsClient by lazy {
+        client.newBuilder().readTimeout(210, TimeUnit.SECONDS).callTimeout(300, TimeUnit.SECONDS).build()
+    }
     // Online catalogue work has a server-side 30-second operation deadline.
     private val onlineClient = client.newBuilder()
         .readTimeout(35, TimeUnit.SECONDS).callTimeout(35, TimeUnit.SECONDS).build()
@@ -172,6 +180,15 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
     // CJK font collections can exceed the artwork limit; first access extracts MKV attachments.
     suspend fun getFontBytes(path: String): ByteArray = execute("GET", path, null, 32 * 1024 * 1024, longRequest = true)
 
+    /** The caller owns the temp file. A late HTTP callback must never reopen it after cancellation. */
+    suspend fun downloadPgs(path: String, destination: File) {
+        withContext(Dispatchers.IO) {
+            destination.outputStream().use { output ->
+                execute("GET", path, null, 128 * 1024 * 1024, requestClient = pgsClient, output = output)
+            }
+        }
+    }
+
     private suspend fun json(method: String, path: String, body: JSONObject? = null, longRequest: Boolean = false,
                              receiverToken: String? = null, requestClient: OkHttpClient? = null,
                              scopeToken: String? = null, retryConnectionFailure: Boolean = true,
@@ -187,7 +204,7 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
                                 receiverToken: String? = null, requestClient: OkHttpClient? = null,
                                 scopeToken: String? = null, retryConnectionFailure: Boolean = true,
                                 cacheOnly: Boolean = false, recommendation: String? = null,
-                                watchlistScoped: Boolean = false): ByteArray =
+                                watchlistScoped: Boolean = false, output: OutputStream? = null): ByteArray =
         suspendCancellableCoroutine { continuation ->
             val url = absoluteUrl(path)
             val request = Request.Builder().url(url).header("Accept", "application/json, text/plain, */*")
@@ -247,9 +264,24 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
                                 else -> "请求失败（${it.code}），请稍后重试"
                                 }, code)
                             }
-                            val source = it.body?.source() ?: throw ApiException(0, "服务器返回了空响应")
-                            if (source.request(maxBytes.toLong() + 1)) throw ApiException(0, "服务器响应过大")
-                            source.readByteArray()
+                            val responseBody = it.body ?: throw ApiException(0, "服务器返回了空响应")
+                            val source = responseBody.source()
+                            if (output == null) {
+                                if (source.request(maxBytes.toLong() + 1)) throw ApiException(0, "服务器响应过大")
+                                source.readByteArray()
+                            } else {
+                                if (responseBody.contentLength() > maxBytes) throw ApiException(0, "服务器响应过大")
+                                val buffer = ByteArray(32 * 1024)
+                                var remaining = maxBytes
+                                while (continuation.isActive) {
+                                    val count = source.read(buffer)
+                                    if (count < 0) break
+                                    if (count > remaining) throw ApiException(0, "服务器响应过大")
+                                    output.write(buffer, 0, count)
+                                    remaining -= count
+                                }
+                                ByteArray(0)
+                            }
                         }
                         if (method == "POST" && path in setOf("/api/online/sessions", "/api/online/playback/alternative-tasks", "/api/live/sessions")) {
                             continuation.resume(bytes) { _, body, _ -> releaseUndeliveredResult(path, body) }

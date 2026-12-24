@@ -94,12 +94,24 @@ def _prune(db):
                "AND NOT EXISTS (SELECT 1 FROM live_watch WHERE channel_id=live_channels.id)")
 
 
+def _line_id(sid, url):
+    return hashlib.sha256((sid + "\n" + url).encode()).hexdigest()[:32]
+
+
+def playlist_matches(db, sid, playlist):
+    # Encrypted addresses change on every write. Compare stable IDs and the
+    # per-source metadata, not shared channel names from other subscriptions.
+    rows = db.execute("SELECT id,channel_id,height FROM live_lines WHERE source_id=? ORDER BY ordinal", (sid,))
+    return [tuple(row) for row in rows] == [
+        (_line_id(sid, entry.url), entry.channel_id, entry.height) for entry in playlist.entries]
+
+
 def publish(sid, name, kind, address, playlist, *, previous=None, activate=False, db=None, preserve_channels=False):
     """Encrypt before taking the write lock, or join an atomic multi-source restore."""
     now = int(time.time())
     rows, channels = [], {}
     for i, entry in enumerate(playlist.entries):
-        lid = hashlib.sha256((sid + "\n" + entry.url).encode()).hexdigest()[:32]
+        lid = _line_id(sid, entry.url)
         rows.append((lid, entry.channel_id, sid, secrets.encrypt_str(entry.url), entry.host, entry.height, i))
         if entry.channel_id not in channels:
             channels[entry.channel_id] = (entry.name, entry.group, set(), entry.order)

@@ -76,6 +76,30 @@ def test_live_parser_is_opt_in_and_rejects_finished_encrypted_or_low_latency_pla
         hls.rewrite_manifest(LIVE.replace(b"ALLOW-CACHE:NO", b"ALLOW-CACHE:INVALID"), ROOT, register, live=True)
 
 
+def test_live_encoder_metadata_is_validated_and_stripped_before_relay():
+    metadata = (b"#EXT-X-BVJWZTUUID:0123456789abcdef0123456789abcdef\n"
+                b"#EXT-X-INTCreateTime:1234567890\n#EXT-X-CreateTime:17:12:34\n"
+                b"#EXT-X-BeginIndex:70\n#EXT-X-EndIndex:71\n"
+                b"#EXT-X-VodBeginIndex:1\n#EXT-X-ShiftTime:7200\n")
+    original = b"#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nvideo.ts\n"
+    annotated = original.replace(b"#EXTINF", metadata + b"#EXTINF")
+    registered = []
+
+    def register(*args, **_kwargs):
+        registered.append(args)
+        return "/checked"
+
+    result = hls.rewrite_manifest(annotated, ROOT, register, live=True)
+    assert result == original.replace(b"video.ts", b"/checked")
+    assert len(registered) == 1
+    with pytest.raises(hls.ManifestError):
+        hls.rewrite_manifest(annotated + b"#EXT-X-ENDLIST\n", ROOT, register)
+    for invalid in (b"#EXT-X-ShiftTime:1", b"#EXT-X-Unknown:1", b"#EXT-X-BeginIndex:URI=\"evil\""):
+        with pytest.raises(hls.ManifestError):
+            hls.rewrite_manifest(annotated + invalid + b"\n", ROOT, register, live=True)
+    assert len(registered) == 1
+
+
 def test_long_playback_rotates_urls_and_idle_maintenance_reclaims_the_client(isolated):
     now = [120.]
     isolated._clock = lambda: now[0]
