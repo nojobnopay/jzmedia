@@ -27,9 +27,11 @@ _NO_ARGUMENT = {"#EXT-X-INDEPENDENT-SEGMENTS", "#EXT-X-DISCONTINUITY", "#EXT-X-E
                 "#EXT-X-I-FRAMES-ONLY", "#EXT-X-GAP"}
 _MEDIA_INTEGER = {"#EXT-X-TARGETDURATION", "#EXT-X-MEDIA-SEQUENCE", "#EXT-X-DISCONTINUITY-SEQUENCE"}
 # Obsolete cache hints and encoder bookkeeping used by Hebei live feeds.
+# This encoder omits leading zeros in its wall clock (e.g. 8:3:9).
 # Accept only known scalar forms and discard them before registering resources.
 _LIVE_METADATA = re.compile(
-    r"#EXT-X-(?:ALLOW-CACHE:(?:YES|NO)|BVJWZTUUID:[a-fA-F0-9]{32}|CreateTime:[0-9]{2}:[0-9]{2}:[0-9]{2}"
+    r"#EXT-X-(?:ALLOW-CACHE:(?:YES|NO)|BVJWZTUUID:[a-fA-F0-9]{32}"
+    r"|CreateTime:(?:[01]?[0-9]|2[0-3])(?::[0-5]?[0-9]){2}"
     r"|(?:INTCreateTime|BeginIndex|EndIndex|VodBeginIndex|ShiftTime):[0-9]{1,20})"
 )
 _STREAM_ATTRIBUTES = {"BANDWIDTH", "AVERAGE-BANDWIDTH", "CODECS", "RESOLUTION", "FRAME-RATE",

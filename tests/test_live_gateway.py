@@ -76,13 +76,14 @@ def test_live_parser_is_opt_in_and_rejects_finished_encrypted_or_low_latency_pla
         hls.rewrite_manifest(LIVE.replace(b"ALLOW-CACHE:NO", b"ALLOW-CACHE:INVALID"), ROOT, register, live=True)
 
 
-def test_live_encoder_metadata_is_validated_and_stripped_before_relay():
+@pytest.mark.parametrize("clock", [b"17:12:34", b"18:3:28", b"8:3:9", b"00:00:00", b"23:59:59"])
+def test_live_encoder_metadata_is_validated_and_stripped_before_relay(clock):
     metadata = (b"#EXT-X-BVJWZTUUID:0123456789abcdef0123456789abcdef\n"
                 b"#EXT-X-INTCreateTime:1234567890\n#EXT-X-CreateTime:17:12:34\n"
                 b"#EXT-X-BeginIndex:70\n#EXT-X-EndIndex:71\n"
                 b"#EXT-X-VodBeginIndex:1\n#EXT-X-ShiftTime:7200\n")
     original = b"#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nvideo.ts\n"
-    annotated = original.replace(b"#EXTINF", metadata + b"#EXTINF")
+    annotated = original.replace(b"#EXTINF", metadata.replace(b"17:12:34", clock) + b"#EXTINF")
     registered = []
 
     def register(*args, **_kwargs):
@@ -98,6 +99,13 @@ def test_live_encoder_metadata_is_validated_and_stripped_before_relay():
         with pytest.raises(hls.ManifestError):
             hls.rewrite_manifest(annotated + invalid + b"\n", ROOT, register, live=True)
     assert len(registered) == 1
+
+
+@pytest.mark.parametrize("clock", [b"24:0:0", b"8:60:4", b"1:3:60", b"8::5", b"8:3:9,URI=other"])
+def test_live_encoder_rejects_invalid_clock_before_registering_resources(clock):
+    body = LIVE.replace(b"#EXT-X-ALLOW-CACHE:NO", b"#EXT-X-CreateTime:" + clock)
+    with pytest.raises(hls.ManifestError):
+        hls.rewrite_manifest(body, ROOT, lambda *_args, **_kw: pytest.fail("unexpected registration"), live=True)
 
 
 def test_long_playback_rotates_urls_and_idle_maintenance_reclaims_the_client(isolated):
