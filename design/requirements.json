@@ -1014,7 +1014,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvIcon:0",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 264,
+      "line": 267,
       "platforms": [
         "android-tv"
       ],
@@ -1059,7 +1059,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:1",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 328,
+      "line": 331,
       "platforms": [
         "android-tv"
       ],
@@ -1105,7 +1105,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:2",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 329,
+      "line": 332,
       "platforms": [
         "android-tv"
       ],
@@ -1149,7 +1149,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:3",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 330,
+      "line": 333,
       "platforms": [
         "android-tv"
       ],
@@ -1193,7 +1193,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:4",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 331,
+      "line": 334,
       "platforms": [
         "android-tv"
       ],
@@ -1237,7 +1237,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:5",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 332,
+      "line": 335,
       "platforms": [
         "android-tv"
       ],
@@ -1279,7 +1279,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:6",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 333,
+      "line": 336,
       "platforms": [
         "android-tv"
       ],
@@ -1323,7 +1323,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:7",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 334,
+      "line": 337,
       "platforms": [
         "android-tv"
       ],
@@ -1367,7 +1367,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:8",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 340,
+      "line": 343,
       "platforms": [
         "android-tv"
       ],
@@ -1411,7 +1411,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:9",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 341,
+      "line": 344,
       "platforms": [
         "android-tv"
       ],
@@ -1455,7 +1455,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:10",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 342,
+      "line": 345,
       "platforms": [
         "android-tv"
       ],
@@ -1499,7 +1499,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:11",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 352,
+      "line": 355,
       "platforms": [
         "android-tv"
       ],
@@ -1543,7 +1543,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:12",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 359,
+      "line": 362,
       "platforms": [
         "android-tv"
       ],
@@ -1589,7 +1589,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:13",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 360,
+      "line": 363,
       "platforms": [
         "android-tv"
       ],
@@ -1635,7 +1635,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:14",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 361,
+      "line": 364,
       "platforms": [
         "android-tv"
       ],
@@ -1681,7 +1681,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:15",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 362,
+      "line": 365,
       "platforms": [
         "android-tv"
       ],
@@ -1727,7 +1727,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:16",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 363,
+      "line": 366,
       "platforms": [
         "android-tv"
       ],
@@ -1771,7 +1771,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:17",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 368,
+      "line": 371,
       "platforms": [
         "android-tv"
       ],
@@ -1815,7 +1815,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:18",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 387,
+      "line": 390,
       "platforms": [
         "android-tv"
       ],
@@ -1859,7 +1859,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:19",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 397,
+      "line": 400,
       "platforms": [
         "android-tv"
       ],
@@ -1903,7 +1903,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:20",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 398,
+      "line": 401,
       "platforms": [
         "android-tv"
       ],
@@ -1947,7 +1947,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:21",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 402,
+      "line": 405,
       "platforms": [
         "android-tv"
       ],
@@ -1993,7 +1993,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:22",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 403,
+      "line": 406,
       "platforms": [
         "android-tv"
       ],
@@ -2039,7 +2039,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:23",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 406,
+      "line": 409,
       "platforms": [
         "android-tv"
       ],
@@ -2083,7 +2083,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:24",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 407,
+      "line": 410,
       "platforms": [
         "android-tv"
       ],
@@ -2127,7 +2127,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:25",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 408,
+      "line": 411,
       "platforms": [
         "android-tv"
       ],
@@ -2171,7 +2171,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:26",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 410,
+      "line": 413,
       "platforms": [
         "android-tv"
       ],
@@ -2217,14 +2217,14 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:27",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
-      "line": 411,
+      "line": 415,
       "platforms": [
         "android-tv"
       ],
       "category": "control",
       "feature": "播放",
       "element": "TvAction",
-      "purpose": "track.label + if (track.image) \" · 图片字幕\" else \"\", { controller.setSubtitle(track.index); menu = null }, Modifier.fillMaxWidth(), selected = state.subtitle == track.index, fillConte",
+      "purpose": "\"用服务器烧录当前 PGS 字幕（重新准备播放）\", { controller.setSubtitle(state.subtitle, burn = true) menu = null }, Modifier.fillMaxWidth(), fillContent = true",
       "assets": [],
       "dynamic_expression": null,
       "display_size": {
@@ -2256,7 +2256,51 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(track.label + if (track.image) \" · 图片字幕\" else \"\", { controller.setSubtitle(track.index); menu = null }, Modifier.fillMaxWidth(), selected = state.subtitle == track.index, "
+      "source_excerpt": "TvAction(\"用服务器烧录当前 PGS 字幕（重新准备播放）\", { controller.setSubtitle(state.subtitle, burn = true) menu = null }, Modifier.fillMaxWidth(), fillContent = true)"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt:TvAction:28",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvPlayer.kt",
+      "line": 426,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "播放",
+      "element": "TvAction",
+      "purpose": "track.label + suffix, { controller.setSubtitle(track.index); menu = null }, Modifier.fillMaxWidth(), selected = state.subtitle == track.index, fillContent = true",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "fillMaxWidth()",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [
+          "fillMaxWidth()"
+        ],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(track.label + suffix, { controller.setSubtitle(track.index); menu = null }, Modifier.fillMaxWidth(), selected = state.subtitle == track.index, fillContent = true)"
     },
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/ActorScreens.kt:Button:1",
