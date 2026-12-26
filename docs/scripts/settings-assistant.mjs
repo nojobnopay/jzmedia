@@ -54,6 +54,35 @@ const topics = [
   ['maintenance', 'sec-maintenance', 'settings', '剧集播出资料维护', '检查剧集播出资料', '资料维护 播出资料 缺季 新集'],
   ['children-metadata', 'sec-maintenance', 'settings', '补全儿童筛选资料', '补全儿童筛选资料', '儿童筛选 分级 补全资料 家长'],
   ['search-index', 'sec-maintenance', 'settings', '修复搜索索引', '修复搜索索引', '搜索结果缺失 重建索引 搜索索引 找不到影片'],
+  ['library-layout', 'sec-libraries', 'libraries', '两层结构', '区分媒体库和视频库', '媒体库和视频库 视频库和媒体库 两层结构'],
+  ['storage', 'sec-libraries', 'libraries', '扫描提示核对媒体目录', '核对媒体目录与挂载', '核对媒体目录 挂载异常 挂载中断 媒体库离线 共享不可用'],
+  ['missing', 'sec-libtools', 'troubleshooting', '影片或剧集消失', '排查影片或剧集消失', '扫不到 扫不出来 电影不见 剧集不见 影片消失 扫描不到'],
+  ['unmatched', 'sec-matching', 'troubleshooting', '多次扫描仍未匹配', '排查未匹配的影片', '未匹配 匹配不上 匹配不到 刮削失败 刮削不到 无法刮削'],
+  ['rematch', 'sec-libtools', 'metadata', '案例二-发现匹配错了', '修正匹配错误', '匹配错 匹配不对 错配 海报错 海报不对 匹配资料'],
+  ['season', 'sec-libtools', 'tv-bindings', '操作步骤', '调整剧集归属与季号', '分错季 季号 归属与季号 合并剧集'],
+  ['episode', null, 'tv-matching', '单集没有对应资料', '修正集号匹配', '集号 集数不对 单集匹配 特典'],
+  ['versions', null, 'movie-versions', '准备', '同一部电影如何合并版本', '合并版本 多版本 重复影片 重复电影'],
+  ['details', null, 'movie-versions', '查看详情资料', '查看影片信息与相似推荐', '影片信息 影片资料 当前版本 类似影片 库中类似 相似推荐 重新核对版本'],
+  ['people', null, 'collections', '按人物继续找片', '按人物继续找片', '人物页 演员页 演员作品 影人作品'],
+  ['discover', null, 'find-movies', '智能搜索', '用智能搜索找片', '智能搜索 智能找片 公开片目 沿用当前筛选'],
+  ['episodes', null, 'watch-tv', '多版本与连续观看', '剧集连续播放', '自动连播 连续观看 自动播放下一集'],
+  ['quality', null, 'playback-controls', '选择倍速与画质', '选择倍速与画质', '转码 原画 直接播放 直接串流 自动画质 降低画质 倍速播放'],
+  ['casting', null, 'playback-controls', '投屏到电视', '投屏到电视', '投屏 DLNA 接收方式'],
+  ['casting-app', null, 'playback-controls', '改用-jzmedia-tv-app', '使用电视 App 接收投屏', '电视接收 jzmedia-tv 投屏到app'],
+  ['progress', null, 'playback-controls', '完成后检查', '查看续播与已看完的判定', '播放进度 续播位置 已看完 进度丢失 断点 从头开始'],
+  ['online-progress', null, 'watch-online', '收藏、续播与观看历史', '查看在线续播与观看历史', '在线进度 在线续播 在线记录 在线历史'],
+  ['version-progress', null, 'movie-versions', '多版本的断点与已看状态', '区分各版本的进度和已看状态', '多版本的断点 版本进度 已看状态 文件预览'],
+  ['preview', null, 'playback-previews', '生成进度缩略图', '生成进度缩略图', '进度缩略图 进度条预览 进度条缩略图 时间轴预览'],
+  ['precache', null, 'playback-previews', '为远程播放预缓存', '为远程播放预缓存', '预缓存 远程播放'],
+  ['subtitles', null, 'subtitles', '完成后检查', '检查外挂字幕的格式和命名', '外挂字幕 字幕格式 字幕文件 字幕命名 字幕不显示 srt vtt'],
+  ['subtitle-timing', null, 'subtitles', 'step-3-调整字幕时间与外观', '调整字幕时间与外观', '字幕延迟 字幕不同步 字幕快 字幕慢 字幕提前 字幕滞后 字幕位置 字幕大小'],
+  ['subtitle-issues', null, 'subtitles', '常见问题', '排查字幕显示问题', '字幕关不掉 硬字幕 字幕不出现 临时字幕 全屏黑屏'],
+  ['buffering', null, 'troubleshooting', '播放卡顿或-cpu-占用高', '排查卡顿和 CPU 占用', '播放卡顿 反复缓冲 CPU占用 掉帧 视频很卡'],
+  ['picture', null, 'troubleshooting', '手机浏览器只能播放部分电影', '排查网页黑屏或无法播放', '黑屏 没画面 没有画面 两套播放条 格式不支持 组件加载失败'],
+  ['audio', null, 'troubleshooting', '视频没有声音', '排查视频没有声音', '没声音 没有声音 无声 听不到声音'],
+  ['hdr', null, 'troubleshooting', 'hdr-或杜比视界色彩不正常', '排查 HDR 或杜比视界色彩异常', '杜比视界 HDR 偏色 发紫 发绿 Dolby'],
+  ['conflict', 'sec-libtools', 'troubleshooting', '整理提示冲突', '核对整理冲突', '整理冲突 整理失败 目标被占用'],
+  ['undo', 'sec-libtools', 'troubleshooting', '撤销失败', '排查撤销失败', '撤销失败 无法撤销 撤销冲突'],
 ]
 
 function excerptFor(heading) {
@@ -63,7 +92,10 @@ function excerptFor(heading) {
     if (/^h[1-6]$/.test(node.tagName || '')) break
     let lines
     if (node.tagName === 'p') lines = [textContent(node)]
-    else if (['ul', 'ol'].includes(node.tagName)) {
+    else if (attr(node, 'class') === 'doc-step') {
+      const copy = node.childNodes.flatMap(child => child.childNodes || []).find(child => attr(child, 'class') === 'doc-step-copy')
+      lines = (copy?.childNodes || []).filter(child => child.tagName === 'p').map(textContent)
+    } else if (['ul', 'ol'].includes(node.tagName)) {
       lines = node.childNodes.filter(child => child.tagName === 'li').map(textContent)
     } else if (node.tagName === 'table') {
       const rows = node.childNodes.find(child => child.tagName === 'tbody')?.childNodes || []
@@ -87,7 +119,8 @@ function renderIndex(dist) {
   const seen = new Set()
   const index = topics.map(([id, section, slug, anchor, title, aliases]) => {
     const page = 'user-guide/' + slug
-    if (seen.has(id) || !sections.has(section) || !isPublicPage(page + '.md')) {
+    // Reading a player or library guide does not require a settings destination.
+    if (seen.has(id) || (section !== null && !sections.has(section)) || !isPublicPage(page + '.md')) {
       throw new Error(`设置助手主题无效 ${id}: ${section}, ${page}`)
     }
     seen.add(id)

@@ -49,6 +49,21 @@ try {
     }
     await page.goto('/online', { waitUntil: 'networkidle' })
     await page.getByRole('button', { name: '打开小映', exact: true }).click()
+    // A local playback question on the online page must not start a source check.
+    for (const [question, expected] of [
+      ['本地电影播放很卡，怎么排查？', '更多选项 → 播放信息'],
+      ['显示视频转码中', '服务器实时处理'],
+      ['降到 720p 后不卡了', '两档'],
+    ]) {
+      await page.locator('#assistant-question').fill(question)
+      await page.locator('#assistant-question').press('Enter')
+      const reply = page.locator('.assistant-turn').last()
+      await reply.locator('.assistant-answer').filter({ hasText: expected }).waitFor()
+      assert.ok(await reply.getByRole('link').count())
+      assert.equal(await page.locator('[data-assistant-diagnosis]').count(), 0)
+      assert.ok(await reply.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+    }
+    await page.getByRole('button', { name: '新对话', exact: true }).click()
     if (width !== 320) {
       const chat = page.locator('#assistant-question')
       await chat.fill('为什么量子在线资源无法播放了？')

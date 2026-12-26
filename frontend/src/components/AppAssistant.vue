@@ -25,7 +25,7 @@
               </div>
             </li>
           </ul>
-          <SettingsAssistantReply v-else><p class="assistant-answer">我是小映。可以问我这里怎么用，也可以跟我聊几句。</p></SettingsAssistantReply>
+          <SettingsAssistantReply v-else><p class="assistant-answer">我是小映。可以问我这里怎么用，也可以告诉我在哪一步遇到了什么问题。</p></SettingsAssistantReply>
           <ul class="assistant-topics assistant-page-guide"><li><HelpLink :page="guide" :anchor="channelInfo.anchor" label="查看本页帮助" icon="help" /></li></ul>
         </template>
         <template #preferences>

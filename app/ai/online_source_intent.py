@@ -33,7 +33,10 @@ def diagnosis_intent(question, *, online_context):
     if not _FAILURE.search(question) or _HOLD.search(question) or re.search(r"假如|假设|举例|如果|不要诊断|别查", question):
         return None
     operators = [key for name, key in _OPERATORS.items() if name in question]
-    if not (online_context or operators or _SOURCES.search(question) or "在线" in question):
+    explicit_source = operators or _SOURCES.search(question)
+    if not explicit_source and re.search(r"在线资料|TMDB|智能辅助|智能搜索|模型|投屏|直播|本地(?!缓存)|媒体库|视频库|扫描|匹配|SMB|NFS", question, re.I):
+        return None
+    if not (online_context or explicit_source or "在线" in question):
         return None
     return {"diagnose_online": True, "diagnosis_template_id": operators[0] if len(operators) == 1 else None}
 

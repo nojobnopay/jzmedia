@@ -18,7 +18,7 @@
       <div v-if="!browse && !turns.length && !transient && (readiness === 'ready' || section === 'sec-online')" class="assistant-welcome">
         <SettingsAssistantReply>
           <p v-if="section === 'sec-online'" class="assistant-answer">哪个来源播不了？告诉我来源名称，我可以检查接口和播放线路。你也可以直接让我准备换址方案，核对后再保存。</p>
-          <p v-else class="assistant-answer">你好，我是小映，片场的小放映机。设置遇到难题可以问我，也可以喊我跳支舞。</p>
+          <p v-else class="assistant-answer">我是小映。可以问我设置怎么用，也可以说说遇到了什么问题、试过哪些办法，我帮你一起排查。</p>
         </SettingsAssistantReply>
         <div class="assistant-starters" role="group" aria-label="填入示例问题">
           <JzButton v-for="example in examples" :key="example" size="compact" @click="prefill(example)">
@@ -52,15 +52,15 @@
             <p>{{ turn.error }}</p><HelpLink :page="browse ? guide : 'user-guide/settings'" :label="browse ? '查看本页帮助' : '打开设置手册'" />
           </div>
           <template v-else>
-            <p class="assistant-answer">{{ turn.diagnosisAnswer && activeDiagnosis !== turn.id ? turn.diagnosisAnswer : turn.answer }}</p>
+            <p class="assistant-answer">{{ turn.diagnosis && activeDiagnosis !== turn.id ? turn.diagnosisSummary?.display || noDiagnosis : turn.answer }}</p>
             <div v-if="browse && turn.reviewSource && viewingMode === 'normal' && i === conversation.length - 1" class="assistant-starters">
               <JzButton size="compact" @click="emit('review-source', turn.question)">在设置中预览换址</JzButton>
             </div>
             <small v-if="turn.mode === 'local'" class="assistant-source">{{ browse || turn.localSourceChange || turn.diagnosis ? '本地回答' : '回答来自本版手册' }}</small>
-            <ul v-if="!browse && turn.topics.length" class="assistant-topics" :inert="applying">
+            <ul v-if="turn.topics?.length" class="assistant-topics" :inert="applying">
               <li v-for="topic in turn.topics" :key="topic.id">
                 <HelpLink :page="topic.page" :anchor="topic.anchor" :label="topic.title" icon="help" />
-                <SettingsAssistantLink :to="target(topic.section)" :after-navigation="afterNavigation">
+                <SettingsAssistantLink v-if="!browse && topic.section" :to="target(topic.section)" :after-navigation="afterNavigation">
                   打开{{ pages.get(topic.section) }}<AppIcon name="chevron-right" :size="13" />
                 </SettingsAssistantLink>
               </li>
@@ -70,7 +70,7 @@
         <AssistantOnlineDiagnosis v-if="activeDiagnosis === turn.id && !turn.error"
           :ref="el => { diagnosisCard = el }" :question="turn.question" :template-id="turn.diagnosisTemplate"
           :context="turnContext" :needs-unlock="needsDiagnosisUnlock" :access="onlineSources"
-          @busy="setApplying" @summary="turn.diagnosisAnswer = $event" @unlock="emit('unlock-diagnosis', $event)" @replay="emit('replay', $event)" />
+          @busy="setApplying" @summary="turn.diagnosisSummary = $event" @unlock="emit('unlock-diagnosis', $event)" @replay="emit('replay', $event)" />
         <AssistantSourceMigration v-else-if="!browse && turn.suggestion?.kind === 'online_source' && i === conversation.length - 1"
           :suggestion="turn.suggestion" :access="onlineSources" @busy="setApplying" />
         <SettingsAssistantSuggestion v-else-if="!browse && turn.suggestion && i === conversation.length - 1"
@@ -83,7 +83,7 @@
     <template #footer>
       <form class="assistant-form assistant-footer-control" @submit.prevent="ask">
         <input :id="browse ? 'assistant-question' : 'settings-question'" ref="input" v-model="question" type="text" autocomplete="off" maxlength="500"
-          :aria-label="turns.length ? '继续追问' : browse ? '向小映提问' : '设置问题'" :placeholder="asking ? '等待助手回复…' : turns.length ? '继续追问…' : '输入你的问题…'"
+          :aria-label="turns.length ? '继续追问' : browse ? '向小映提问' : '设置问题'" :placeholder="asking ? '等待助手回复…' : turns.length ? '继续追问…' : '问用法，或描述遇到的问题…'"
           :disabled="applying || asking" :aria-describedby="panelId + '-info'" @keydown.enter="guardComposition" />
         <JzButton type="submit" class="assistant-send" icon-only icon="arrow-up" variant="primary" aria-label="发送" title="发送"
           :disabled="!question.trim() || applying || asking" />
@@ -121,18 +121,19 @@ const turns = defineModel('history', { type: Array, default: () => [] })
 const browse = computed(() => !!props.channel)
 const panelId = computed(() => browse.value ? 'assistant-page-panel' : 'settings-assistant-panel')
 const privacyText = computed(() => {
-  if (!browse.value) return '常见问候和表演由小映在本地回应。需要模型回答时，会发送问题、近期对话、当前分区和相关手册摘录。密钥、令牌和媒体路径请在原设置表单填写。'
-  if (props.viewingMode !== 'normal') return '当前观看模式使用本地回答。小映可以回应常见问候、做动作，也可以介绍本页用法。'
-  return '问候和常见表演由小映在本地回应。需要模型回答时，会发送你的问题、近期对话、当前频道和相关手册内容。'
+  if (browse.value && props.viewingMode !== 'normal') return '当前观看模式使用本地回答。小映可以回应常见问候、做动作，也可以介绍本页用法。'
+  const scope = browse.value ? '当前频道' : '当前分区'
+  return `常见问候和表演由小映在本地回应。需要模型回答时，会发送问题、近期对话、${scope}和相关手册内容。在线诊断只在后续对话中提供结果分类。请省略密钥、地址和文件路径。`
 })
 const pages = new Map([...SETTINGS_PAGES, ...SETTINGS_TASK_PAGES].map(page => [page.id, page.label]))
 const target = sec => ({ path: '/settings', query: { sec } })
 const question = ref(''), latest = ref(null), input = ref(null), panel = ref(null)
 const examples = computed(() => props.section === 'sec-online' ? ['为什么在线资源无法播放了？', '帮我更新量子资源接口', '去哪里找视频源？']
-  : ['怎么调整匹配优先级？', '帮我把字体调大一点'])
+  : ['扫描后找不到电影怎么办？', '怎么调整匹配优先级？', '帮我把字体调大一点'])
 const reactions = new Set(['wave', 'smile', 'cry', 'dance'])
 const thread = ref(null), showPageTips = ref(false)
 const activeDiagnosis = ref(null), diagnosisCard = ref(null), turnContext = ref(null)
+const noDiagnosis = '未获得在线诊断结果。'
 let resumingDiagnosis = false
 const transient = ref(null)
 const conversation = computed(() => transient.value ? [...turns.value, transient.value] : turns.value)
@@ -154,7 +155,7 @@ watch(() => arrivingId.value !== null ? (turns.value.at(-1)?.reaction || 'reply'
   motion => emit('motion', motion))
 const readiness = ref('loading'), configError = ref('')
 const setupNotice = computed(() => ({
-  disabled: '智能辅助尚未启用。你可以直接打招呼、请我做动作，或问本版手册里的设置。',
+  disabled: '智能辅助尚未启用。小映可以查本地手册，帮你排查播放卡顿、扫描不到影片等常见问题。',
   missing: '当前模型服务还缺少 API Key。小映可以先用本地手册回答设置问题。',
   invalid: '已保存的模型配置无效。小映可以先用本地手册回答设置问题。',
 }[readiness.value]))
@@ -288,7 +289,10 @@ async function ask(resume = false) {
       const body = thread.value?.parentElement
       if (!request.signal.aborted && body) body.scrollTop = body.scrollHeight
     })
-    const history = turns.value.slice(-4).map(({ question, answer }) => ({ question, answer }))
+    // Even the original diagnosis question can contain a private source name.
+    const history = turns.value.slice(-4).map(turn => turn.diagnosis
+      ? { question: '在线播放遇到问题。', answer: turn.diagnosisSummary?.history || noDiagnosis }
+      : { question: turn.question, answer: turn.answer })
     const context = browse.value ? { channel: props.channel } : { section: props.section }
     const result = await api(browse.value ? '/api/ai/assistant' : '/api/ai/settings-assistant', {
       method: 'POST', signal: request.signal,
@@ -307,7 +311,8 @@ async function ask(resume = false) {
     turns.value = [...turns.value, { id: transient.value.id, question: text, answer: result.answer, mode: result.mode, reaction,
       diagnosis, diagnosisTemplate: diagnosis ? result.diagnosis_template_id : undefined,
       reviewSource: !diagnosis && browse.value && props.viewingMode === 'normal' && result.mode === 'local' && result.open_settings === 'online_source',
-      topics: social || browse.value ? [] : result.topics.filter(topic => pages.has(topic.section)),
+      topics: social || !Array.isArray(result.topics) ? [] : result.topics.filter(topic =>
+        /^user-guide\/[a-z-]+$/.test(topic?.page) && (topic.section === null || pages.has(topic.section))),
       localSourceChange, suggestion: !diagnosis && (localSourceChange || modelSuggestion) ? result.suggestion : null }]
     arrivingId.value = transient.value.id
     arrivalTimer = setTimeout(endArrival, reaction ? 2000 : 1200)

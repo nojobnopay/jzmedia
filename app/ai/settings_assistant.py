@@ -1,16 +1,17 @@
 """Small talk with 小映 and read-only guidance grounded in the bundled manual."""
-from functools import lru_cache
-import json
-from pathlib import Path
 import re
 from typing import Literal
 
 from pydantic import Field, model_validator
 
 from ..metadata.chain import KNOWN_PROVIDERS
-from .assistant_common import UNVERIFIED_LINK, Answer, Question, StrictModel, Turn, contains_private_text, public_history
+from .assistant_common import (
+    ANSWER_GUIDANCE, UNVERIFIED_LINK, Answer, Question, StrictModel, Turn, contains_private_text, public_history,
+)
+from .assistant_manual import fit_history, manual as _manual, rank, references, relevant_topics, topic as _topic
 from .assistant_persona import ENCORE_QUESTION, ENCORES, Reaction, social_intent, stage_cue
-from .client import MAX_INPUT_BYTES, AiUnavailable, call_json, discard_cached
+from .assistant_support import advise, problem_report
+from .client import AiUnavailable, call_json, discard_cached
 from .online_source_intent import diagnosis_intent, online_source_request
 
 
@@ -70,8 +71,13 @@ class SocialReply(StrictModel):
     suggestion: None = None
 
 
-_INDEX = Path(__file__).resolve().parents[2] / "docs" / "settings-assistant-topics.json"
-_PUBLIC = ("id", "title", "page", "anchor", "section")
+class GeneralReply(StrictModel):
+    mode: Literal["general"]
+    answer: Answer
+    topics: list[str] = Field(default_factory=list, max_length=0)
+    suggestion: None = None
+
+
 _INSTRUCTION = """你叫“小映”，是 jzmedia 的小放映机。用户正在设置页和你交谈。用自然的中文对话。你亲切、有点俏皮，
 偶尔用一句放映室的小比喻；遇到设置问题就直截了当，说明步骤和影响。结合提供的最近对话回答，
 不要编造以前的交情、用户资料或在屏幕外做过的事。
@@ -80,10 +86,12 @@ _INSTRUCTION = """你叫“小映”，是 jzmedia 的小放映机。用户正�
 若对方难过，先倾听；只有对方想看表演时才哭或跳舞。动作限于小放映机的视觉表演，
 用 {"mode":"social","answer":"纯文本回复","reaction":"wave","topics":[],"suggestion":null}；
 reaction 可为 wave（招手）、smile（笑）、cry（哭）、dance（跳舞）或 null。没有合适动作时用 null。
-设置问题只依据给出的本版本手册摘录；输出 {"mode":"settings","answer":"分步的纯文本说明","topics":["引用的主题 id"],"suggestion":null}。
+""" + ANSWER_GUIDANCE + """
+一般问答和不涉及具体功能的分析用 {"mode":"general","answer":"纯文本回答","topics":[],"suggestion":null}。
+设置和功能问题只依据给出的本版本手册摘录。排障参考可用于分析，但不能视作实测结果。输出 {"mode":"settings","answer":"分步的纯文本说明","topics":["引用的主题 id"],"suggestion":null}。
 引用 1 至 3 个提供的主题 id。链接和设置入口由程序生成，正文不写 URL、Markdown 链接或命令。
 资料不足时说明手册未覆盖或提出一个澄清问题。不能声称已经修改配置，不要询问凭据。
-只有用户明确要求帮忙修改时才生成一项 suggestion；询问方法、原因、效果时只回答。
+只有用户本轮明确要求帮忙修改时才生成一项 suggestion。排障、询问方法、原因、效果时只回答。
 可建议指定视频库的匹配来源（不选择库、不生成库名或 ID），结构为
 {"kind":"matching","operation":"prioritize","providers":["tmdb"]}。
 prioritize 表示把指定来源前移并保留其余来源；仅在用户明确指定完整列表时可用 set。
@@ -106,48 +114,17 @@ _CHANGE = re.compile(
 )
 
 
-@lru_cache(maxsize=1)
-def _manual():
-    return json.loads(_INDEX.read_text(encoding="utf-8"))
-
-
-def _score(topic, text):
-    # Long phrases carry more information than generic terms like “设置”.
-    return sum(min(len(word), 10) for word in {topic["title"], *topic["keywords"]}
-               if word and word.casefold() in text)
-
-
-def _rank(text):
-    scores = [(score, t) for t in _manual() if (score := _score(t, text)) > 0]
-    return [t for _, t in sorted(scores, key=lambda item: -item[0])]
-
-
-def _candidates(body):
-    question = body.question.casefold()
-    hits = _rank(question)
-    if not hits:
-        for turn in reversed(body.history):
-            hits = _rank(turn.question.casefold()) or _rank(turn.answer.casefold())
-            if hits:
-                break
-    if hits:
-        return hits[:4], True
-    section = [t for t in _manual() if t["section"] == body.section]
-    return section[:3] or [_topic("overview")], False
-
-
-def _topic(topic_id):
-    return next(t for t in _manual() if t["id"] == topic_id)
-
-
 def _response(answer, topics, suggestion=None, mode="local"):
-    return {"answer": answer, "topics": [{key: t[key] for key in _PUBLIC} for t in topics],
+    return {"answer": answer, "topics": references(topics),
             "suggestion": suggestion, "mode": mode}
 
 
-def _local(topics, reason, *, identified, setup=False):
+def _local(topics, reason, *, identified, setup=False, advice=None):
     # A local turn can be included verbatim in the next request's bounded history.
-    if identified:
+    if advice:
+        topics = topics[:1]
+        answer = f"{reason}\n\n{advice.text}"
+    elif identified:
         answer = f"{reason}\n\n{topics[0]['excerpt']}"
     else:
         answer = reason + "\n\n未能定位到具体设置。可打开下方手册按分区浏览，或补充功能名，如“字体”“匹配规则”“连接媒体库”。"
@@ -171,33 +148,42 @@ def reply(body: SettingsQuestion):
         if cue:
             answer, reaction = cue
             return SocialReply(mode="social", answer=answer, reaction=reaction).model_dump()
-    topics, identified = _candidates(body)
+    advice = None if private else advise(body, online=body.section == "sec-online")
+    topics = relevant_topics(body, advice)
+    identified = bool(topics)
+    if not topics:
+        topics = [t for t in _manual() if t["section"] == body.section][:3] or [_topic("overview")]
     if private:
         return _local(topics, "对话可能含凭据、地址或路径，本次仅查询本地手册。请在对应设置表单填写具体值。",
                       identified=identified)
     # Even a question with no literal keyword can refer to any setting.
-    # Include every title and opening paragraph, with the full excerpt for the
+    # Include every title and a short preview, with the full excerpt for the
     # most relevant topics. All content is from the release, never live settings.
     candidates = {t["id"]: t for t in _manual()}
     selected = {t["id"] for t in topics}
     manual = [{"id": t["id"], "title": t["title"],
-               "excerpt": t["excerpt"] if t["id"] in selected else t["excerpt"].split("。", 1)[0] + "。"}
+               "excerpt": t["excerpt"] if t["id"] in selected else t["excerpt"].split("。", 1)[0][:48]}
               for t in _manual()]
     payload = {"question": body.question, "history": public_history(body.history),
                "section": body.section if any(t["section"] == body.section for t in _manual()) else "",
                "manual": manual}
-    while payload["history"] and (len(json.dumps(payload, ensure_ascii=False).encode()) +
-                                  len(_INSTRUCTION.encode()) > MAX_INPUT_BYTES):
-        payload["history"].pop(0)
+    if advice:
+        payload["guide"] = advice.text
+    fit_history(payload, _INSTRUCTION)
     task = "settings_assistant"
     try:
         raw = call_json(task, payload, _INSTRUCTION)
+        if isinstance(raw, dict) and raw.get("mode") == "general":
+            general = GeneralReply.model_validate(raw)
+            if UNVERIFIED_LINK.search(general.answer):
+                raise ValueError("unverified reference")
+            return _response(general.answer, [], mode="ai")
         if isinstance(raw, dict) and raw.get("mode") == "social":
             social = SocialReply.model_validate(raw)
             if UNVERIFIED_LINK.search(social.answer):
                 raise ValueError("unverified reference")
-            if _CHANGE.search(body.question) and (_GUIDE_ONLY.search(body.question) or any(
-                    t["id"] not in {"assistant", "overview"} for t in _rank(body.question.casefold()))):
+            if advice or (_CHANGE.search(body.question) and (_GUIDE_ONLY.search(body.question) or any(
+                    t["id"] not in {"assistant", "overview"} for t in rank(body.question)))):
                 raise ValueError("invalid social response to this question")
             # A previous performance may still be in history several turns
             # later. Only the immediate, identified cue can be replayed.
@@ -214,12 +200,13 @@ def reply(body: SettingsQuestion):
         reason = {"disabled": "智能辅助尚未启用。", "not_configured": "尚未配置模型凭据。",
                   "daily_limit": "今日模型调用次数已达上限。", "timeout": "模型响应超时。"
                   }.get(exc.code, "模型暂时无法提供回答。")
-        return _local(topics, reason + "以下为本版本手册说明。", identified=identified,
+        return _local(topics, reason + "以下为本版本手册说明。", identified=identified, advice=advice,
                       setup=exc.code in ("disabled", "not_configured", "invalid_config", "invalid_credentials"))
     except ValueError:
         discard_cached(task, payload, _INSTRUCTION)
-        return _local(topics, "模型答复未通过设置校验，以下为本版本手册说明。", identified=identified)
-    if _GUIDE_ONLY.search(body.question) or (not identified and not _CHANGE.search(body.question)):
+        return _local(topics, "模型答复未通过设置校验，以下为本版本手册说明。", identified=identified, advice=advice)
+    if (advice or problem_report(body.question) or _GUIDE_ONLY.search(body.question)
+            or (not identified and not _CHANGE.search(body.question))):
         suggestion = None
     return _response(result.answer, [candidates[key] for key in dict.fromkeys(result.topics)],
                      suggestion.model_dump(exclude_none=True) if suggestion else None, "ai")

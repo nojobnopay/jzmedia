@@ -333,7 +333,7 @@ test('a source change card works locally with AI disabled; an AI-generated sourc
 const diagnosisSource = { id: 'src_a', name: '家庭来源', api_base_url: 'https://old.example/vod' }
 const otherSource = { id: 'src_b', name: '另一个来源', api_base_url: 'https://other.example/vod' }
 const details = { source_id: diagnosisSource.id, item_id: 'itm_a', external_id: '67', episode_id: 'ep_a', line_id: 'ln_a', error_code: 'http_403', cache_only: false }
-const report = { answer: '旧目录两次访问失败，候选接口可以读取原线路。', evidence: [
+const report = { status: 'update_available', answer: '旧目录两次访问失败，候选接口可以读取原线路。', evidence: [
   { tool: 'current_catalogue', label: '原目录', outcome: 'failed', detail: 'HTTP 403' },
   { tool: 'operator_directory', label: '运营方公告', outcome: 'ok', page_url: 'https://example.com/published' },
 ], proposal: { kind: 'api', id: 'p1', old_url: diagnosisSource.api_base_url, new_url: 'https://new.example/vod', changes: [
@@ -384,11 +384,16 @@ test('browsing uses the active episode, one text confirmation and readback; repl
   assert.deepEqual(ui.posts('/confirm').map(row => row.body), [{}])
   assert.equal(ui.posts('/api/ai/assistant').length, 1)
   assert.ok(ui.button('新对话').props.disabled)
-  write.resolve({ status: 'applied', answer: '已保存并复测目录', evidence: [] }); await flush()
+  write.resolve({ status: 'applied', answer: '已保存并复测目录', verification_status: 'healthy',
+    evidence: [{ tool: 'probe_media', outcome: 'ok', detail: '复测详情' }] }); await flush()
   assert.match(ui.text(), /已保存并复测/)
   assert.equal(ui.calls.filter(call => call.path === '/api/online/sources').length, 2)
   assert.equal(replay, 0)
   await ui.button('重新播放').props.onClick(); assert.equal(replay, 1)
+  await ui.ask('新话题')
+  assert.deepEqual(ui.posts('/api/ai/assistant').at(-1).body.history, [
+    { question: '在线播放遇到问题。', answer: '修改已保存。服务器已读到媒体样本，设备播放仍需验证。' },
+  ])
 })
 
 test('named operators and manual source selection do not carry another source’s episode identifiers', async t => {
@@ -404,6 +409,43 @@ test('named operators and manual source selection do not carry another source’
   await ui.ask('取消'); await ui.ask('同意'); await flush()
   assert.equal(ui.posts('/confirm').length, 0)
   assert.equal(ui.posts('/api/ai/settings-assistant').length, 1)
+  await ui.ask('新话题')
+  assert.deepEqual(ui.posts('/api/ai/settings-assistant').at(-1).body.history, [
+    { question: '在线播放遇到问题。', answer: '已取消诊断。' },
+  ])
+})
+
+test('diagnosis follow-ups retain a fixed category without the question, private details or dormant proposal', async t => {
+  const ui = await diagnoseChat(t, { opts: { channel: undefined, section: 'sec-online' } })
+  await ui.ask('为什么家庭来源无法播放？'); await flush()
+  await ui.ask('新话题'); await flush()
+  assert.ok(ui.text().includes(report.answer))
+  assert.deepEqual(ui.posts('/api/ai/settings-assistant').at(-1).body.history, [
+    { question: '在线播放遇到问题。', answer: '原目录检查失败，找到了可用的候选接口。' },
+  ])
+  assert.equal(ui.posts('/confirm').length, 0)
+  assert.equal(ui.button('同意修改'), undefined)
+})
+
+test('failed or unfinished rechecks cannot reuse the previous source’s diagnosis', async t => {
+  for (const failed of [false, true]) {
+    const delayed = deferred()
+    const ui = await diagnoseChat(t, { items: [diagnosisSource, otherSource], diagnose: body => {
+      if (body.episode_id) return report
+      if (failed) throw new Error('private failure')
+      return delayed.promise
+    } })
+    await ui.ask(diagnosisQuestion); await flush()
+    assert.ok(ui.button('同意修改'))
+    ui.find(el => el.props.id === 'assistant-diagnosis-source').props['onUpdate:modelValue'](otherSource.id)
+    await flush()
+    await ui.ask('新话题'); await flush()
+    delayed.resolve(report); await flush()
+    assert.deepEqual(ui.posts('/api/ai/assistant').at(-1).body.history, [
+      { question: '在线播放遇到问题。', answer: '未获得在线诊断结果。' },
+    ])
+    assert.equal(ui.text().includes(report.answer), false)
+  }
 })
 
 test('explicit direct comparison can produce a media-only proposal, and conflicts require fresh diagnosis', async t => {

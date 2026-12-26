@@ -84,13 +84,36 @@ function checkTime(value) {
   const date = new Date(typeof value === 'number' ? value * 1000 : value)
   return Number.isFinite(date.getTime()) ? date.toLocaleString() : ''
 }
+// Only fixed categories belong in a later chat request. Keep diagnostic text,
+// hostnames, source details and verification receipts in the local display.
+function outcomeSummary(status, evidence) {
+  const has = (tool, outcome) => Array.isArray(evidence) && evidence.some(row => row?.tool === tool && row.outcome === outcome)
+  switch (status) {
+    case 'healthy': return has('probe_media', 'ok') ? '服务器已读到媒体样本，设备播放仍需验证。' : '目录可读，尚未确认设备能否播放。'
+    case 'device_problem': return '服务器已读到媒体样本，播放器报告设备解码失败。'
+    case 'media_problem': return '目录可读，节目详情或播放线路检查失败。'
+    case 'media_route_available': return '代理取流失败，临时直连读到了媒体样本。'
+    case 'update_available': return '原目录检查失败，找到了可用的候选接口。'
+    case 'disabled': return '在线资源功能或当前来源已停用。'
+    case 'pending': return '尚未获得复测结果。'
+    case 'inconclusive':
+      if (has('playback_context', 'unknown')) return '这次播放涉及本地缓存，故障原因尚未确定。'
+      if (has('current_catalogue', 'failed') && !has('retry_catalogue', 'ok')) return '当前目录检查失败，故障原因尚未确定。'
+  }
+  return '暂时无法确定故障原因。'
+}
+function summarize(history, display = history) {
+  emit('summary', { history, display })
+}
 function resetResult() {
   clearTimeout(expiry)
   report.value = null; proposal.value = null; applied.value = false; notice.value = ''; error.value = ''
+  emit('summary', null)
 }
 function expire() {
   proposal.value = null
   notice.value = '这份方案已过期，请重新诊断再确认。'
+  summarize('诊断方案已过期。', notice.value)
 }
 async function load() {
   if (props.needsUnlock) return
@@ -137,12 +160,12 @@ async function diagnose(compareDirect = false) {
     })
     if (control.signal.aborted) return
     if (typeof result?.answer !== 'string' || !Array.isArray(result.evidence)) throw new Error()
-    report.value = result
-    emit('summary', result.answer)
     const p = result.proposal
+    if (p && (!p.id || !['api', 'media_direct'].includes(p.kind || 'api') ||
+      p.kind !== 'media_direct' && (!p.old_url || !p.new_url) || !Number.isFinite(p.expires_at))) throw new Error()
+    report.value = result
+    summarize(outcomeSummary(result.status, result.evidence), result.answer)
     if (!p) return
-    if (!p.id || !['api', 'media_direct'].includes(p.kind || 'api') ||
-      p.kind !== 'media_direct' && (!p.old_url || !p.new_url) || !Number.isFinite(p.expires_at)) throw new Error()
     const remaining = p.expires_at * 1000 - Date.now()
     if (remaining <= 0) expire()
     else { proposal.value = p; expiry = setTimeout(expire, Math.min(remaining, 2147483647)) }
@@ -166,7 +189,7 @@ async function confirm() {
     if (disposed) return
     if (result?.status !== 'applied' || typeof result.answer !== 'string') throw new Error()
     proposal.value = null; report.value = result; applied.value = true
-    emit('summary', result.answer)
+    summarize('修改已保存。' + outcomeSummary(result.verification_status, result.evidence), result.answer)
     try {
       const list = await api('/api/online/sources', { cache: 'no-store' })
       if (disposed) return
@@ -179,6 +202,7 @@ async function confirm() {
     if (disposed) return
     proposal.value = null
     error.value = failure.status === 409 ? '来源配置或方案已变化，请重新诊断后确认。' : '保存结果尚未确认，请重新诊断以核对当前配置。'
+    summarize('诊断方案的保存结果未确认。', error.value)
   } finally {
     saving.value = false; props.access?.setBusy(false); emit('busy', false)
   }
@@ -187,7 +211,7 @@ function cancel() {
   if (saving.value) return
   request?.abort(); clearTimeout(expiry); resetResult()
   cancelled.value = true; checking.value = false; loading.value = false
-  emit('summary', '已取消诊断。')
+  summarize('已取消诊断。')
 }
 function handleReply(agree) {
   if (!agree) cancel()

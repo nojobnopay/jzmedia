@@ -163,6 +163,10 @@ async function mockApi(route) {
     if (body.channel === 'online' && body.question === onlineDiagnosisQuestion) {
       return response(route, { mode: 'local', answer: '我来检查来源和播放线路。', reaction: null, diagnose_online: true })
     }
+    if (body.question === '本地电影播放很卡怎么办？') {
+      return response(route, { mode: 'local', answer: '请在更多选项里查看播放信息。', reaction: null,
+        topics: assistantTopics.filter(topic => ['buffering', 'cache'].includes(topic.id)) })
+    }
     const social = socialExamples.find(item => item.question === body.question)
     return response(route, social
       ? { mode: 'social', answer: social.answer, reaction: social.reaction }
@@ -251,7 +255,8 @@ async function mockApi(route) {
   if (key === '/api/online/sources' && method === 'GET') return response(route, { items: onlineSources })
   if (key === `/api/online/sources/${onlineSources[0].id}/diagnosis` && method === 'POST') {
     assert.equal(body.question, onlineDiagnosisQuestion)
-    return response(route, { answer: onlineDiagnosisAnswer, evidence: [] })
+    return response(route, { status: 'healthy', answer: onlineDiagnosisAnswer,
+      evidence: [{ tool: 'current_catalogue', outcome: 'ok', label: '当前目录', detail: 'private.example' }] })
   }
   if (key === '/api/online/catalog/health') return response(route, { purposes: {} })
   if (key === '/api/online/state/library') return response(route, { items: [], offset: 0, total: 0, scope_token: 'a'.repeat(64) })
@@ -686,10 +691,23 @@ async function checkAssistantSearch(go) {
       const onlineUrl = page.url()
       await send(onlineDiagnosisQuestion)
       await chat.getByRole('region', { name: '在线资源诊断' }).getByText(onlineDiagnosisAnswer, { exact: true }).waitFor()
+      const followup = '那下一步该查什么？'
+      await send(followup)
+      await chat.getByText('模拟回答：' + followup, { exact: true }).waitFor()
+      assert.deepEqual(requests.findLast(r => r.path === browseAssistantEndpoint).body.history.at(-1),
+        { question: '在线播放遇到问题。', answer: '目录可读，尚未确认设备能否播放。' })
+      await chat.getByText(onlineDiagnosisAnswer, { exact: true }).waitFor()
       assert.equal(paid().length, beforeDiagnosis, 'Playback diagnosis keeps using the diagnosis workflow')
       assert.equal(page.url(), onlineUrl)
       assert.equal(await results.isVisible(), false)
     }
+    await send('本地电影播放很卡怎么办？')
+    const reply = chat.locator('.assistant-turn').last()
+    const help = reply.getByRole('link', { name: /排查卡顿/ })
+    await help.waitFor()
+    assert.equal(decodeURIComponent(await help.getAttribute('href')), '/help/user-guide/troubleshooting.html#播放卡顿或-cpu-占用高')
+    assert.equal(await reply.getByRole('link').count(), 2, 'Browsing only offers the two manual links, no settings action')
+    assert.ok(await reply.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
     const count = paid().length
     await send(assistantSearchQuestion)
     await results.getByRole('link', { name: '远山来信' }).waitFor()
@@ -744,7 +762,7 @@ async function compareAssistantPanels(go) {
       const panel = page.getByRole(role, { name: isSettings ? '设置助手' : '小映', exact: true })
       await panel.getByRole('heading', { name: '小映', exact: true }).waitFor()
       await panel.getByRole('group', { name: '小映回复' }).first().waitFor()
-      await panel.getByText(isSettings ? /片场的小放映机/ : /描述你记得的情节/).waitFor()
+      await panel.getByText(isSettings ? /我帮你一起排查/ : /描述你记得的情节/).waitFor()
       const dock = panel.getByRole('combobox', { name: '停靠位置' })
       assert.equal(await dock.inputValue(), 'top-right')
       const appearance = await panelAppearance(panel)
