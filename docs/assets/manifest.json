@@ -1709,10 +1709,10 @@
       "file": "screenshots/person.webp",
       "page": "user-guide/collections.md",
       "scene": "虚构人物简介、参演与执导作品",
-      "verified_at": "2026-11-10",
-      "app_version": "0.40.3",
-      "source_commit": "ceeba1d",
-      "source_state": "当前工作区文档素材核对；源代码哈希 190df97f8cd1a49bd96e1cdb46c8e1caa795e7bce7a8a04a8cfeac59d3eae1b8",
+      "verified_at": "2026-12-26",
+      "app_version": "0.49.2",
+      "source_commit": "45afd9e",
+      "source_state": "当前工作区文档素材核对；源代码哈希 935d6812c8c3148f77cbc6cc7c1b4f84173b6604a69733b780164e6298e4c54b",
       "source": "真实 Vue 界面与全模拟 API；虚构影片及 AI 生成的原创电影海报、剧照与虚构人物肖像，不连接真实媒体、数据库或外网",
       "viewport": {
         "width": 1440,
@@ -1720,13 +1720,13 @@
         "device_scale_factor": 1
       },
       "capture_mode": "full-page",
-      "recording_script": "node scripts/ui_visual_review.mjs --capture-docs",
+      "recording_script": "node scripts/ui_visual_review.mjs --capture-docs --only person",
       "fixtures": "scripts/fixtures/uiReviewData.mjs + design/demo-artwork/manifest.json",
-      "fixture_sha256": "952866ff86d75c3c262ded0a9a658f1b7abca3e64bc24d9f8fa40bcdc81ba621",
+      "fixture_sha256": "b3d9afc774cc99f4004e172ebc4a2382553773239267d002f62d8c95d5286a95",
       "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
       "format": "WebP q86",
-      "bytes": 80374,
-      "sha256": "690d3c5bf40aaab35e7ce73099500b629aec1396613a92b47ab9cc8595ce03b5"
+      "bytes": 116994,
+      "sha256": "4c45dd0496c6091617fabfeebaca11b8d89c2c6b17c4c1dd01b39069f32d066d"
     },
     {
       "file": "screenshots/scan-review.webp",
@@ -2383,10 +2383,10 @@
       "file": "screenshots/movie-library.webp",
       "page": "user-guide/find-movies.md",
       "scene": "桌面主视觉、精确续播与海报墙",
-      "verified_at": "2026-12-12",
-      "app_version": "0.45.2",
-      "source_commit": "ff26b91",
-      "source_state": "当前工作区文档素材核对；源代码哈希 96b2b1b7fc9ea70f2decb0da764ec8320dceddd7f4592a8605fe8e126b7dc909",
+      "verified_at": "2026-12-26",
+      "app_version": "0.49.2",
+      "source_commit": "45afd9e",
+      "source_state": "当前工作区文档素材核对；源代码哈希 1b39789e3619330e422fa80df7c2747c494d5b4c97f0dfee663e66b6ada01f09",
       "source": "真实 Vue 界面与全模拟 API；虚构影片及 AI 生成的原创电影海报、剧照与虚构人物肖像，不连接真实媒体、数据库或外网",
       "viewport": {
         "width": 1440,
@@ -2399,8 +2399,8 @@
       "fixture_sha256": "b3d9afc774cc99f4004e172ebc4a2382553773239267d002f62d8c95d5286a95",
       "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
       "format": "WebP q86",
-      "bytes": 185412,
-      "sha256": "85122e0b0db78b179425315d7fc9b2f60fb14d54a64d5d2c103ecd89d3623e75"
+      "bytes": 186512,
+      "sha256": "b9458e488feeece9fdcfe47c24f9b6ef290ab606e66e92c685c0368e51baf56b"
     },
     {
       "file": "screenshots/movie-filters.webp",
@@ -2590,10 +2590,10 @@
       "file": "screenshots/movie-multiselect.webp",
       "page": "user-guide/collections.md",
       "scene": "电影海报多选与批量操作浮条",
-      "verified_at": "2026-12-12",
-      "app_version": "0.45.2",
-      "source_commit": "ff26b91",
-      "source_state": "当前工作区文档素材核对；源代码哈希 96b2b1b7fc9ea70f2decb0da764ec8320dceddd7f4592a8605fe8e126b7dc909",
+      "verified_at": "2026-12-26",
+      "app_version": "0.49.2",
+      "source_commit": "45afd9e",
+      "source_state": "当前工作区文档素材核对；源代码哈希 1b39789e3619330e422fa80df7c2747c494d5b4c97f0dfee663e66b6ada01f09",
       "source": "真实 Vue 界面与全模拟 API；虚构影片及 AI 生成的原创电影海报、剧照与虚构人物肖像，不连接真实媒体、数据库或外网",
       "viewport": {
         "width": 1440,
@@ -2606,8 +2606,8 @@
       "fixture_sha256": "b3d9afc774cc99f4004e172ebc4a2382553773239267d002f62d8c95d5286a95",
       "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
       "format": "WebP q86",
-      "bytes": 246504,
-      "sha256": "8514df7cf83fcd341e9e869310e92a905bdebd6abe6474f5633edb4bf5a844ba"
+      "bytes": 241266,
+      "sha256": "c777b2db0d302f8b015471b93e3067a01688b5f6d96955dc23e0d5e0339f268e"
     },
     {
       "file": "screenshots/online-browse.webp",

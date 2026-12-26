@@ -72,7 +72,7 @@
     <JzButton v-if="!isChildren && appliedQuery" icon="ai" @click="setAiOpen(true)">用智能搜索找片</JzButton>
   </EmptyState>
 
-  <div class="grid" :class="{ 'single-result': singleResult }" :aria-busy="loading">
+  <div class="grid poster-wall" :class="{ 'single-result': singleResult }" :aria-busy="loading" @keydown="movePosterFocus">
     <router-link v-for="s in items" :key="s.id" :to="'/tv/' + s.id" :data-browse-id="s.id" class="card show-card" :aria-label="'查看 ' + s.title + ' 详情'">
       <div class="poster-wrap">
         <WallPoster :src="posterUrl(s.poster_path)" :title="s.title" />
@@ -124,6 +124,7 @@ import ScanAction from '../components/ScanAction.vue'
 import UploadDialog from '../components/UploadDialog.vue'
 
 import { browseKey, saveBrowse, readBrowse, captureAnchor, restoreBrowsePosition } from '../browseHistory.js'
+import { movePosterFocus } from '../posterFocus.js'
 
 import { computed, onMounted, onUnmounted, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'

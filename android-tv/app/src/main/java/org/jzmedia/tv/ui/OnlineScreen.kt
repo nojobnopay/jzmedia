@@ -3,23 +3,17 @@ package org.jzmedia.tv.ui
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,7 +27,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
@@ -62,15 +55,6 @@ import org.jzmedia.tv.data.onlineHostError
 import org.jzmedia.tv.playback.OnlinePlaybackRequest
 import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
-
-@Composable
-private fun <T> OnlinePosterRow(items: List<T>, columns: Int, card: @Composable RowScope.(T) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
-        items.forEach { card(it) }
-        repeat(columns - items.size) { Spacer(Modifier.weight(1f)) }
-    }
-}
 
 private enum class OnlinePicker(val returnKey: String) {
     Library("online:tab:more"), Source("online:source-button"), Category("online:root"),
@@ -826,12 +810,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
         state.year = year; state.yearInput = year
         search(selection = request, focusResults = false, returnFocus = returnKey)
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val columns = ((maxWidth.value - 16f) / (150f * fontScale + 16f)).toInt().coerceIn(1, 8)
-    SideEffect { state.resultColumns = columns }
-    LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    PosterList(list, { state.resultColumns = it }, showPosters = state.section == "search" || state.section == "cache") { columns ->
         item(key = "toolbar") {
             OnlineBrowseToolbar(state.section, searchMode,
                 enabled && !state.sourcesLoading && state.sourcesError.isBlank() && selectedSource != null,
@@ -893,11 +872,9 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                             }
                         }
                     }
-                    items(state.results?.items.orEmpty().chunked(columns), key = { "result-row:${it.first().externalId}" }) { row ->
-                        OnlinePosterRow(row, columns) { item ->
-                            OnlineCatalogCard(api, item, { openDetail(state.sourceId, item.externalId) },
-                                Modifier.weight(1f).onlineFocus("online:result:${item.externalId}"))
-                        }
+                    posterRows(state.results?.items.orEmpty(), columns, { "result-row:${it.externalId}" }) { _, item ->
+                        OnlineCatalogCard(api, item, { openDetail(state.sourceId, item.externalId) },
+                            Modifier.weight(1f).onlineFocus("online:result:${item.externalId}"))
                     }
                     progressive?.let { session -> item(key = "search-more") {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -945,11 +922,9 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 cache == null -> item { Status("正在读取本地缓存…", icon = "loading") }
                 !cache.enabled -> item { Status("在线点播已关闭，请先在网页启用。") }
                 cache.items.isEmpty() -> item { Status("还没有本地缓存，请在网页的电影或剧集详情中添加缓存。") }
-                else -> items(cache.items.chunked(columns), key = { "cache-row:${it.first().itemId}" }) { row ->
-                    OnlinePosterRow(row, columns) { item ->
-                        OnlineCacheCard(api, item, { openDetail(item.sourceId, "", cacheItemId = item.itemId) },
-                            Modifier.weight(1f).onlineFocus("online:cache:${item.itemId}"))
-                    }
+                else -> posterRows(cache.items, columns, { "cache-row:${it.itemId}" }) { _, item ->
+                    OnlineCacheCard(api, item, { openDetail(item.sourceId, "", cacheItemId = item.itemId) },
+                        Modifier.weight(1f).onlineFocus("online:cache:${item.itemId}"))
                 }
             }
         } else {
@@ -994,7 +969,6 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 }
             } }
         }
-    }
     }
     when (picker) {
         OnlinePicker.Library -> ChoiceDialog("更多", onlineLibrarySections,

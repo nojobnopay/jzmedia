@@ -506,6 +506,7 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
             "discovery" -> "discovery:input"
             "home", "movies", "shows", "collections", "online" -> "nav:${route.kind}"
             "watchlist" -> "watchlist:start"
+            "actor-works" -> "work:first"
             "movie", "show", "season", "episode", "collection" -> "detail:primary"
             "libraries" -> "library:0"
             "settings" -> if (server.viewing != null) "settings:viewing" else "settings:connection"

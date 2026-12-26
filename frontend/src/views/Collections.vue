@@ -15,7 +15,7 @@
       <JzButton icon="search" v-if="loadedQuery" @click="clearSearch">清除搜索</JzButton>
       <JzButton icon="plus" v-else-if="!isChildren" variant="primary" @click="createOpen = true">新建合集</JzButton>
     </EmptyState>
-    <div v-else class="grid collections-grid">
+    <div v-else class="grid poster-wall collections-grid" @keydown="movePosterFocus">
       <router-link v-for="c in items" :key="c.id" class="card collection-card" :to="'/c/' + c.id">
         <div class="poster-wrap"><img v-if="c.cover" :src="posterUrl(c.cover)" loading="lazy" alt="" /><ArtworkPlaceholder v-else class="cover-empty" kind="collection" :label="c.name" /></div>
         <div class="collection-card-body"><h2>{{ c.name }}</h2><span>{{ c.member_count }} 部影片</span></div>
@@ -59,6 +59,7 @@ import EmptyState from '../components/EmptyState.vue'
 import JzButton from '../components/JzButton.vue'
 import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import { api, posterUrl } from '../api.js'
+import { movePosterFocus } from '../posterFocus.js'
 import { currentMediaId, mediaParam, loadLibs, onLibChange } from '../libraries.js'
 import { usePolling } from '../usePolling.js'
 

@@ -19,11 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -347,7 +342,7 @@ fun BrowseScreen(api: JzApi, kind: String, library: Long, refresh: Int, memory: 
     val previousFocus = remember { FocusRequester() }
     val title = when (kind) { "movies" -> "电影"; "shows" -> "电视剧"; else -> "合集" }
     val filters = listOf(query, genre, region, year, decade, sort, order)
-    val gridState = rememberLazyGridState()
+    val gridState = rememberPosterGridState()
     LaunchedEffect(api, library, kind, page, filters, refresh, attempt) {
         data = null; error = ""
         try {
@@ -380,9 +375,9 @@ fun BrowseScreen(api: JzApi, kind: String, library: Long, refresh: Int, memory: 
         val savedIndex = rows.indexOfFirst { "card:${it.optLong("id")}" == memory.restoreKey }
         if (restoringCard && savedIndex >= 0 && !focusResults) {
             withFrameNanos { }
-            if (!memory.restored && gridState.layoutInfo.visibleItemsInfo.none { it.index == savedIndex }) gridState.scrollToItem(savedIndex)
+            if (!memory.restored) gridState.revealPoster(savedIndex)
         } else if (focusResults || restoringCard) {
-            if (rows.isNotEmpty()) gridState.scrollToItem(0)
+            if (rows.isNotEmpty()) gridState.list.scrollToItem(0)
             withFrameNanos { }
             val target = if (rows.isNotEmpty()) firstResult else if (page > 0) previousFocus else filterFocus
             if (target.requestFocus(FocusDirection.Enter)) memory.restored = true
@@ -390,13 +385,7 @@ fun BrowseScreen(api: JzApi, kind: String, library: Long, refresh: Int, memory: 
         }
     }
     fun turnPage(next: Int) { if (next != page) { data = null; error = ""; page = next; focusResults = true } }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            TvAction("搜索", { navigate(TvRoute("search", title = kind)) }, Modifier.focusMemory(memory, "search"), icon = "search")
-            TvAction("筛选", { filtering = true }, Modifier.focusMemory(memory, "filter", filterFocus), icon = "filter")
-            TvAction("刷新", { attempt++ }, Modifier.focusMemory(memory, "refresh"), icon = "refresh")
-        }
+    PosterGrid(gridState, rows.isNotEmpty(), header = {
         val periodLabel = when {
             year.isNotBlank() -> year
             decade.isNotBlank() -> "${decade}年代"
@@ -406,28 +395,38 @@ fun BrowseScreen(api: JzApi, kind: String, library: Long, refresh: Int, memory: 
             query.takeIf { it.isNotBlank() }?.let { "搜索：$it" },
             genre.ifBlank { null }, region.ifBlank { null }, periodLabel.ifBlank { null },
         )
-        val base = if (activeFilters.isEmpty()) "全部$title" else activeFilters.joinToString(" · ")
-        Text("$base · ${sortLabelFor(kind, sort)} · 第 ${page + 1} 页", color = Muted,
-            style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val summary = (activeFilters + sortLabelFor(kind, sort) + "第 ${page + 1} 页").joinToString(" · ")
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.headlineMedium, maxLines = 1)
+            Text(summary, Modifier.weight(1f), color = Muted, style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            TvAction("搜索", { navigate(TvRoute("search", title = kind)) }, Modifier.focusMemory(memory, "search"), icon = "search")
+            TvAction("筛选", { filtering = true }, Modifier.focusMemory(memory, "filter", filterFocus), icon = "filter")
+            TvAction("刷新", { attempt++ }, Modifier.focusMemory(memory, "refresh"), icon = "refresh")
+        }
+    }) { columns ->
         when {
-            error.isNotBlank() -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Status(error, icon = "error")
-                TvAction("重试", { focusResults = true; attempt++ }, Modifier.focusMemory(memory, "retry-browse", retryFocus), icon = "refresh")
-                if (page > 0) TvAction("返回上一页", { turnPage(page - 1) }, Modifier.focusMemory(memory, "previous", previousFocus), icon = "back")
+            error.isNotBlank() -> item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Status(error, icon = "error")
+                    TvAction("重试", { focusResults = true; attempt++ }, Modifier.focusMemory(memory, "retry-browse", retryFocus), icon = "refresh")
+                    if (page > 0) TvAction("返回上一页", { turnPage(page - 1) }, Modifier.focusMemory(memory, "previous", previousFocus), icon = "back")
+                }
             }
-            data == null -> Status("正在读取$title…", icon = "loading")
-            rows.isEmpty() -> {
-                Status(if (page > 0) "这一页已没有内容，请返回上一页。" else if (listOf(query, genre, region, year, decade).any { it.isNotBlank() }) "没有符合条件的$title，请调整搜索或筛选。" else "暂无$title，请先在网页端导入。")
-                if (page > 0) TvAction("返回上一页", { turnPage(page - 1) }, Modifier.focusMemory(memory, "previous", previousFocus), icon = "back")
+            data == null -> item { Status("正在读取$title…", icon = "loading") }
+            rows.isEmpty() -> item {
+                Column {
+                    Status(if (page > 0) "这一页已没有内容，请返回上一页。" else if (listOf(query, genre, region, year, decade).any { it.isNotBlank() }) "没有符合条件的$title，请调整搜索或筛选。" else "暂无$title，请先在网页端导入。")
+                    if (page > 0) TvAction("返回上一页", { turnPage(page - 1) }, Modifier.focusMemory(memory, "previous", previousFocus), icon = "back")
+                }
             }
-            else -> LazyVerticalGrid(state = gridState, columns = GridCells.Adaptive(150.dp), contentPadding = PaddingValues(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                itemsIndexed(rows, key = { _, row -> row.optLong("id") }) { index, row ->
+            else -> {
+                posterRows(rows, columns, { it.optLong("id") }) { index, row ->
                     MediaCard(api, row, { navigate(TvRoute(when (kind) { "movies" -> "movie"; "shows" -> "show"; else -> "collection" }, row.optLong("id"))) },
-                        Modifier.focusMemory(memory, "card:${row.optLong("id")}", if (index == 0) firstResult else null),
+                        Modifier.weight(1f).focusMemory(memory, "card:${row.optLong("id")}", if (index == 0) firstResult else null),
                         if (kind == "collections") "${row.optInt("member_count")} 部影片" else "")
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) {
+                item {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (page > 0) TvAction("上一页", { turnPage(page - 1) }, Modifier.focusMemory(memory, "previous", previousFocus), icon = "back")
                         if (hasMore) TvAction("下一页", { turnPage(page + 1) }, Modifier.focusMemory(memory, "next"), icon = "forward")

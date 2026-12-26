@@ -246,18 +246,22 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
             focusAfterLoad = null
             return@LaunchedEffect
         }
-        val gridStart = 2 + if (actionError.isBlank()) 0 else 1
+        val afterHero = 1 + if (actionError.isBlank()) 0 else 1
+        val gridStart = afterHero + 1 // 季、集或合集成员的标题行
         val index = when {
             target.startsWith("season:") -> gridStart + seasons.indexOfFirst { "season:${it.optInt("season")}" == target }.coerceAtLeast(0) / seasonColumns
             target.startsWith("episode:") -> gridStart + episodes.indexOfFirst { "episode:${it.id}" == target }.coerceAtLeast(0) / episodeColumns
             target.startsWith("member:") -> gridStart + row.rows("members").indexOfFirst { "member:${it.optLong("id")}" == target }.coerceAtLeast(0) / collectionColumns
             target.startsWith("cast:") -> {
-                // 演职员独占一个 item，位置跟随上方各区（季/集行、花絮）。
-                var castIndex = gridStart
+                // 电影可直接从头图区进入演职员，其他页面各自计算标题和内容行。
+                var castIndex = afterHero
                 if (route.kind == "show") castIndex += 1 + ((seasons.size + seasonColumns - 1) / seasonColumns) +
                     if (seasons.isEmpty()) 1 else 0
-                if (route.kind == "season") castIndex += 1 + ((episodes.size + episodeColumns - 1) / episodeColumns) +
-                    if (page > 0 || row.optBoolean("has_more")) 1 else 0 + 1
+                if (route.kind == "season") {
+                    // 选集标题和结束吸顶的空行各占一个 item。
+                    castIndex += 2 + ((episodes.size + episodeColumns - 1) / episodeColumns)
+                    if (page > 0 || row.optBoolean("has_more")) castIndex++
+                }
                 if (route.kind == "episode") castIndex += 1
                 if (route.kind == "collection") {
                     val members = row.rows("members")
@@ -272,6 +276,8 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
             else -> null
         }
         withFrameNanos { }
+        // CastWall restores its own focused card as soon as the saved row is composed.
+        if (target.startsWith("cast:") && memory.restored) return@LaunchedEffect
         // The late recommendation row can appear after the saved scroll position
         // was clamped to the shorter detail-only list. Make its focus target real.
         val restoredIndex = if (target.startsWith("similar:")) (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0) else index
@@ -424,7 +430,7 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
                 }
             }
             val cast = detailCastList(route.kind, row)
-            if (cast.isNotEmpty()) item {
+            if (cast.isNotEmpty()) item(key = "cast") {
                 // 卡片墙与“库中相关推荐”同列宽：占满整列横滚，不套 720dp 文字限宽。
                 CastWall(api, cast, row.text("original_language"), memory, { person ->
                     navigate(TvRoute("actor-works",

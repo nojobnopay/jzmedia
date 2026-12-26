@@ -88,9 +88,10 @@ defineExpose({ focusResume })
   display: flex;
   align-items: flex-end;
   box-sizing: border-box;
-  min-height: clamp(305px, 29vw, 470px);
+  /* Keep the first row of posters in view on wide, medium-height displays. */
+  min-height: clamp(260px, min(29vw, 36vh), 470px);
   margin: 0 calc(-1 * var(--feature-gutter));
-  padding: clamp(82px, 8vw, 140px) var(--feature-gutter) clamp(38px, 4vw, 70px);
+  padding: clamp(72px, 9vh, 140px) var(--feature-gutter) clamp(24px, 4vh, 70px);
   background: var(--jz-surface);
   color: var(--jz-text);
 }

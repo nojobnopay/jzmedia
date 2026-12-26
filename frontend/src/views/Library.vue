@@ -54,7 +54,7 @@
     :count="wallCountText" :sort="sort" :options="WALL_SORTS" :rating-source="sel.ratingSource"
     :relevance="!!appliedQuery" @sort="pickSort" />
 
-  <div class="grid" :class="{ 'single-result': singleResult }" :aria-busy="loading">
+  <div class="grid poster-wall" :class="{ 'single-result': singleResult }" :aria-busy="loading" @keydown="movePosterFocus">
     <div v-for="m in items" :key="m.id" :data-browse-id="m.id" :class="['card', { sel: selectedIds.has(m.id) }]"
       tabindex="0" :role="selecting ? 'button' : 'link'" :aria-pressed="selecting ? selectedIds.has(m.id) : undefined"
       :aria-label="selecting ? '选择 ' + m.title : '查看 ' + m.title + ' 详情'"
@@ -242,6 +242,7 @@ import { defaultBrowseFilters, normalizeBrowseFilters, filterChips, countBrowseF
 import AiSearchPanel from '../components/AiSearchPanel.vue'
 import { useAiDiscovery } from '../useAiDiscovery.js'
 import { browseKey, saveBrowse, readBrowse, captureAnchor, restoreBrowsePosition } from '../browseHistory.js'
+import { movePosterFocus } from '../posterFocus.js'
 
 import PlayerIcon from '../components/PlayerIcon.vue'
 

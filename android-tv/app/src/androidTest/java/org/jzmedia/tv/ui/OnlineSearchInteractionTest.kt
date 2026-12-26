@@ -30,11 +30,12 @@ class OnlineSearchInteractionTest {
     private fun catalogue() = object : Dispatcher() {
         override fun dispatch(request: RecordedRequest): MockResponse {
             val source = """{"id":"src_${"1".repeat(32)}","name":"测试","provider":"maccms","capabilities":{"browse":true,"year_filter":true}}"""
+            val films = (1..24).joinToString { """{"external_id":"$it","title":"合成影片$it","year":"2026","kind":"movie","description":""}""" }
             return when (request.path?.substringBefore('?')) {
                 "/api/online/catalog/sources" -> MockResponse().setBody("""{"enabled":true,"items":[$source]}""")
-                "/api/online/catalog/browse" -> MockResponse().setBody("""{"source":$source,"page":1,"page_count":1,"total":1,
+                "/api/online/catalog/browse" -> MockResponse().setBody("""{"source":$source,"page":1,"page_count":1,"total":24,
                     "categories":[{"id":"film","name":"电影"},{"id":"action","name":"动作","parent_id":"film"}],
-                    "items":[{"external_id":"1","title":"合成影片","year":"2026","kind":"movie","description":""}]}""")
+                    "items":[$films]}""")
                 else -> MockResponse().setResponseCode(404)
             }
         }
@@ -96,6 +97,14 @@ class OnlineSearchInteractionTest {
                 await("first filter") { memory.key == "online:root" }
                 repeat(4) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
                 await("last filter") { memory.key == "online:source-button" }
+                press(KeyEvent.KEYCODE_DPAD_DOWN)
+                await("catalogue poster") { memory.key.startsWith("online:result:") }
+                val poster = memory.key
+                val id = poster.substringAfterLast(':').toInt()
+                press(KeyEvent.KEYCODE_DPAD_DOWN)
+                await("next row in the same column") { memory.key == "online:result:${id + state.resultColumns}" }
+                press(KeyEvent.KEYCODE_DPAD_UP)
+                await("previous poster") { memory.key == poster }
             }
         }
     }

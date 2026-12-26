@@ -20,6 +20,9 @@
 .browse-page .card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-weight: 500; }
 .browse-page .card-meta { display: block; margin-top: 3px; color: var(--jz-text-dim); font-size: var(--jz-font-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .browse-page .card:focus-visible { outline: 2px solid var(--jz-link); outline-offset: 4px; }
+.poster-wall > .card { scroll-margin-block: min(10vh, 80px) var(--jz-gap-l); }
+.has-selection .poster-wall > .card { scroll-margin-bottom: 96px; }
+.poster-wall > .card:focus-visible { outline-width: 3px; }
 .browse-page .no-poster { width: 100%; aspect-ratio: 2/3; display: flex; align-items: center; justify-content: center; background: var(--jz-surface-3); color: var(--jz-text-faint); font-size: 2.5rem; font-weight: 600; }
 .browse-page .fhint { font-size: var(--jz-font-s); color: var(--jz-text-dim); }
 .browse-page .load-more { display: flex; justify-content: center; align-items: center; gap: var(--jz-gap-s); padding: var(--jz-gap-2xl) 0; }
@@ -33,13 +36,19 @@
 .cinema-browse .card-title { font-weight: 600; line-height: 1.4; }
 .cinema-browse .card-metadata { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--jz-gap-xs); margin-top: 3px; color: var(--jz-text-dim); font-size: var(--jz-font-s); font-variant-numeric: tabular-nums; }
 .cinema-browse .card-metadata:empty { display: none; }
-.cinema-browse .card-metadata .score-badge { position: static; padding: 0; border-radius: 0; background: transparent; color: inherit; font-weight: 400; }
+.cinema-browse .card-metadata .score-badge { position: static; padding: 0; border-radius: 0; background: transparent; color: inherit; font-size: inherit; font-weight: 400; }
 .cinema-browse .card-meta { margin-top: 1px; }
 @media (min-width: 1024px) {
   .cinema-browse .single-count { margin-left: var(--jz-gap-s); }
   .cinema-browse .grid { grid-template-columns: repeat(auto-fill, minmax(calc(var(--poster-min, 150px) * 1.28), 1fr)); }
+  .browse-page .poster-wall { gap: var(--jz-gap-3xl) clamp(var(--jz-gap-xl), 1.25vw, var(--jz-gap-3xl)); }
+  .cinema-browse .card-title { font-size: var(--jz-font-body); text-wrap: balance; }
+  .cinema-browse .card-metadata, .cinema-browse .card-meta, .collections-grid .collection-card-body > span { font-size: var(--jz-font-m); }
   .cinema-browse:has(> .browse-feature) { padding-top: 0; }
   .cinema-browse:has(> .browse-feature) .filter-trigger:not(.filter-trigger--all) { display: none; }
+}
+@media (min-width: 2200px) and (min-height: 1100px) {
+  .browse-page .poster-wall { grid-template-columns: repeat(auto-fill, minmax(calc(var(--poster-min, 150px) * 1.8), 1fr)); }
 }
 .cinema-browse:has(> .browse-feature) > .browse-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 700px) {

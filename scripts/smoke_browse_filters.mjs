@@ -26,6 +26,45 @@ const longFacets = {
 let server, browser
 const listRequests = (kind = 'movie') => requests.filter(r => r.path === (kind === 'tv' ? '/api/tv/shows' : '/api/search'))
 const listCount = kind => listRequests(kind).length
+async function checkPosterKeys(page) {
+  const cards = page.locator('.poster-wall > .card')
+  const count = await cards.count()
+  const columns = await cards.evaluateAll(items => items.filter(el => el.offsetTop === items[0].offsetTop).length)
+  const focused = () => cards.evaluateAll(items => items.indexOf(document.activeElement))
+  const press = key => page.keyboard.press(key)
+  await cards.first().focus()
+  await press('ArrowRight')
+  assert.equal(await focused(), 1)
+  await press('Shift+ArrowLeft')
+  assert.equal(await focused(), 1, 'Modified shortcuts are left to the browser')
+  if (count > columns) {
+    await press('ArrowDown')
+    assert.equal(await focused(), Math.min(columns + 1, count - 1))
+    const { width, height } = page.viewportSize()
+    const current = await cards.nth(await focused()).boundingBox()
+    assert.ok(current.y > 0 && current.y + current.height < height, 'Both artwork and caption stay visible')
+    const above = await cards.first().locator('.poster-wrap').boundingBox()
+    assert.ok(above.y + above.height >= above.height / 2 - 1, 'Keep at least half of the previous artwork')
+    if (new URL(page.url()).pathname === '/') {
+      await page.screenshot({ path: path.join(output, `movie-focus-${width}.png`), animations: 'disabled' })
+    }
+    await press('ArrowUp')
+    assert.equal(await focused(), Math.min(1, count - columns - 1))
+  }
+  await cards.nth(columns - 1).focus()
+  await press('ArrowRight')
+  assert.equal(await focused(), columns - 1, 'Do not wrap into the next row')
+  await press('ArrowLeft')
+  assert.equal(await focused(), columns - 2)
+  if (await cards.first().locator('.sel-circle').count()) {
+    await cards.first().focus()
+    await press('Tab')
+    await press('ArrowRight')
+    assert.equal(await cards.first().locator('.sel-circle:focus-visible').count(), 1)
+    await press('Tab')
+    assert.equal(await cards.first().locator('.poster-play:focus-visible').count(), 1)
+  }
+}
 async function checkPhoneBrowseLayout(page) {
   const layout = await page.evaluate(() => {
     const rect = selector => document.querySelector(selector).getBoundingClientRect()
@@ -98,7 +137,7 @@ try {
         const data = mockApi(url, req.method, raw ? JSON.parse(raw) : undefined)
         res.writeHead(data === undefined ? 501 : 200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data ?? { detail: 'Unmocked isolated API' })); return
       }
-      const file = /^\/assets\/[\w.-]+$/.test(key) || /^\/(favicon[^/]*|logo\.svg|icon-512\.png|apple-touch-icon\.png)$/.test(key) ? path.join(dist, key) : /^\/(?:tv(?:\/\d+)?|m\/\d+)?\/?$/.test(key) ? path.join(dist, 'index.html') : null
+      const file = /^\/assets\/[\w.-]+$/.test(key) || /^\/(favicon[^/]*|logo\.svg|icon-512\.png|apple-touch-icon\.png)$/.test(key) ? path.join(dist, key) : /^\/(?:tv(?:\/\d+)?|m\/\d+|collections)?\/?$/.test(key) ? path.join(dist, 'index.html') : null
       if (!file) { res.writeHead(404); res.end('Only isolated routes are served'); return }
       const content = await readFile(file)
       res.writeHead(200, { 'Content-Type': ({ '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' })[path.extname(file)] || 'application/octet-stream' }); res.end(content)
@@ -142,7 +181,7 @@ try {
     const summary = () => page.getByRole('group', { name: '已生效的搜索与筛选' })
     const query = () => new URL(page.url()).searchParams
     const remove = async label => { await summary().getByRole('button', { name: '移除筛选：' + label, exact: true }).click(); await page.waitForLoadState('networkidle') }
-    const snap = async name => { await page.screenshot({ path: path.join(output, `${name}-${viewport.width}.png`), animations: 'disabled' }) }
+    const snap = async name => { await page.screenshot({ path: path.join(output, `${name}-${page.viewportSize().width}.png`), animations: 'disabled' }) }
     const fit = async () => {
       const metrics = await page.evaluate(() => {
         const el = document.querySelector('[role="dialog"]'), rect = el?.getBoundingClientRect(), footer = el?.querySelector('.jz-dialog-footer')?.getBoundingClientRect()
@@ -179,8 +218,35 @@ try {
           await checkPhoneBrowseLayout(page)
         }
         assert.equal(await page.locator('[data-filter-trigger="genres"]').isVisible(), false)
+        await checkPosterKeys(page)
       }
       pass('desktop feature and mobile artwork budget for both channels')
+      await go('/collections')
+      await checkPosterKeys(page)
+      if (viewport.width === 1440) {
+        await go('/?media=1')
+        for (const size of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }, { width: 2560, height: 1440 }]) {
+          await page.setViewportSize(size)
+          await checkPosterKeys(page)
+        }
+        // Both display preferences at their maximum leave no room for a useful
+        // preview above. Keep the whole focused card and reveal the next row.
+        await page.setViewportSize({ width: 1280, height: 720 })
+        await page.evaluate(() => localStorage.setItem('jz.prefs', JSON.stringify({ fontSize: 20, posterMin: 200 })))
+        await go('/?media=1')
+        const cards = page.locator('.poster-wall > .card')
+        await cards.first().press('ArrowDown')
+        const active = await page.locator('.poster-wall > .card:focus').boundingBox()
+        assert.ok(active.y >= 8 && active.y + active.height < 720)
+        const previous = await cards.first().boundingBox()
+        assert.ok(previous.y + previous.height <= 0, 'No orphan caption above the focused row')
+        const following = await cards.evaluateAll(items => items.find(el => el.offsetTop > document.activeElement.offsetTop)?.getBoundingClientRect().top)
+        assert.ok(following < 640, 'Show at least 80px of the next row')
+        await snap('short-screen-large-posters')
+        await page.evaluate(() => localStorage.removeItem('jz.prefs'))
+        await page.setViewportSize(viewport)
+      }
+      pass('poster wall directional focus, neighbouring artwork, Tab and nested controls')
 
       await go('/?media=1')
       const poster = page.locator('.grid > .card').first()

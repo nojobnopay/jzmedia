@@ -387,6 +387,13 @@ class Fixtures:
             return self.search(query)
         if path in ("/api/tv-client/actors", "/api/tv-client/actor-works"):
             return self.actors(query, works=path.endswith("/actor-works"))
+        if path == "/api/persons/9001":
+            return {"name": "周星河", "biography": (
+                "周星河在海边长大，十六岁时第一次登上剧团的舞台。\n"
+                "他的第一部电影讲述了一位灯塔守望者的生活。\n"
+                "为了熟悉角色，他跟着当地的渔民出海，也在港口记录往来船只的故事。\n"
+                "近年他开始尝试剪辑和导演工作。"
+            )}
         if path in ("/api/movies", "/api/search"):
             rows = [self.movie(i) for i in range(1, 47)]
             rows = [r for r in rows if q("q").lower() in r["title"].lower() and (not q("genre") or q("genre") in r["genres"])

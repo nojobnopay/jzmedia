@@ -3,18 +3,12 @@ package org.jzmedia.tv.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,7 +56,7 @@ internal fun WatchlistScreen(api: JzApi, libraryId: Long, libraryName: String, m
     var libraryChoices by remember { mutableStateOf<List<WatchlistLibrary>?>(null) }
     var library by remember { mutableStateOf<WatchlistLibrary?>(null) }
     var focusResults by remember { mutableStateOf(false) }
-    val grid = rememberLazyGridState()
+    val grid = rememberPosterGridState()
     val libraries = rememberLazyListState()
     val first = remember { FocusRequester() }
     val refresh = remember { FocusRequester() }
@@ -105,9 +99,9 @@ internal fun WatchlistScreen(api: JzApi, libraryId: Long, libraryName: String, m
         val index = if (!focusResults) rows?.indexOfFirst { it.target.focusKey == memory.restoreKey } ?: -1 else -1
         if (index >= 0) {
             withFrameNanos { }
-            if (!memory.restored && grid.layoutInfo.visibleItemsInfo.none { it.index == index }) grid.scrollToItem(index)
+            if (!memory.restored) grid.revealPoster(index)
         } else {
-            if (!rows.isNullOrEmpty()) grid.scrollToItem(0)
+            if (!rows.isNullOrEmpty()) grid.list.scrollToItem(0)
             if (choices.isNotEmpty()) libraries.scrollToItem(0)
             withFrameNanos { }
             val target = if (rows.isNullOrEmpty() && choices.isEmpty()) refresh else first
@@ -122,14 +116,33 @@ internal fun WatchlistScreen(api: JzApi, libraryId: Long, libraryName: String, m
         focusResults = true
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val header: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
             val subtitle = library?.let { "${it.name} · ${api.viewing?.label ?: "普通模式"} · 第 ${page + 1} 页" }.orEmpty()
             Box(Modifier.weight(1f)) { SectionHeading("想看", subtitle) }
             TvAction("刷新", { retry++ }, Modifier.focusMemory(memory, "watchlist-refresh", refresh), icon = "refresh")
         }
-        val rows = result?.items.orEmpty()
+    }
+    val rows = result?.items.orEmpty()
+    if (rows.isNotEmpty()) {
+        PosterGrid(grid, hasPosters = true, header = header) { columns ->
+            posterRows(rows, columns, { it.target.focusKey }) { index, entry ->
+                WatchlistCard(api, entry,
+                    Modifier.weight(1f).focusMemory(memory, entry.target.focusKey, first.takeIf { index == 0 }),
+                    navigate)
+            }
+            if (page > 0 || result?.hasMore == true) item {
+                Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (page > 0) TvAction("上一页", { turnPage(page - 1) }, icon = "back")
+                    if (result?.hasMore == true) TvAction("下一页", { turnPage(page + 1) }, icon = "forward")
+                }
+            }
+        }
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        header()
         val choices = libraryChoices
         when {
             error.isNotBlank() -> Status(error, { retry++ })
@@ -145,24 +158,9 @@ internal fun WatchlistScreen(api: JzApi, libraryId: Long, libraryName: String, m
                 }
             }
             result == null -> Status("正在读取想看清单…", icon = "loading")
-            rows.isEmpty() -> {
+            else -> {
                 Status(if (page > 0) "这一页已没有条目。" else "在本地电影或剧集详情选择「加入想看」。")
                 if (page > 0) TvAction("上一页", { turnPage(page - 1) }, icon = "back")
-            }
-            else -> LazyVerticalGrid(state = grid, columns = GridCells.Adaptive(150.dp),
-                contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                itemsIndexed(rows, key = { _, entry -> entry.target.focusKey }) { index, entry ->
-                    WatchlistCard(api, entry,
-                        Modifier.focusMemory(memory, entry.target.focusKey, first.takeIf { index == 0 }),
-                        navigate)
-                }
-                if (page > 0 || result?.hasMore == true) item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        if (page > 0) TvAction("上一页", { turnPage(page - 1) }, icon = "back")
-                        if (result?.hasMore == true) TvAction("下一页", { turnPage(page + 1) }, icon = "forward")
-                    }
-                }
             }
         }
     }
