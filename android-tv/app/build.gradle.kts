@@ -123,7 +123,9 @@ android {
         release {
             // No key supplied means an explicitly unsigned build, never debug signing.
             if (hasReleaseSigning) signingConfig = signingConfigs.getByName("distribution")
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 

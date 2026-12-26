@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.view.KeyEvent
-import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -39,15 +38,14 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.PlayerView
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import org.jzmedia.tv.data.LiveChannel
 import org.jzmedia.tv.data.LiveOfficialPage
 import org.jzmedia.tv.data.LiveQuality
+import org.jzmedia.tv.playback.TvVideoSurface
 import org.jzmedia.tv.playback.LivePlaybackController
 import org.jzmedia.tv.playback.LivePlaybackState
 import org.jzmedia.tv.playback.OFFICIAL_GROUP
@@ -76,14 +74,7 @@ internal fun TvLivePlayer(controller: LivePlaybackController, onClose: () -> Uni
     LaunchedEffect(state.playing) { onPlayingChanged(state.playing) }
     LivePlayerContent(state, controller::tune, controller::toggleFavorite, controller::reload, onClose,
         openPage = { openInBrowser(context, it) }) {
-        AndroidView(factory = { PlayerView(it).apply {
-            player = controller.player
-            useController = false
-            isFocusable = false
-            descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-        } }, modifier = Modifier.fillMaxSize(), update = {
-            it.keepScreenOn = state.playing || (state.loading && !state.checking)
-        }, onRelease = { it.keepScreenOn = false; it.player = null })
+        TvVideoSurface(controller.player, state.playing || (state.loading && !state.checking))
     }
 }
 

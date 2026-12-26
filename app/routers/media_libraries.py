@@ -48,31 +48,34 @@ def video_payload(v: dict) -> dict:
         "sort_order": int(v.get("sort_order") or 0),
         "naming_profile": v.get("naming_profile"), "artwork_mode": v.get("artwork_mode"),
         "organize_target": v.get("organize_target"), "inbox_dir": v.get("inbox_dir"),
-        "movie_count": store.library_movie_count(v.get("id")),
-        "episode_count": store.library_tv_count(v.get("id")),
+        "movie_count": v["movie_count"],
+        "episode_count": v["episode_count"],
         "last_status": v.get("last_status") or "",
     }
 
 
-def _payload(m: dict | None) -> dict | None:
+def _payload(m: dict | None, videos: list[dict] | None = None) -> dict | None:
     out = store.public_media_library(m)
     if out is None:
         return None
-    counts = store.media_counts(m["id"])
-    out["movie_count"] = counts["movies"]
-    out["episode_count"] = counts["episodes"]
-    out["show_count"] = counts["shows"]
+    if videos is None:
+        videos = [v for v in store.list_libraries(with_counts=True) if v["media_library_id"] == m["id"]]
+    for key in ("movie_count", "episode_count", "show_count"):
+        out[key] = sum(v[key] for v in videos)
     out["driver"] = driver_hint(m)
-    out["video_libraries"] = [video_payload(v)
-                              for v in store.video_libraries_of(m["id"])]
+    out["video_libraries"] = [video_payload(v) for v in videos]
     from ..viewing_http import browse_library_payload
     return browse_library_payload(out)
 
 
 @router.get("")
 def list_media_libraries():
-    items = [_payload(m) for m in store.list_media_libraries()]
-    d = store.default_library()
+    videos = store.list_libraries(with_counts=True)
+    by_media = {}
+    for v in videos:
+        by_media.setdefault(v["media_library_id"], []).append(v)
+    items = [_payload(m, by_media.get(m["id"], [])) for m in store.list_media_libraries()]
+    d = store.default_library(videos)
     return {"items": items, "default_id": d["id"] if d else None,
             "smb_driver": storage.smb_driver_mode()}
 

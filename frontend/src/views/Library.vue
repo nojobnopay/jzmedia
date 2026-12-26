@@ -1,5 +1,5 @@
 <template>
-  <div class="browse-page cinema-browse" :class="{ 'has-selection': selecting, 'catalogue-tools-ready': !loadError && !scanOpen && !msg }">
+  <div class="browse-page cinema-browse" :class="{ 'has-selection': selecting, 'catalogue-tools-ready': !loadError && !scanOpen }">
   <header class="browse-heading">
     <h1>电影</h1>
   </header>
@@ -43,8 +43,7 @@
   <div id="movie-browse-ai"><AiSearchPanel v-if="ai.open" :state="ai" kind="movie" :scope-label="filterScope" :chips="selectedChips"
     @cancel="discovery.cancel" @retry="discovery.retry" @restart="discovery.restart" @ask="discovery.ask"
     @fill="discovery.fill" @remember="discovery.remember" @public="discovery.searchPublic" /></div>
-  <ScanAction v-if="scanOpen" kind="movie" @done="onUpDone" />
-  <p v-if="msg" class="page-feedback" role="status">{{ msg }}</p>
+  <ScanAction v-if="scanOpen" kind="movie" @done="reloadWall" />
 
   <div v-show="!ai.open" class="browse-results">
   <BrowseFilterSummary :chips="selectedChips" :query="q.trim() === appliedQuery ? '' : appliedQuery" fallback-id="movie-browse-input"
@@ -68,7 +67,7 @@
         <WallPoster :src="posterUrl(m.poster_path)" :title="m.title" />
         <button v-if="!selecting" class="poster-play" :disabled="playBusy !== null"
           :title="'播放 ' + (m.title || '')" :aria-label="'播放 ' + (m.title || '')"
-          @click.stop="playMovie(m)">
+          @pointerenter="preloadPlayer" @focus="preloadPlayer" @click.stop="playMovie(m)">
           <Spinner v-if="playBusy === m.id" :size="18" />
           <PlayerIcon v-else name="play" :size="24" />
         </button>
@@ -182,7 +181,11 @@
     <fieldset class="batch-dialog-fields" :disabled="batching || !selectedIds.size">
       <label for="batch-collection-search">搜索合集</label>
       <div class="bar"><input id="batch-collection-search" v-model="colQ" type="search" placeholder="输入合集名称" /></div>
-      <ul class="collist">
+      <p v-if="colLoading" role="status">正在加载合集…</p>
+      <p v-else-if="colError" role="alert">{{ colError }} <JzButton @click="loadCollections">重试</JzButton></p>
+      <p v-else-if="!colItems.length" role="status">当前媒体库还没有合集。</p>
+      <p v-else-if="!filteredCols.length" role="status">没有匹配的合集。</p>
+      <ul v-else class="collist">
         <li v-for="c in filteredCols" :key="c.id"><span>{{ c.name }}（{{ c.member_count }}）</span><JzButton @click="joinCollection(c.id)" type="button" icon="plus">加入</JzButton></li>
       </ul>
       <label for="batch-new-collection">新建合集</label>
@@ -219,7 +222,7 @@
     kind="movie" @close="closeStream" @watched="onPlayWatched"
     @version-change="playVid = $event.id; playTitle = $event.label" />
 
-  <UploadDialog v-if="upDlg" @close="upDlg = false" @done="onUpDone" />
+  <UploadDialog v-if="upDlg" @close="upDlg = false" @done="reloadWall" />
   </div>
 </template>
 <script setup>
@@ -255,10 +258,9 @@ import { currentMediaId, preferredVideoLibId, mediaParam, switchLib, switchMedia
          loadLibs, onLibChange, listMediaLibs } from '../libraries.js'
 import ScoreBadge from '../components/ScoreBadge.vue'
 import Spinner from '../components/Spinner.vue'
-import UploadDialog from '../components/UploadDialog.vue'
+import { lazyDialog, loadPlayer, loadUpload, preloadPlayer } from '../browseDialogs.js'
 import BrowseFeature from '../components/BrowseFeature.vue'
 import ContinueWatchingRow from '../components/ContinueWatchingRow.vue'
-import PlayerModal from '../components/PlayerModal.vue'
 import { getCaps } from '../caps.js'
 import { fmtBytes, fmtDate } from '../format.js'
 import { WALL_SORTS, loadWallSort, normalizeWallSort, saveWallSort,
@@ -298,7 +300,6 @@ let composing = false
 const loadSentinel = ref(null)
 let loadIO = null
 const items = ref([])
-const msg = ref('')
 const scanOpen = ref(false)
 const PAGE = 60                 // 每页条数（评审 P1-11：>500 部不再被后端默认截断）
 const hasMore = ref(false)
@@ -352,6 +353,8 @@ const playVid = ref(null)
 const playTitle = ref('')
 const playBusy = ref(null)   // 多版本智能选版中的卡片 id（转圈防重复点）
 const playerRef = ref(null)
+const PlayerModal = lazyDialog(loadPlayer, JzDialog, '播放器', () => { playVid.value = null }, playVid)
+const UploadDialog = lazyDialog(loadUpload, JzDialog, '上传文件', () => { upDlg.value = false })
 
 function pickSort(key) {
   sort.value = toggleWallSort(sort.value, key)
@@ -396,11 +399,13 @@ const colDlg = ref(false)
 const colQ = ref('')
 const newCol = ref('')
 const colItems = ref([])
+const colLoading = ref(false)
+const colError = ref('')
+let colSeq = 0
 const filteredCols = computed(() => {
   const q = colQ.value.trim()
-  const src = colItems.value.length ? colItems.value : (facets.value.collections || [])
-  if (!q) return src
-  return src.filter(c => (c.name || '').includes(q))
+  if (!q) return colItems.value
+  return colItems.value.filter(c => (c.name || '').includes(q))
 })
 
 const activeCount = computed(() => countBrowseFilters(sel.value))
@@ -642,28 +647,21 @@ async function clearFilters() {
   await applyAndLoad()
 }
 async function clearAll() { await showAll() }
-// 上传/归档完成后刷新海报墙与 facets（UploadDialog 内部只发信号）
-async function onUpDone() { await loadFacets(); await load() }
+// 上传、归档、批量操作完成后，海报墙和筛选统计分别刷新。
+async function reloadWall() { await Promise.all([load(), loadFacets()]) }
 async function loadFacets() {
   const seq = ++facetsSeq
   const scope = currentMediaId()
   if (facetsScope !== scope) {
     facets.value = emptyFacets()
-    colItems.value = []
     facetsScope = scope
   }
   facetsLoading.value = true
   facetsError.value = ''
   const lq = mediaParam() != null ? ('?media_library=' + mediaParam()) : ''
   try {
-    const [facetResult, collectionsResult] = await Promise.allSettled([
-      api('/api/facets' + lq), api('/api/collections' + lq),
-    ])
-    if (disposed || seq !== facetsSeq) return
-    if (facetResult.status === 'fulfilled') facets.value = facetResult.value
-    else facetsError.value = '筛选选项加载失败：' + facetResult.reason.message
-    if (collectionsResult.status === 'fulfilled') colItems.value = collectionsResult.value.items || []
-    else msg.value = '合集列表加载失败：' + collectionsResult.reason.message
+    const data = await api('/api/facets' + lq)
+    if (!disposed && seq === facetsSeq) facets.value = data
   } catch (e) {
     if (!disposed && seq === facetsSeq) facetsError.value = '筛选选项加载失败：' + e.message
   } finally {
@@ -692,6 +690,7 @@ async function playMovie(m) {
   const id = Number(m.id)
   let vid = id
   if (Number(m.version_count || 1) > 1) {
+    preloadPlayer()
     playBusy.value = id
     try {
       const caps = await getCaps()
@@ -726,7 +725,7 @@ async function onPlayWatched() {
   } catch (e) { /* 忽略 */ }
   refreshContinue()
 }
-async function onPolicySaved() { clearSelection(); await loadFacets(); await load(); await refreshContinue() }
+async function onPolicySaved() { clearSelection(); await reloadWall(); await refreshContinue() }
 function toggleSelect(id) {
   if (batching.value) return
   const s = new Set(selectedIds.value)
@@ -779,9 +778,7 @@ async function batchRequest(path, payload, errorPrefix, success, onFailure) {
   }
 }
 async function refreshAfterBatch(revision) {
-  await loadFacets()
-  if (!currentBatch(revision)) return
-  await load()
+  await reloadWall()
   if (currentBatch(revision)) await refreshContinue()
 }
 function batchCall(ops) {
@@ -830,6 +827,25 @@ function openColDlg() {
   newCol.value = ''
   batchMsg.value = ''
   colDlg.value = true
+  loadCollections()
+}
+// 每次打开都查询完整列表，筛选统计可能仍包含已删除的合集。
+async function loadCollections() {
+  const seq = ++colSeq
+  const revision = mediaRevision
+  const current = () => currentBatch(revision) && seq === colSeq && colDlg.value
+  colItems.value = []
+  colLoading.value = true
+  colError.value = ''
+  const media = mediaParam()
+  try {
+    const data = await api('/api/collections' + (media != null ? '?media_library=' + media : ''))
+    if (current()) colItems.value = data.items || []
+  } catch (e) {
+    if (current()) colError.value = '合集列表加载失败：' + e.message
+  } finally {
+    if (current()) colLoading.value = false
+  }
 }
 // 整片删除：先预览影响（片名+版本/附属/大小），二次确认后执行
 const delDlg = ref(false)
@@ -923,8 +939,9 @@ async function restoreWall() {
   const restoredAi = await discovery.restore()
   featureReady.value = true
   await nextTick()
+  if (disposed || key !== historyKey()) return
   if (!restoredAi && !ai.open) restoreBrowsePosition(snapshot)
-  if (snapshot && !disposed) refreshSnapshot(snapshot)
+  if (snapshot) refreshSnapshot(snapshot)
 }
 
 // Restore immediately, then refresh the same number of pages so edits/deletions
@@ -959,10 +976,6 @@ onMounted(async () => {
   if (disposed) return
   readUrl()
   browseReady.value = true
-  await loadFacets()
-  if (disposed) return
-  await restoreWall()
-  if (disposed) return
   window.addEventListener('keydown', escExit)
   unsubLib = onLibChange(() => {
     if (readingRoute || route.path !== '/' || curMediaId.value === currentMediaId()) return
@@ -970,6 +983,11 @@ onMounted(async () => {
     loadFacets()
     load()
   })
+  // 列表和缓存恢复都只依赖 URL 与当前库，筛选统计慢时也能先浏览和翻页。
+  const wall = restoreWall()
+  void loadFacets()
+  await wall
+  if (disposed) return
   // 无限滚动（评审 P1-11）：哨兵进入视口前 600px 自动加载下一页；按钮仍保留作兜底
   try {
     if (window.IntersectionObserver && loadSentinel.value) {

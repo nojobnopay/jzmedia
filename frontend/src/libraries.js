@@ -137,6 +137,7 @@ function _notify () {
 }
 
 export function applyLibs (data) {
+  const initial = !_loadedAt
   _libs = (data && data.items) || []
   _loadedAt = Date.now()
   _defaultId = data ? data.default_id : null
@@ -156,7 +157,7 @@ export function applyLibs (data) {
   if (_current) setStoredMediaId(_current.id)
   try {
     if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('jzmedia:libraries-changed'))
+      window.dispatchEvent(new CustomEvent('jzmedia:libraries-changed', { detail: { initial } }))
     }
   } catch (e) { /* 忽略 */ }
   return _current

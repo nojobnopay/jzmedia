@@ -931,15 +931,16 @@ def list_shows(library_ids=None, q: str = "", limit: int = 500,
     offset = max(0, int(offset or 0))
     order_sql = _tv_order_clause(sort, order, rating_source)
     with _lock, _conn() as c:
+        # 已看、待处理等筛选仍在分页前判断，只汇总本页剧集的分季和观看计数。
         rows = c.execute(
-            "SELECT s.*, COUNT(e.id) AS episode_count,"
+            f"WITH page AS (SELECT s.id FROM tv_shows s{wsql} {order_sql} LIMIT ? OFFSET ?)"
+            " SELECT s.*, COUNT(e.id) AS episode_count,"
             " COUNT(DISTINCT e.season) AS season_count,"
             " COALESCE(SUM(e.watched), 0) AS watched_count,"
             " COALESCE(SUM(e.needs_review), 0) AS episode_review_count"
-            " FROM tv_shows s LEFT JOIN tv_episodes e ON e.show_id=s.id"
-            + wsql +
-            " GROUP BY s.id " + order_sql +
-            " LIMIT ? OFFSET ?", (*params, limit, offset)).fetchall()
+            " FROM page CROSS JOIN tv_shows s ON s.id=page.id"
+            " LEFT JOIN tv_episodes e ON e.show_id=s.id"
+            f" GROUP BY s.id {order_sql}", (*params, limit, offset)).fetchall()
         return _attach_media_libraries(c, [_show_row(r) for r in rows])
 
 

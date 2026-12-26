@@ -8,8 +8,8 @@ import threading
 
 import pytest
 
-from app import store
-from app.online import cache, cache_download, cache_files, catalog, hls, providers
+from app import store, viewing
+from app.online import cache, cache_download, cache_files, catalog, hls, providers, service
 from app.network.client import NetworkRequestError
 from app.store import _base, online, online_cache as ledger
 
@@ -224,6 +224,32 @@ def test_changed_local_file_fails_closed_and_retry_does_not_silently_network(mon
     assert ledger.get(row["id"])["state"] == "failed"
     with pytest.raises(cache.CacheError, match="online_cache_corrupt"):
         cache.lookup(row["identity"])
+
+
+def test_cached_session_validates_each_resource_once_before_and_after_creation(monkeypatch):
+    monkeypatch.setattr(service, "registry", service.SessionRegistry())
+    row = task("hls")
+    url = "https://cache.example.invalid/entry.m3u8"
+    playlist = b"#EXTM3U\n#EXT-X-TARGETDURATION:12\n#EXTINF:12,\nvideo.ts\n#EXT-X-ENDLIST\n"
+    install(monkeypatch, row, {url: playlist, "https://cache.example.invalid/video.ts": b"segment"},
+            url=url, transport="hls")
+    assert cache.run_next()
+    names = cache.package_files(row["id"])["files"]
+    _, token, _ = viewing.resolve(create=True)
+    access = service.capture_access(SimpleNamespace(headers={viewing.HEADER: token}))
+    seen = []
+    validate = cache._validate
+
+    def trace(task, name):
+        seen.append((bool(service.registry.sessions()), name))
+        return validate(task, name)
+
+    monkeypatch.setattr(cache, "_validate", trace)
+    session = service.create(row["identity"], access, cache_only=True)
+    try:
+        assert seen == [(created, name) for created in (False, True) for name in names]
+    finally:
+        service.delete(session.id, access)
 
 
 def test_hls_preserves_every_required_resource_and_ranges(monkeypatch):

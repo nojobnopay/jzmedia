@@ -1,7 +1,9 @@
 """Missing local artwork is repaired only for the requested, visible catalogue owner."""
 from contextlib import nullcontext
+from io import BytesIO
 from types import SimpleNamespace
 
+from PIL import Image
 import pytest
 from fastapi.testclient import TestClient
 
@@ -161,6 +163,35 @@ def test_hidden_poster_is_neither_restored_nor_served_after_switching_mode(poste
     assert restored.headers["cache-control"] == "no-store"
     assert client.post("/api/viewing/mode", json={"mode": "normal"}).status_code == 200
     assert client.get(url).status_code == 404
+    assert posters.downloads == [("/moviePoster.jpg", "w500")]
+
+
+def test_hidden_card_obeys_visibility_even_when_restored_and_cached(posters, monkeypatch):
+    mid = _movie(750014)
+    with store._conn() as connection:
+        connection.execute("UPDATE movies SET is_private=1 WHERE id=?", (mid,))
+    viewing.set_password("posters-test-password")
+    original = BytesIO()
+    Image.new("RGB", (800, 1200), "red").save(original, format="JPEG")
+
+    def fetch(remote, size):
+        posters.downloads.append((remote, size))
+        return original.getvalue()
+
+    monkeypatch.setattr(poster_files, "_fetch", fetch)
+    client = posters.client
+    url = "/posters/movies/750014.jpg?thumb=card"
+    assert client.get(url).status_code == 404
+    assert not posters.downloads
+    assert client.post("/api/viewing/mode", json={
+        "mode": "private", "password": "posters-test-password",
+    }).status_code == 200
+    card = client.get(url)
+    assert card.status_code == 200 and card.headers["cache-control"] == "no-store"
+    assert Image.open(BytesIO(card.content)).size == (427, 640)
+    assert (posters.directory / "movies/750014.jpg").read_bytes() == original.getvalue()
+    assert client.post("/api/viewing/mode", json={"mode": "normal"}).status_code == 200
+    assert client.get(url, headers={"If-None-Match": card.headers["etag"]}).status_code == 404
     assert posters.downloads == [("/moviePoster.jpg", "w500")]
 
 

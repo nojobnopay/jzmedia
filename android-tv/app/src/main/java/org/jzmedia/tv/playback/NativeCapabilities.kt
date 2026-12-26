@@ -24,23 +24,27 @@ object NativeCapabilities {
         "flac" to "audio/flac", "opus" to "audio/opus", "vorbis" to "audio/vorbis", "pcm" to "audio/raw",
     )
 
-    fun detect(context: Context, media: JSONObject? = null): JSONObject {
-        fun supported(mime: String, codecs: String? = null, audio: JSONObject? = null, source: Boolean = false): Boolean = runCatching {
-            val builder = Format.Builder().setSampleMimeType(mime).setCodecs(codecs)
-            if (mime.startsWith("video/")) {
-                builder.setWidth(if (source) media?.optInt("width", 1920)?.takeIf { it > 0 } ?: 1920 else 1920)
-                    .setHeight(if (source) media?.optInt("height", 1080)?.takeIf { it > 0 } ?: 1080 else 1080)
-                val fps = if (source) media?.optDouble("fps", 0.0) ?: 0.0 else 30.0
-                if (fps.isFinite() && fps > 0) builder.setFrameRate(fps.toFloat())
-            } else if (audio != null) {
-                val channels = audio.optInt("channels", 0)
-                val rate = audio.optInt("sample_rate", 0)
-                if (channels > 0) builder.setChannelCount(channels)
-                if (rate > 0) builder.setSampleRate(rate)
-            }
-            MediaCodecUtil.getDecoderInfos(mime, false, false).any { it.isFormatSupported(context, builder.build()) }
-        }.getOrDefault(false)
+    private fun supported(context: Context, mime: String, codecs: String? = null,
+                          audio: JSONObject? = null, media: JSONObject? = null): Boolean = runCatching {
+        val builder = Format.Builder().setSampleMimeType(mime).setCodecs(codecs)
+        if (mime.startsWith("video/")) {
+            builder.setWidth(media?.optInt("width", 1920)?.takeIf { it > 0 } ?: 1920)
+                .setHeight(media?.optInt("height", 1080)?.takeIf { it > 0 } ?: 1080)
+            val fps = media?.optDouble("fps", 0.0) ?: 30.0
+            if (fps.isFinite() && fps > 0) builder.setFrameRate(fps.toFloat())
+        } else if (audio != null) {
+            val channels = audio.optInt("channels", 0)
+            val rate = audio.optInt("sample_rate", 0)
+            if (channels > 0) builder.setChannelCount(channels)
+            if (rate > 0) builder.setSampleRate(rate)
+        }
+        MediaCodecUtil.getDecoderInfos(mime, false, false).any { it.isFormatSupported(context, builder.build()) }
+    }.getOrDefault(false)
 
+    internal class Decoders(val video: JSONObject, val audio: JSONObject)
+
+    /** Fresh for this playback. Only the generic codec queries are independent of the source. */
+    internal fun detectDecoders(context: Context): Decoders {
         val video = JSONObject()
         videoMimes.forEach { (key, mime) ->
             val codec = when (key) {
@@ -49,32 +53,36 @@ object NativeCapabilities {
                 "hevc" -> "hvc1.1.6.L120.B0"
                 else -> null
             }
-            video.put(key, supported(mime, codec))
+            video.put(key, supported(context, mime, codec))
         }
         val audio = JSONObject()
-        audioMimes.forEach { (key, mime) -> audio.put(key, supported(mime)) }
+        audioMimes.forEach { (key, mime) -> audio.put(key, supported(context, mime)) }
+        return Decoders(video, audio)
+    }
+
+    internal fun detect(context: Context, media: JSONObject, decoders: Decoders): JSONObject {
+        val video = decoders.video
+        val audio = decoders.audio
         val probes = JSONObject()
         fun probeStrings(strings: JSONArray?, mime: String, track: JSONObject? = null) {
             if (strings == null) return
             for (i in 0 until strings.length().coerceAtMost(32)) {
                 val value = strings.optString(i)
                 val codec = Regex("codecs=[\"']([^\"']+)").find(value)?.groupValues?.get(1)
-                if (value.isNotBlank()) probes.put(value, probes.optBoolean(value, true) && supported(mime, codec, track, source = true))
+                if (value.isNotBlank()) probes.put(value, probes.optBoolean(value, true) && supported(context, mime, codec, track, media))
             }
         }
-        if (media != null) {
-            val videoMime = videoMimes[media.optString("vcodec")]
-            if (videoMime != null && !DolbyVisionCapabilities.isP5Source(media)) {
-                probeStrings(media.optJSONArray("vcaps"), videoMime)
-            }
-            val tracks = media.optJSONArray("audio") ?: JSONArray()
-            for (i in 0 until tracks.length()) {
-                val track = tracks.optJSONObject(i) ?: continue
-                val mime = audioMimes[track.optString("codec")] ?: continue
-                probeStrings(track.optJSONArray("caps"), mime, track)
-                // Source-channel limits belong to probes. Keep the generic AAC capability
-                // for stereo server output even when a multichannel source is unsupported.
-            }
+        val videoMime = videoMimes[media.optString("vcodec")]
+        if (videoMime != null && !DolbyVisionCapabilities.isP5Source(media)) {
+            probeStrings(media.optJSONArray("vcaps"), videoMime)
+        }
+        val tracks = media.optJSONArray("audio") ?: JSONArray()
+        for (i in 0 until tracks.length()) {
+            val track = tracks.optJSONObject(i) ?: continue
+            val mime = audioMimes[track.optString("codec")] ?: continue
+            probeStrings(track.optJSONArray("caps"), mime, track)
+            // Source-channel limits belong to probes. Keep the generic AAC capability
+            // for stereo server output even when a multichannel source is unsupported.
         }
         val hdr = JSONArray()
         val display = runCatching {
@@ -124,7 +132,7 @@ object NativeCapabilities {
             .put("hls", true).put("audio_track_selection", true)
             .put("hls_audio", JSONObject().put("aac", true).put("mp3", true))
             .put("hdr_formats", hdr).put("subtitles", JSONObject().put("webvtt", true)
-                .put("ass", AssSubtitleRenderer.isAvailable()))
+                .put("ass", hasAssTrack(media) && AssSubtitleRenderer.isAvailable()))
     }
 }
 
@@ -137,4 +145,15 @@ fun compatibleCapabilities(original: JSONObject, media: JSONObject): JSONObject 
     val sourceProbes = media.optJSONArray("vcaps") ?: JSONArray()
     for (i in 0 until sourceProbes.length()) probes.put(sourceProbes.getString(i), false)
     return result.put("video", videos).put("probes", probes).put("hdr_formats", JSONArray())
+}
+
+/** Loading libass can initialize native code. Include non-default tracks for later switches. */
+internal fun hasAssTrack(media: JSONObject): Boolean {
+    val tracks = media.optJSONArray("subs") ?: return false
+    return (0 until tracks.length()).any { index ->
+        when (tracks.optJSONObject(index)?.optString("codec")) {
+            "ass", "ssa" -> true
+            else -> false
+        }
+    }
 }

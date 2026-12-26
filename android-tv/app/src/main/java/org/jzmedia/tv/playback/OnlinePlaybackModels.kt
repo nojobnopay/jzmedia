@@ -1,19 +1,57 @@
 package org.jzmedia.tv.playback
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jzmedia.tv.data.OnlineDescriptor
 import org.jzmedia.tv.data.OnlineEpisodeDirection
 import org.jzmedia.tv.data.OnlineIdentity
+import java.util.concurrent.atomic.AtomicReference
 
 /** Owned by the pending navigation until the target controller takes it, or the route closes. */
-class PendingOnlineSession internal constructor(descriptor: OnlineDescriptor, private val release: suspend (String) -> Unit) {
-    private var pending: OnlineDescriptor? = descriptor
-    @Synchronized internal fun take(): OnlineDescriptor? = pending.also { pending = null }
+class PendingOnlineSession {
+    private val release: suspend (String) -> Unit
+    internal val startup: PlaybackStartup?
+    private val pending = AtomicReference<OnlineDescriptor?>()
+    private val preparation: Deferred<Unit>?
+
+    internal constructor(descriptor: OnlineDescriptor, release: suspend (String) -> Unit) {
+        this.release = release
+        startup = null
+        pending.set(descriptor)
+        preparation = null
+    }
+
+    internal constructor(create: suspend () -> OnlineDescriptor, release: suspend (String) -> Unit,
+                         startup: PlaybackStartup?) {
+        this.release = release
+        this.startup = startup
+        // The catalogue scope ends on navigation. The pending request owns this bounded API call
+        // across that boundary, including an error that belongs on the player's retry screen.
+        preparation = CoroutineScope(Dispatchers.IO).async {
+            pending.set(create())
+            startup?.mark("session")
+            Unit
+        }
+    }
+
+    internal suspend fun take(): OnlineDescriptor? {
+        preparation?.await()
+        return pending.getAndSet(null)
+    }
+
     internal fun discard() {
-        val session = take() ?: return
+        val task = preparation ?: return releaseUnused()
+        task.cancel()
+        // A successful response can race cancellation. Wait for publication before draining it.
+        task.invokeOnCompletion { releaseUnused() }
+    }
+
+    private fun releaseUnused() {
+        val session = pending.getAndSet(null) ?: return
         CoroutineScope(Dispatchers.IO).launch {
             withTimeoutOrNull(3000) { runCatching { release(session.sessionId) } }
         }

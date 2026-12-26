@@ -13,6 +13,16 @@ import androidx.tv.material3.darkColorScheme
 import org.jzmedia.tv.ui.TvApp
 import org.jzmedia.tv.ui.TvTypography
 
+/** Debug milestones only. Never use titles, resource URLs or connection identifiers as stages. */
+internal fun startupMark(stage: String) {
+    if (BuildConfig.DEBUG) {
+        val elapsed = if (android.os.Build.VERSION.SDK_INT >= 24)
+            SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()
+        else SystemClock.elapsedRealtime()
+        android.util.Log.d("JzStartup", "$elapsed $stage")
+    }
+}
+
 class MainActivity : ComponentActivity() {
     private val lastInteraction = mutableLongStateOf(SystemClock.elapsedRealtime())
 
@@ -21,6 +31,7 @@ class MainActivity : ComponentActivity() {
         lastInteraction.longValue = SystemClock.elapsedRealtime()
     }
     override fun onCreate(savedInstanceState: Bundle?) {
+        startupMark("create")
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(

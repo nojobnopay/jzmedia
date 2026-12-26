@@ -89,6 +89,38 @@ class JzApiTest {
         }
     }
 
+    @Test fun savedServerReusesAuthenticatedFeaturesWithoutSkippingViewingLocks() = runBlocking {
+        MockWebServer().use { server ->
+            val api = JzApi(server.url("/").toString(), "test-token")
+            server.enqueue(MockResponse().setBody("""{"protocol_version":1,"server_id":"home","features":["viewing_modes","local_watchlist"]}"""))
+            assertTrue(supportsViewingModes(api.checkConnection("home")))
+            assertTrue(api.supportsLocalWatchlist)
+            assertEquals(1, server.requestCount)
+            val request = server.takeRequest()
+            assertEquals("/api/stream/client-check", request.path)
+            assertEquals("test-token", request.getHeader("X-Api-Token"))
+            server.enqueue(MockResponse().setResponseCode(401))
+            try { api.checkConnection("home"); fail("Expected authentication failure") }
+            catch (e: ApiException) { assertEquals(401, e.status) }
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test fun legacyOrReplacedServerStillReadsCapabilitiesOnAutomaticReconnect() = runBlocking {
+        MockWebServer().use { server ->
+            for (check in listOf("""{"protocol_version":1}""",
+                """{"protocol_version":1,"server_id":"other","features":["viewing_modes"]}""")) {
+                val api = JzApi(server.url("/").toString())
+                server.enqueue(MockResponse().setBody(check))
+                server.enqueue(MockResponse().setBody("""{"protocol_version":1,"features":["viewing_modes","local_watchlist"]}"""))
+                assertTrue(supportsViewingModes(api.checkConnection("home")))
+                assertTrue(api.supportsLocalWatchlist)
+                assertEquals("/api/stream/client-check", server.takeRequest().path)
+                assertEquals("/api/stream/client-info", server.takeRequest().path)
+            }
+        }
+    }
+
     @Test fun incompatibleServerDoesNotRunPostHandshake() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("{\"protocol_version\":2}"))

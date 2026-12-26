@@ -261,7 +261,7 @@ internal object Posters {
         return loads.get(key) {
             (if (path.startsWith("/api/online/catalog/artwork/")) onlineSlots else slots).withPermit {
                 cache.get(key) ?: withContext(Dispatchers.IO) {
-                    val bytes = api.getBytes(path)
+                    val bytes = api.getPosterBytes(path, card = size == PosterSize.CARD)
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null

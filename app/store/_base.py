@@ -1654,25 +1654,21 @@ def _film_key(tmdb_id, movie_id) -> tuple:
     return (None, int(movie_id))
 
 
+def _version_row(row: sqlite3.Row) -> dict:
+    return {"id": row["id"], "file_path": row["file_path"], "edition": row["edition"] or "",
+            "spec": row["spec"] or "", "library_id": row["library_id"]}
+
+
 def _attach_versions(c: sqlite3.Connection, d: dict) -> dict:
     key = d.get("tmdb_id")
     lib_id = d.get("library_id")
-    if key and lib_id is not None:
-        vers = [{"id": r["id"], "file_path": r["file_path"],
-                 "edition": r["edition"] or "",
-                 "spec": r["spec"] or "",
-                 "library_id": r["library_id"]}
-                for r in c.execute(
-            "SELECT id, file_path, edition, spec, library_id FROM movies"
-            " WHERE tmdb_id=? AND library_id=? ORDER BY file_path", (key, lib_id))]
-    elif key:
-        vers = [{"id": r["id"], "file_path": r["file_path"],
-                 "edition": r["edition"] or "",
-                 "spec": r["spec"] or "",
-                 "library_id": r["library_id"]}
-                for r in c.execute(
-            "SELECT id, file_path, edition, spec, library_id FROM movies"
-            " WHERE tmdb_id=? ORDER BY file_path", (key,))]
+    if key:
+        sql = "SELECT id, file_path, edition, spec, library_id FROM movies WHERE tmdb_id=?"
+        params = [key]
+        if lib_id is not None:
+            sql += " AND library_id=?"
+            params.append(lib_id)
+        vers = [_version_row(r) for r in c.execute(sql + " ORDER BY file_path", params)]
     else:
         vers = [{"id": d["id"], "file_path": d["file_path"],
                  "edition": d.get("edition") or "",
@@ -1681,6 +1677,33 @@ def _attach_versions(c: sqlite3.Connection, d: dict) -> dict:
     d["version_count"] = len(vers)
     d["versions"] = vers
     return d
+
+
+def _attach_page_versions(c: sqlite3.Connection, items: list[dict]) -> list[dict]:
+    """按本页的（视频库、TMDB）键批量取可见版本，不受代表行的搜索条件限制。"""
+    versions = {(d["library_id"], d["tmdb_id"]): [] for d in items
+                if d.get("tmdb_id") and d.get("library_id") is not None}
+    keys = list(versions)
+    # 每键两个参数，兼容 SQLite 的 999 参数上限。
+    for start in range(0, len(keys), 400):
+        batch = keys[start:start + 400]
+        values = ",".join(["(?,?)"] * len(batch))
+        # 固定由本页键驱动索引查找，避免观看模式视图先扫描所有可见电影。
+        rows = c.execute(
+            f"WITH page(library_id, tmdb_id) AS (VALUES {values})"
+            " SELECT m.id, m.file_path, m.edition, m.spec, m.library_id, m.tmdb_id"
+            " FROM page p CROSS JOIN movies m ON m.library_id=p.library_id AND m.tmdb_id=p.tmdb_id"
+            " ORDER BY m.file_path", [v for key in batch for v in key])
+        for row in rows:
+            versions[row["library_id"], row["tmdb_id"]].append(_version_row(row))
+    for d in items:
+        key = d.get("library_id"), d.get("tmdb_id")
+        if key in versions:
+            d["versions"] = versions[key]
+            d["version_count"] = len(versions[key])
+        else:
+            _attach_versions(c, d)
+    return items
 
 
 def _collections_for_film(c: sqlite3.Connection, tmdb_id, movie_id,

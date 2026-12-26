@@ -68,7 +68,7 @@
       <router-link :to="navTarget('/')">返回电影</router-link>
     </EmptyState>
     <template v-else>
-      <SetupWelcome v-if="!isChildren && !viewing.enabled && (route.path === '/' || route.path === '/tv')" />
+      <SetupWelcome v-if="route.matched.length && !isChildren && !viewing.enabled && (route.path === '/' || route.path === '/tv')" />
       <router-view :key="isManagementRoute(route) ? 'management' : viewing.revision" />
     </template>
   </div>
@@ -132,6 +132,7 @@ const compactNav = ref(navViewport.matches)
 function syncNavViewport(event) { compactNav.value = event.matches }
 let offLibChange = null
 let usageTimer = null
+let initialUsageTimer = null
 let stopViewing = null
 const managementBlocked = computed(() => isManagementRoute(route) &&
   (isChildren.value || viewing.enabled && !viewing.management_unlocked))
@@ -151,6 +152,7 @@ async function reconnectDevice() {
   if (await reconnectViewing()) location.reload()
 }
 async function loadDataUsage() {
+  window.clearTimeout(initialUsageTimer)
   if (!viewingReady.value || isChildren.value || viewing.enabled && !viewing.management_unlocked) { dataUsage.value = null; return }
   const revision = viewing.revision
   try {
@@ -214,7 +216,7 @@ function onSwitch(e) {
       else e.target.value = currentId.value
     })
 }
-watch(viewingReady, async ready => {
+watch(viewingReady, async (ready, previous, onCleanup) => {
   if (!ready) {
     libs.value = []
     currentId.value = null
@@ -223,7 +225,9 @@ watch(viewingReady, async ready => {
     authInput.value = ''
     return
   }
-  void loadDataUsage()
+  // 首页容量告警稍后查询，避免完整统计与首屏争用磁盘。容量变动仍立即刷新。
+  initialUsageTimer = window.setTimeout(loadDataUsage, 1500)
+  onCleanup(() => window.clearTimeout(initialUsageTimer))
   try { await loadLibs(api); syncLibs() }
   catch { /* 库接口不可用时保持旧行为（后端报错会在页面自现） */ }
 })

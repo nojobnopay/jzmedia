@@ -26,8 +26,10 @@ def _payload(lib: dict | None) -> dict | None:
     out = store.public_library(lib)
     if out is None:
         return None
-    out["movie_count"] = store.library_movie_count(out.get("id"))
-    out["episode_count"] = store.library_tv_count(out.get("id"))
+    out.pop("show_count", None)
+    if "movie_count" not in out:
+        out["movie_count"] = store.library_movie_count(out.get("id"))
+        out["episode_count"] = store.library_tv_count(out.get("id"))
     out["driver"] = driver_hint(lib or {})
     from ..viewing_http import browse_library_payload
     return browse_library_payload(out)
@@ -35,8 +37,9 @@ def _payload(lib: dict | None) -> dict | None:
 
 @router.get("")
 def list_libraries():
-    items = [_payload(l) for l in store.list_libraries()]
-    d = store.default_library()
+    libraries = store.list_libraries(with_counts=True)
+    items = [_payload(l) for l in libraries]
+    d = store.default_library(libraries)
     return {"items": items, "default_id": d["id"] if d else None,
             "smb_driver": storage.smb_driver_mode()}
 

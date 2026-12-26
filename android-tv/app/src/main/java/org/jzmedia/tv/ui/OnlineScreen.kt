@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -53,6 +54,8 @@ import org.jzmedia.tv.data.OnlineSearchSession
 import org.jzmedia.tv.data.onlineErrorMessage
 import org.jzmedia.tv.data.onlineHostError
 import org.jzmedia.tv.playback.OnlinePlaybackRequest
+import org.jzmedia.tv.playback.PlaybackStartup
+import org.jzmedia.tv.playback.prepareOnlinePlayback
 import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
 
@@ -82,6 +85,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                  visible: Boolean = true,
                  onRequestManagement: ((Boolean) -> Unit) -> Unit = { done -> done(false) }) {
     val online = remember(api) { OnlineApi(api) }
+    val currentlyVisible by rememberUpdatedState(visible)
     val scope = rememberCoroutineScope()
     val lifetime = remember(state, api) { state.attach() }
     val catalogue = remember { OnlineRequestSlot() }
@@ -349,31 +353,33 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
         val cached = state.cacheDetail?.isReady(identity) == true
         if (state.cacheItemId.isNotBlank() && !cached) return
         val enabled = if (cached && state.section == "cache") state.cacheLibrary?.enabled == true else state.sources?.enabled == true
-        if (!entry.supported || state.starting || !enabled ||
+        if (!currentlyVisible || !entry.supported || state.starting || !enabled ||
             !cached && (state.sourcesLoading || state.sources?.items?.none { it.id == identity.sourceId && it.enabled } != false)) return
         savePosition()
         playRead.start(scope) { ticket ->
             state.starting = true; state.notice = ""
+            val startup = PlaybackStartup.start(if (cached) "cache" else "online")
             try {
-                val current = try { online.playbackState(identity) }
-                catch (e: CancellationException) { throw e }
-                catch (e: ApiException) {
-                    if (alive()) state.notice = onlineErrorMessage(e)
-                    if (e.status == 401 || e.status == 403) return@start
-                    null
+                prepareOnlinePlayback(online, identity, cached, startup) { current, pending ->
+                    if (!currentlyVisible || !alive() || !playRead.current(ticket) || state.detail?.item?.id != detail.item.id)
+                        return@prepareOnlinePlayback false
+                    if (cached && state.cacheDetail?.isReady(identity) != true) return@prepareOnlinePlayback false
+                    if (current == null) state.notice = "暂时无法读取观看记录，本次从头播放。"
+                    val selection = onlinePlaybackSelection(entry, current)
+                    if (selection == null) {
+                        state.notice = onlineAvailabilityReason(current?.reason.orEmpty())
+                        return@prepareOnlinePlayback false
+                    }
+                    if (current != null) state.item = current
+                    onPlay(OnlinePlaybackRequest(identity, detail.item.title + if (identity.kind == "episode") " · ${entry.label}" else "",
+                        state.detailExternalId, selection.position, selection.scopeToken, selection.writerRevision, state.autoplay,
+                        localCache = cached, preparedSession = pending,
+                        episodeDirections = (state.cacheDetail?.detail ?: detail).episodeDirections(identity)))
+                    true
                 }
-                catch (e: Exception) { if (alive()) state.notice = onlineErrorMessage(e); null }
-                coroutineContext.ensureActive()
-                if (!alive() || !playRead.current(ticket) || state.detail?.item?.id != detail.item.id) return@start
-                if (cached && state.cacheDetail?.isReady(identity) != true) return@start
-                if (current == null) state.notice = "暂时无法读取观看记录，本次从头播放。"
-                val selection = onlinePlaybackSelection(entry, current)
-                if (selection == null) { state.notice = onlineAvailabilityReason(current?.reason.orEmpty()); return@start }
-                if (current != null) state.item = current
-                onPlay(OnlinePlaybackRequest(identity, detail.item.title + if (identity.kind == "episode") " · ${entry.label}" else "",
-                    state.detailExternalId, selection.position, selection.scopeToken, selection.writerRevision, state.autoplay,
-                    localCache = cached, episodeDirections = (state.cacheDetail?.detail ?: detail).episodeDirections(identity)))
-            } finally { if (alive() && playRead.current(ticket)) state.starting = false }
+            } catch (e: CancellationException) { throw e }
+            catch (e: ApiException) { if (alive() && playRead.current(ticket)) state.notice = onlineErrorMessage(e) }
+            finally { if (alive() && playRead.current(ticket)) state.starting = false }
         }
     }
     fun openDetail(source: String, externalId: String, resume: OnlineIdentity? = null, cacheItemId: String = "",
@@ -572,6 +578,12 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
             openDetail(state.detailSourceId, state.detailExternalId, cacheItemId = state.cacheItemId,
                 onlineOnly = state.detailOnlineRequested)
         else loadItem()
+    }
+    LaunchedEffect(visible) {
+        if (!visible) {
+            playRead.cancel()
+            state.starting = false
+        }
     }
     val cacheListVisible = visible && state.section == "cache" && !state.showingDetail
     val cacheRequest = state.cacheRefreshRequest

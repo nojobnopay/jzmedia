@@ -6,7 +6,7 @@ import math
 import time
 from ..episode_titles import episode_display_title
 from ..playback_completion import is_playback_complete
-from ._base import _attach_media_libraries, _attach_versions, _conn, _lock, _row_to_dict
+from ._base import _attach_media_libraries, _attach_page_versions, _conn, _lock, _row_to_dict
 from .search import _split_ints
 __all__ = ['get_progress', 'save_progress', 'clear_progress', 'list_recent_played',
            'list_recent_played_tv',
@@ -122,10 +122,10 @@ def list_recent_played(limit: int = 20, library_ids=None,
                 "remaining_sec": max(0, int(dur - pos)) if dur > 0 else 0,
                 "last_played_at": played,
             }
-            out.append(_attach_versions(c, d))
+            out.append(d)
             if len(out) >= lim:
                 break
-        return _attach_media_libraries(c, out)
+        return _attach_media_libraries(c, _attach_page_versions(c, out))
 
 
 def list_recent_played_tv(limit: int = 20, library_ids=None,

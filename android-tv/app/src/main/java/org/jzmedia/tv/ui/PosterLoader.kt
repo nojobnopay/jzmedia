@@ -1,7 +1,11 @@
 package org.jzmedia.tv.ui
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.ensureActive
 import org.jzmedia.tv.data.ApiException
 
@@ -21,6 +25,31 @@ internal enum class PosterSize(private val maxEdge: Int, private val maxPixels: 
             sample *= 2
         }
         return sample
+    }
+}
+
+/** A slow movie backdrop may require an upstream fetch. Show the local cover while it loads. */
+internal suspend fun <T : Any> loadHomeArtwork(
+    backdrop: String, poster: String, allowPreview: Boolean, preview: (T) -> Unit, load: suspend (String) -> T?,
+): T? = coroutineScope {
+    if (!allowPreview || backdrop.isBlank() || poster.isBlank() || backdrop == poster) {
+        return@coroutineScope loadPosterWithFallback(backdrop, poster, { _, _ -> }, load)
+    }
+    val missing = CompletableDeferred<Unit>()
+    val cover = async {
+        withTimeoutOrNull(150L) { missing.await() }
+        loadPosterWithFallback(poster, "", { _, _ -> }, load)?.also(preview)
+    }
+    var denied = false
+    val wide = loadPosterWithFallback(backdrop, "", { _, error ->
+        denied = error is ApiException && error.status in listOf(401, 403)
+    }, load)
+    if (wide != null || denied) {
+        cover.cancel()
+        wide
+    } else {
+        missing.complete(Unit)
+        cover.await()
     }
 }
 

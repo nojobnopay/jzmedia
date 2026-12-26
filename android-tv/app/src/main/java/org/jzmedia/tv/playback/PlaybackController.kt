@@ -25,21 +25,22 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jzmedia.tv.BuildConfig
 import org.jzmedia.tv.data.JzApi
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 
 @UnstableApi
 class PlaybackController(context: Context, private val api: JzApi, val request: PlaybackRequest) {
+    private val startup = PlaybackStartup.start("local")
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val writes = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -83,28 +84,12 @@ class PlaybackController(context: Context, private val api: JzApi, val request: 
     private var watchedJob: Job? = null
     private var initialHlsSeek: Pair<String, Long>? = null
 
-    private val http = OkHttpClient.Builder()
-        .followRedirects(false).followSslRedirects(false)
-        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(35, TimeUnit.SECONDS)
-        .addInterceptor { chain ->
-            val url = chain.request().url.toString()
-            val headers = api.authHeadersFor(url)
-            // absoluteUrl validates the origin; no server playlist can send credentials elsewhere.
-            try { api.absoluteUrl(url) }
-            catch (error: IllegalArgumentException) { throw IOException("播放地址不属于当前服务器", error) }
-            val builder = chain.request().newBuilder()
-            headers.forEach { (name, value) -> builder.header(name, value) }
-            val response = chain.proceed(builder.build())
-            if (response.isRedirect) {
-                response.close()
-                throw IOException("播放地址发生重定向，请检查服务器地址")
-            }
-            response
-        }.build()
-
+    private val http = api.newLocalStreamClient()
     private val diagnostics = if (BuildConfig.DEBUG) PlaybackDiagnostics() else null
 
-    val player: ExoPlayer = ExoPlayer.Builder(appContext, PlaybackRenderersFactory(appContext) {
+    val player: ExoPlayer by lazy(LazyThreadSafetyMode.NONE) { createPlayer() }
+
+    private fun createPlayer(): ExoPlayer = ExoPlayer.Builder(appContext, PlaybackRenderersFactory(appContext) {
         DolbyVisionCapabilities.isP5Source(media)
     })
         .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(http)))
@@ -116,6 +101,10 @@ class PlaybackController(context: Context, private val api: JzApi, val request: 
             setHandleAudioBecomingNoisy(true)
             trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
             addListener(object : Player.Listener {
+                override fun onRenderedFirstFrame() {
+                    if (!disposed) startup?.mark("first_frame")
+                }
+
                 override fun onVideoSizeChanged(videoSize: VideoSize) {
                     if (!disposed && videoSize.width > 0 && videoSize.height > 0) {
                         state = state.copy(videoAspectRatio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height)
@@ -201,7 +190,21 @@ class PlaybackController(context: Context, private val api: JzApi, val request: 
                 }
             })
         }
-    private val mediaSession = MediaSession.Builder(appContext, player).build()
+
+    private val mediaSession: MediaSession
+
+    init {
+        // Start the source and resume reads before constructing Media3 on the main thread.
+        initialize()
+        try {
+            mediaSession = MediaSession.Builder(appContext, player).build()
+            startup?.mark("player")
+        } catch (error: Exception) {
+            scope.cancel()
+            throw error
+        }
+    }
+
     private val exit = PlaybackExit(scope, writes,
         releaseLocal = {
             clearSubtitle()
@@ -216,12 +219,11 @@ class PlaybackController(context: Context, private val api: JzApi, val request: 
         save = ::save,
         releaseSession = { deleteSession(it) },
         awaitPendingWrites = { watchedJob?.join() },
-        releaseNetwork = { http.dispatcher.cancelAll(); http.connectionPool.evictAll() },
+        releaseNetwork = { http.dispatcher.cancelAll() },
         onFailure = { Log.w("JzPlayback", "Playback exit cleanup failed") },
     )
 
     init {
-        initialize()
         scope.launch {
             var tick = 0
             while (true) {
@@ -254,32 +256,12 @@ class PlaybackController(context: Context, private val api: JzApi, val request: 
         state = state.copy(loading = true, error = null)
         initialization = scope.launch {
             try {
-                media = api.getPlayback("/api/stream/${request.id}/media?kind=${request.kind}")
+                val start = localPlaybackStart(request, ::prepareMedia, readPosition = {
+                    val saved = api.get(progressPath())
+                    startup?.mark("progress")
+                    saved.optDouble("position", 0.0)
+                }, clearPosition = { api.delete(progressPath()) })
                 ensureActive()
-                capabilities = withContext(Dispatchers.Default) { NativeCapabilities.detect(appContext, media) }
-                val audios = media.optJSONArray("audio") ?: JSONArray()
-                val subs = media.optJSONArray("subs") ?: JSONArray()
-                val audio = (0 until audios.length()).firstOrNull { audios.optJSONObject(it)?.optInt("default") == 1 } ?: 0
-                val audioTracks = trackList(audios)
-                val subtitleTracks = trackList(subs)
-                val sub = subtitleTracks.indices.firstOrNull {
-                    val track = subtitleTracks[it]
-                    subs.optJSONObject(it)?.optInt("default") == 1 && (!track.image || request.localPgs(track))
-                }
-                val selection = handoffTrackSelection(request, audioTracks.size, subtitleTracks.size,
-                    continuationSelection(audioTracks, subtitleTracks, audio, sub, request.continuation))
-                selectionNotice = selection.notice
-                state = state.copy(duration = media.optDouble("duration", 0.0).finiteOrZero(), audio = selection.audio,
-                    subtitle = selection.subtitle, audios = audioTracks, subtitles = subtitleTracks,
-                    videoAspectRatio = if (media.optInt("height") > 0) media.optInt("width").toFloat() / media.optInt("height") else 0f)
-                val explicitStart = explicitPlaybackStart(request, state.duration)
-                val saved = if (explicitStart != null) JSONObject() else if (request.resume) api.get(progressPath()) else {
-                    api.delete(progressPath())
-                    JSONObject()
-                }
-                ensureActive()
-                val position = saved.optDouble("position", 0.0).finiteOrZero().coerceAtLeast(0.0)
-                val start = explicitStart ?: resumePosition(position, state.duration)
                 initialized = true
                 if (compatible) useCompatibleCapabilities()
                 open(start)
@@ -290,6 +272,36 @@ class PlaybackController(context: Context, private val api: JzApi, val request: 
                 if (!disposed) state = state.copy(loading = false, error = error.message ?: "无法获取播放信息")
             }
         }
+    }
+
+    private suspend fun prepareMedia(): Double {
+        val (source, detected) = withContext(Dispatchers.Default) {
+            val decoders = async {
+                NativeCapabilities.detectDecoders(appContext).also { startup?.mark("decoders") }
+            }
+            val info = api.getPlayback("/api/stream/${request.id}/media?kind=${request.kind}")
+            ensureActive()
+            startup?.mark("media")
+            info to NativeCapabilities.detect(appContext, info, decoders.await()).also { startup?.mark("capabilities") }
+        }
+        media = source
+        capabilities = detected
+        val audios = media.optJSONArray("audio") ?: JSONArray()
+        val subs = media.optJSONArray("subs") ?: JSONArray()
+        val audio = (0 until audios.length()).firstOrNull { audios.optJSONObject(it)?.optInt("default") == 1 } ?: 0
+        val audioTracks = trackList(audios)
+        val subtitleTracks = trackList(subs)
+        val sub = subtitleTracks.indices.firstOrNull {
+            val track = subtitleTracks[it]
+            subs.optJSONObject(it)?.optInt("default") == 1 && (!track.image || request.localPgs(track))
+        }
+        val selection = handoffTrackSelection(request, audioTracks.size, subtitleTracks.size,
+            continuationSelection(audioTracks, subtitleTracks, audio, sub, request.continuation))
+        selectionNotice = selection.notice
+        state = state.copy(duration = media.optDouble("duration", 0.0).finiteOrZero(), audio = selection.audio,
+            subtitle = selection.subtitle, audios = audioTracks, subtitles = subtitleTracks,
+            videoAspectRatio = if (media.optInt("height") > 0) media.optInt("width").toFloat() / media.optInt("height") else 0f)
+        return state.duration
     }
 
     private fun progressPath() = "/api/stream/progress?version_id=${request.id}&kind=${request.kind}"
@@ -345,6 +357,7 @@ class PlaybackController(context: Context, private val api: JzApi, val request: 
                 val decision = api.postPlayback("/api/stream/${request.id}/decide", body(start))
                 ensureActive()
                 if (disposed || current != generation) return@launch
+                startup?.mark("decision")
                 dolbyVisionPlaybackError(media, capabilities, decision)?.let { throw IOException(it) }
                 val method = decision.optString("method")
                 if (method == "blocked") throw IOException("这台电视暂不支持该片源，请选择兼容播放或其他版本")
@@ -369,6 +382,7 @@ class PlaybackController(context: Context, private val api: JzApi, val request: 
                         { api.postPlayback("/api/stream/${request.id}/sessions", body(start)) },
                         { it.getString("session_id") },
                     )
+                    startup?.mark("session")
                     url = api.absoluteUrl(session.getString("playlist_url"))
                     mediaStart = session.optDouble("media_start", 0.0).finiteOrZero()
                     initial = session.optDouble("initial_time", 0.0).finiteOrZero()
@@ -389,6 +403,7 @@ class PlaybackController(context: Context, private val api: JzApi, val request: 
                 player.playWhenReady = intent.playerShouldPlay
                 player.setMediaItem(item.build(), initialMs)
                 player.setPlaybackSpeed(state.rate)
+                startup?.mark("prepare")
                 player.prepare()
                 loadSubtitle(subtitleMode)
                 if (unsupportedImageSubtitle) unavailableNativeSubtitle()

@@ -33,10 +33,11 @@ internal val WatchlistItem.homeKey: String
     get() = "home-watchlist:${target.library}:${target.kind}:${target.id}"
 
 @Composable
-internal fun rememberHomeWatchlist(api: JzApi, library: Long, refresh: Int, reload: Int): HomeWatchlist? {
+internal fun rememberHomeWatchlist(api: JzApi, library: Long, order: HomeLoadOrder): HomeWatchlist? {
     if (!api.supportsLocalWatchlist) return HomeWatchlist(emptyList())
     var preview by remember(api, library) { mutableStateOf<HomeWatchlist?>(null) }
-    LaunchedEffect(api, library, refresh, reload) {
+    LaunchedEffect(api, library, order) {
+        order.awaitRecent()
         val loaded = try {
             api.homeWatchlist(library)
         } catch (e: CancellationException) { throw e }

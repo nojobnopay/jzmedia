@@ -32,6 +32,7 @@
           </router-link>
           <JzButton v-if="!m.missing" class="cw-play" icon-only variant="ghost" :data-version="m.progress.version_id"
             :aria-label="(canResumeRecent(m) ? '继续播放 ' : '播放 ') + m.title + (m.subtitle ? ' ' + m.subtitle : '')"
+            @pointerenter="preloadPlayer" @focus="preloadPlayer"
             @click="$emit('resume', m)"><PlayerIcon name="play" :size="18" /></JzButton>
         </article>
       </div>
@@ -42,6 +43,7 @@
 <script setup>
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue'
 import { api, posterUrl } from '../api.js'
+import { preloadPlayer } from '../browseDialogs.js'
 import { canResumeRecent, canScroll, loadRecentAll, progressWidth, recentProgressLabel, saveRecentAll, scrollStep } from '../recentPlayed.js'
 import ArtworkPlaceholder from './ArtworkPlaceholder.vue'
 import AppIcon from './AppIcon.vue'

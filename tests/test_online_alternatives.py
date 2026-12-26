@@ -354,8 +354,7 @@ def test_network_error_retries_with_owned_recent_proof_and_verifies_cached_targe
     response = state.client.post("/api/online/sessions", json=target["identity"], headers=headers)
     assert response.status_code == 409 and response.json()["code"] == "online_recommendation_changed"
     cached["detail"]["item"]["title"] = copy["vod_name"]
-    monkeypatch.setattr(cache, "package_files", lambda _cid: {
-        "entry_name": "movie.mp4", "transport": "mp4", "files": ["movie.mp4"]})
+    cached["validated_package"] = {"entry_name": "movie.mp4", "transport": "mp4", "files": ["movie.mp4"]}
     matching = state.client.post("/api/online/sessions", json=target["identity"],
                                  headers={**headers, "X-Online-Playback-Context": "cache"})
     assert matching.status_code == 201 and matching.json()["cached"] is True, matching.text

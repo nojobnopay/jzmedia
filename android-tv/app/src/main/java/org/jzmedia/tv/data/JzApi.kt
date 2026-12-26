@@ -9,7 +9,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import okhttp3.Call
+import okhttp3.Cache
 import okhttp3.Callback
+import okhttp3.Dispatcher
+import okhttp3.ConnectionPool
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -34,7 +37,8 @@ class ApiException(val status: Int, message: String, val code: String = "") : IO
 /** One server origin per connection. Redirects deliberately never carry credentials elsewhere. */
 class JzApi(address: String, val token: String = "", viewing: ViewingSession? = null,
             private val initialViewingToken: String = "", initialOnlineVod: Boolean = false,
-            initialAiDiscovery: Boolean = false) {
+            initialAiDiscovery: Boolean = false, connectionPool: ConnectionPool = ConnectionPool(),
+            private val posterCache: Cache? = null) {
     var viewing: ViewingSession? by mutableStateOf(viewing)
         private set
     var supportsOnlineVod: Boolean by mutableStateOf(initialOnlineVod)
@@ -67,6 +71,7 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
     val baseUrl: String = normalizeServerUrl(address)
     private val base: HttpUrl = baseUrl.toHttpUrlOrNull()!!
     private val client = OkHttpClient.Builder()
+        .connectionPool(connectionPool)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .callTimeout(20, TimeUnit.SECONDS)
@@ -74,6 +79,7 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
     // Probe/transcode/subtitle extraction may legitimately take longer than browsing.
     private val playbackClient = client.newBuilder()
         .readTimeout(150, TimeUnit.SECONDS).callTimeout(180, TimeUnit.SECONDS).build()
+    private val posterClient by lazy { posterCache?.let { PosterCache.client(client, it) } }
     // The server can spend up to 180 seconds extracting a cold embedded SUP.
     private val pgsClient by lazy {
         client.newBuilder().readTimeout(210, TimeUnit.SECONDS).callTimeout(300, TimeUnit.SECONDS).build()
@@ -95,6 +101,26 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
         require(token.length <= 4096 && token.none { it == '\r' || it == '\n' }) { "访问令牌格式无效" }
         require(viewingToken.length <= 4096 && viewingToken.none { it == '\r' || it == '\n' }) { "观看模式会话格式无效" }
     }
+
+    /** Reuse the handshake from /decide. Stream cancellation must not affect other API calls,
+     * and the ordinary 20-second call deadline must never limit the length of a movie. */
+    internal fun newLocalStreamClient(): OkHttpClient = client.newBuilder()
+        .dispatcher(Dispatcher())
+        .callTimeout(0, TimeUnit.MILLISECONDS)
+        .readTimeout(35, TimeUnit.SECONDS)
+        .addInterceptor { chain ->
+            val url = chain.request().url.toString()
+            try { absoluteUrl(url) }
+            catch (error: IllegalArgumentException) { throw IOException("播放地址不属于当前服务器", error) }
+            val builder = chain.request().newBuilder()
+            authHeadersFor(url).forEach { (name, value) -> builder.header(name, value) }
+            val response = chain.proceed(builder.build())
+            if (response.isRedirect) {
+                response.close()
+                throw IOException("播放地址发生重定向，请检查服务器地址")
+            }
+            response
+        }.build()
 
     fun absoluteUrl(path: String): String {
         require(!path.contains('\\')) { "服务器资源地址无效" }
@@ -140,7 +166,8 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
     catch (e: ApiException) { if (e.code == "viewing_locked") locked.tryEmit(Unit); throw e }
     fun withViewing(value: JSONObject): JzApi = withViewingSession(readViewingSession(value))
     private fun copyConnection(session: ViewingSession?, viewingCredential: String = "") =
-        JzApi(baseUrl, token, session, viewingCredential, supportsOnlineVod, supportsAiDiscovery)
+        // Share only transport sockets. Session cancellation still has its own dispatcher.
+        JzApi(baseUrl, token, session, viewingCredential, supportsOnlineVod, supportsAiDiscovery, client.connectionPool, posterCache)
             .also {
                 it.supportsLiveTv = supportsLiveTv
                 it.supportsOnlineAlternatives = supportsOnlineAlternatives
@@ -177,6 +204,14 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
         json(method, path, if (method == "PUT") JSONObject() else null, watchlistScoped = true)
     suspend fun getText(path: String): String = execute("GET", path, null, 16 * 1024 * 1024, longRequest = true).toString(Charsets.UTF_8)
     suspend fun getBytes(path: String): ByteArray = execute("GET", path, null, 4 * 1024 * 1024)
+    internal suspend fun getPosterBytes(path: String, card: Boolean = false): ByteArray {
+        // Select the variant only for library files. Cache eligibility uses the original
+        // untrusted path, so an arbitrary query string can never opt into disk caching.
+        val resource = if (card && path.startsWith("/posters/") && '?' !in path && '#' !in path)
+            "$path?thumb=card" else path
+        return execute("GET", resource, null, 4 * 1024 * 1024,
+            requestClient = if (PosterCache.allowed(path, viewing)) posterClient else null)
+    }
     // CJK font collections can exceed the artwork limit; first access extracts MKV attachments.
     suspend fun getFontBytes(path: String): ByteArray = execute("GET", path, null, 32 * 1024 * 1024, longRequest = true)
 
@@ -194,10 +229,14 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
                              scopeToken: String? = null, retryConnectionFailure: Boolean = true,
                              cacheOnly: Boolean = false, recommendation: String? = null,
                              watchlistScoped: Boolean = false): JSONObject {
-        val text = execute(method, path, body, 8 * 1024 * 1024, longRequest, receiverToken,
-            requestClient, scopeToken, retryConnectionFailure, cacheOnly, recommendation, watchlistScoped).toString(Charsets.UTF_8)
-        return try { if (text.isBlank()) JSONObject() else JSONObject(text) }
-        catch (_: Exception) { throw ApiException(0, "服务器返回了无法识别的数据") }
+        val bytes = execute(method, path, body, 8 * 1024 * 1024, longRequest, receiverToken,
+            requestClient, scopeToken, retryConnectionFailure, cacheOnly, recommendation, watchlistScoped)
+        fun parse(): JSONObject = try {
+            val text = bytes.toString(Charsets.UTF_8)
+            if (text.isBlank()) JSONObject() else JSONObject(text)
+        } catch (_: Exception) { throw ApiException(0, "服务器返回了无法识别的数据") }
+        // Avoid a new cancellation point between creating a playback session and handing it to its owner.
+        return if (method == "GET" && bytes.size >= 8192) withContext(Dispatchers.Default) { parse() } else parse()
     }
 
     private suspend fun execute(method: String, path: String, body: JSONObject?, maxBytes: Int, longRequest: Boolean = false,
@@ -311,11 +350,17 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
         })
     }
 
-    suspend fun checkConnection(): JSONObject {
-        val info = get("/api/stream/client-info")
-        if (info.optInt("protocol_version") != 1) throw ApiException(0, "服务器版本不兼容，请更新 jzmedia 服务端")
-        val check = post("/api/stream/client-check", JSONObject().put("client", "android_tv").put("protocol_version", 1))
-        if (check.optInt("protocol_version") != 1) throw ApiException(0, "服务器版本不兼容，请更新 jzmedia 服务端")
+    suspend fun checkConnection(savedServerId: String? = null): JSONObject {
+        fun checked(info: JSONObject): JSONObject {
+            if (info.optInt("protocol_version") != 1) throw ApiException(0, "服务器版本不兼容，请更新 jzmedia 服务端")
+            return info
+        }
+        val initial = if (savedServerId.isNullOrBlank()) checked(get("/api/stream/client-info")) else null
+        val check = checked(post("/api/stream/client-check", JSONObject().put("client", "android_tv").put("protocol_version", 1)))
+        // Current servers return the same metadata from both endpoints. Older checks may only
+        // confirm authentication, so never infer that viewing protection is absent from them.
+        val info = initial ?: check.takeIf { it.text("server_id") == savedServerId && supportsViewingModes(it) }
+            ?: checked(get("/api/stream/client-info"))
         supportsOnlineVod = org.jzmedia.tv.data.supportsOnlineVod(info)
         supportsLiveTv = supportsServerFeature(info, "live_tv")
         supportsOnlineAlternatives = supportsServerFeature(info, "online_alternatives")

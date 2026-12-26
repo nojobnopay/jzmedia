@@ -21,10 +21,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -36,6 +38,8 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import org.json.JSONObject
+import org.jzmedia.tv.BuildConfig
+import org.jzmedia.tv.startupMark
 import org.jzmedia.tv.data.JzApi
 import org.jzmedia.tv.data.detailBackdropPath
 import org.jzmedia.tv.data.mediaLibraryLabel
@@ -117,12 +121,23 @@ private fun HomeFeatureArtwork(api: JzApi, feature: HomeFeature, modifier: Modif
     val poster = feature.poster
     val artwork by key(api, backdrop, poster) {
         produceState<Pair<Bitmap, Boolean>?>(null) {
-            value = loadPosterWithFallback(backdrop, poster, onFailure = { _, _ -> }) { path ->
+            val session = api.viewing
+            val preview = session?.mode == "normal" && !session.enabled && !session.protected && backdrop.startsWith("/api/movies/")
+            value = loadHomeArtwork(backdrop, poster, preview, { value = it }) { path ->
                 Posters.load(api, path, if (path == backdrop) PosterSize.BACKDROP else PosterSize.CARD)?.let { it to (path == backdrop) }
             }
         }
     }
-    Box(modifier) {
+    val timing = if (BuildConfig.DEBUG) remember(api, backdrop, poster) {
+        var drawn = false
+        var withArt = false
+        Modifier.drawWithContent {
+            drawContent()
+            if (!drawn) { startupMark("banner"); drawn = true }
+            if (!withArt && artwork != null) { startupMark("art"); withArt = true }
+        }
+    } else Modifier
+    Box(modifier.then(timing)) {
         artwork?.let { (bitmap, wide) ->
             Image(bitmap.asImageBitmap(), contentDescription = null,
                 modifier = if (wide) Modifier.fillMaxSize() else Modifier.align(Alignment.CenterEnd).fillMaxWidth(.48f).fillMaxHeight(),

@@ -330,6 +330,9 @@ def sidecar_subtitles_fs(backend, rel_video: str) -> list[dict]:
             n = e["name"]
             stem, ex = os.path.splitext(n)
             ex = ex.lower()
+            # 同目录可能有整季视频。只对字幕候选做标题解析。
+            if ex not in SUBTITLE_EXTS:
+                continue
             if _stem_matches(video_stem, stem):
                 suffix = stem[len(video_stem):].lstrip("-._ ")
             elif _stem_title_matches(video_stem, stem):

@@ -18,10 +18,9 @@ class ConnectionStore(context: Context) {
     private val prefs = context.getSharedPreferences("tv_connection", Context.MODE_PRIVATE)
     private val alias = "jzmedia.connection.v1"
 
-    private fun key(): SecretKey {
+    private val key: SecretKey by lazy {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(alias, null) as? SecretKey)?.let { return it }
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+        (store.getKey(alias, null) as? SecretKey) ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
             init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
         }.generateKey()
@@ -33,13 +32,13 @@ class ConnectionStore(context: Context) {
         val token = if (encrypted.isBlank()) "" else {
             val iv = Base64.decode(prefs.getString("iv", ""), Base64.NO_WRAP)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
             cipher.doFinal(Base64.decode(encrypted, Base64.NO_WRAP)).toString(Charsets.UTF_8)
         }
         val viewing = prefs.getString("viewing_token", "").orEmpty().let { encryptedViewing ->
             if (encryptedViewing.isBlank()) "" else {
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128,
+                cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128,
                     Base64.decode(prefs.getString("viewing_iv", ""), Base64.NO_WRAP)))
                 cipher.doFinal(Base64.decode(encryptedViewing, Base64.NO_WRAP)).toString(Charsets.UTF_8)
             }
@@ -50,10 +49,10 @@ class ConnectionStore(context: Context) {
 
     fun save(connection: SavedConnection) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key())
+        cipher.init(Cipher.ENCRYPT_MODE, key)
         val encrypted = cipher.doFinal(connection.token.toByteArray(Charsets.UTF_8))
         val viewingCipher = Cipher.getInstance("AES/GCM/NoPadding")
-        viewingCipher.init(Cipher.ENCRYPT_MODE, key())
+        viewingCipher.init(Cipher.ENCRYPT_MODE, key)
         val encryptedViewing = viewingCipher.doFinal(connection.viewingToken.toByteArray(Charsets.UTF_8))
         check(prefs.edit().putString("address", connection.address)
             .putString("token", Base64.encodeToString(encrypted, Base64.NO_WRAP))

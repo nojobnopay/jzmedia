@@ -3,7 +3,6 @@ package org.jzmedia.tv.playback
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.KeyEvent
-import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -33,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -58,10 +58,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.PlayerView
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -141,6 +141,12 @@ fun TvPlayer(api: JzApi, request: PlaybackRequest, onClose: () -> Unit, onPlayNe
         onDispose { controllerChanged(controller, false); playingChanged(false); seekHold?.cancel(); lifecycle?.removeObserver(observer); controller.close() }
     }
     LaunchedEffect(controller, previewRefresh) {
+        // The manifest may require a remote file stat. Defer it until ready unless the
+        // viewer already needs it. Keep a running poll alive across buffering and seeks.
+        snapshotFlow {
+            val current = controller.state
+            (!current.loading && current.error == null) || preview != null || menu == "settings"
+        }.first { it }
         while (true) {
             try {
                 val data = api.get(previewPath)
@@ -228,16 +234,7 @@ fun TvPlayer(api: JzApi, request: PlaybackRequest, onClose: () -> Unit, onPlayNe
             } else false
         }
     }.focusRequester(rootFocus).focusable()) {
-        AndroidView(factory = { PlayerView(it).apply {
-            player = controller.player
-            useController = false
-            isFocusable = false
-            descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-            setKeepContentOnPlayerReset(true)
-        } }, modifier = Modifier.fillMaxSize(), update = {
-            it.player = controller.player
-            it.keepScreenOn = state.playing
-        }, onRelease = { it.keepScreenOn = false; it.player = null })
+        TvVideoSurface(controller.player, state.playing, keepContentOnReset = true)
 
         controller.pgsOverlay?.let { overlay ->
             PgsSubtitles(overlay, state.videoAspectRatio, Modifier.align(Alignment.Center))

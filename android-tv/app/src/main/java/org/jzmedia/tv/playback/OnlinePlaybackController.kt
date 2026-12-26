@@ -43,6 +43,7 @@ import org.jzmedia.tv.data.onlineErrorMessage
 /** Online media always stays on its original timeline and is decoded by this TV. */
 @UnstableApi
 class OnlinePlaybackController(context: Context, private val api: JzApi, val request: OnlinePlaybackRequest) {
+    private val startup = request.preparedSession?.startup ?: PlaybackStartup.start(if (request.localCache) "cache" else "online")
     private val appContext = context.applicationContext
     private val online = OnlineApi(api)
     private val sessions = OnlineSessionOwner({ online.deleteSession(it) })
@@ -81,6 +82,7 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
             addListener(object : Player.Listener {
                 override fun onRenderedFirstFrame() {
                     if (!disposed && !loadingSource) {
+                        startup?.mark("first_frame")
                         state = state.copy(firstFrame = true, awaitingSeek = false, loading = this@apply.playbackState == Player.STATE_BUFFERING)
                         updatePosition(); queueSave()
                     }
@@ -121,7 +123,7 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
     private val mediaSession = MediaSession.Builder(context.applicationContext, player).build()
 
     init {
-        begin(request.position, paused = false, prepared = request.preparedSession?.take())
+        begin(request.position, paused = false, prepared = request.preparedSession)
         scope.launch {
             var tick = 0
             while (true) {
@@ -143,7 +145,7 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
         return next
     }
 
-    private fun begin(position: Double, paused: Boolean, freshWriter: Boolean = false, prepared: OnlineDescriptor? = null) {
+    private fun begin(position: Double, paused: Boolean, freshWriter: Boolean = false, prepared: PendingOnlineSession? = null) {
         if (disposed) return
         cancelEpisode()
         val ticket = ++generation
@@ -159,7 +161,6 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
         state = state.copy(loading = true, playing = false, firstFrame = false, ended = false, error = null,
             position = position, playWhenReady = !paused, seekable = false, networkPlayback = false, awaitingSeek = false,
             audios = emptyList(), subtitles = emptyList(), video = VideoStats())
-        prepared?.let { sessions.own(it.sessionId) }
         preparation = scope.launch {
             val lease = PlaybackSessionLease({ !disposed && generation == ticket }, ::deleteSession)
             try {
@@ -169,16 +170,19 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
                     if (disposed || generation != ticket) return@launch
                     writer = newWriter(saved?.scopeToken.orEmpty(), saved?.selectedProgress?.writerRevision ?: 0)
                 }
-                val result = lease.create({ withTimeout(45_000) {
-                    prepared ?: online.createSession(request.identity, cacheOnly = state.localCache)
-                } }) { it.sessionId }
+                val result = lease.create({
+                    if (prepared != null) prepared.take() ?: throw CancellationException("Playback handoff discarded")
+                    else withTimeout(45_000) { online.createSession(request.identity, cacheOnly = state.localCache) }
+                }) { it.sessionId }
                 sessions.own(result.sessionId)
                 descriptor = result
+                startup?.mark("session_adopted")
                 val cached = state.localCache || result.cached
                 state = state.copy(localCache = cached, networkPlayback = !cached)
                 // A decoded frame must never race final DELETE with an unfinished initial claim.
                 writer.prepare(result.sessionId)
                 if (disposed || generation != ticket) return@launch
+                startup?.mark("claim")
                 state = state.copy(transport = result.transport, duration = result.durationSeconds ?: 0.0, seekable = result.seekable)
                 val item = MediaItem.Builder().setMediaId(result.sessionId).setUri(api.absoluteUrl(result.mediaUrl))
                     .setMimeType(if (result.transport == "hls") MimeTypes.APPLICATION_M3U8 else MimeTypes.VIDEO_MP4).build()
@@ -188,6 +192,7 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
                 val fileSize = if (result.transport == "mp4") data::fileSize else null
                 monitor = VideoMonitor(result.sessionId, fileSize).also(player::addAnalyticsListener)
                 player.setMediaSource(factory.createMediaSource(item), (position * 1000).toLong())
+                startup?.mark("prepare")
                 player.prepare(); player.playWhenReady = !paused
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) {
@@ -200,6 +205,7 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
                             "provider_timeout", "provider_upstream_error", "provider_network_error", "provider_media_unsupported")))
                 }
             } finally {
+                prepared?.discard()
                 if (generation == ticket) loadingSource = false
                 lease.releaseUnlessAdopted(descriptor?.sessionId)
             }

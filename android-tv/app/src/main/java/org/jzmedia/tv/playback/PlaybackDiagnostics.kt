@@ -1,5 +1,6 @@
 package org.jzmedia.tv.playback
 
+import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.Player
 import androidx.media3.common.Format
@@ -29,6 +30,10 @@ internal class PlaybackDiagnostics : AnalyticsListener {
             else -> "unknown"
         }
         log(eventTime, "state=$name")
+    }
+
+    override fun onRenderedFirstFrame(eventTime: EventTime, output: Any, renderTimeMs: Long) {
+        log(eventTime, "frameCallbackLagMs=${(SystemClock.elapsedRealtime() - renderTimeMs).coerceAtLeast(0)}")
     }
 
     override fun onAudioUnderrun(

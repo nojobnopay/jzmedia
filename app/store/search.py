@@ -4,7 +4,7 @@ import sqlite3
 import time
 
 from ..log import get_logger
-from ._base import (DEFAULT_LIBRARY_ID, _attach_media_libraries, _attach_versions,
+from ._base import (DEFAULT_LIBRARY_ID, _attach_media_libraries, _attach_page_versions,
                    _conn, _like_esc, _lock, _row_to_dict)
 
 logger = get_logger("store.search")
@@ -121,13 +121,6 @@ def _order_clause(sort, order, rating_source, grouped: bool) -> str:
     return f"ORDER BY ({col} IS NULL), {col} {direction}, id DESC"
 
 
-def _select_sort_extra(grouped: bool, sort, rating_source) -> str:
-    if not grouped:
-        return ""
-    col = _sort_column(sort, rating_source)
-    return f", MAX({col}) AS _s, MAX(id) AS _id"
-
-
 def list_movies(grouped: bool = True, genres: list | None = None,
                 regions: list | None = None, countries: list | None = None,
                 years: list | None = None, decades: list | None = None,
@@ -158,12 +151,16 @@ def list_movies(grouped: bool = True, genres: list | None = None,
                 f"SELECT * FROM movies WHERE {where} {order_sql} LIMIT ? OFFSET ?",
                 (*params, limit, off))
             return _attach_media_libraries(c, [_row_to_dict(r) for r in rows])
+        # 用组内最大排序值排页、最大 id 选代表行，再读取本页的简介等大字段。
+        col = _sort_column(sort, rating_source)
         rows = c.execute(
-            f"SELECT *{_select_sort_extra(grouped, sort, rating_source)}"
+            f"WITH page AS (SELECT MAX({col}) AS _s, MAX(id) AS _id"
             f" FROM movies WHERE {where} "
-            f"GROUP BY library_id, COALESCE(tmdb_id, -id) {order_sql} LIMIT ? OFFSET ?",
+            f"GROUP BY library_id, COALESCE(tmdb_id, -id) {order_sql} LIMIT ? OFFSET ?)"
+            f" SELECT m.*, p._s, p._id FROM page p CROSS JOIN movies m ON m.id=p._id {order_sql}",
             (*params, limit, off))
-        return _attach_media_libraries(c, [_attach_versions(c, _row_to_dict(r)) for r in rows])
+        items = _attach_page_versions(c, [_row_to_dict(r) for r in rows])
+        return _attach_media_libraries(c, items)
 
 
 def _query_terms(q: str) -> list[str]:
@@ -324,7 +321,8 @@ def search_fts(q: str, limit: int = 50, grouped: bool = True,
             rows = _search_like(c, q, fwhere, fparams, limit, grouped, off)
         if not grouped:
             return _attach_media_libraries(c, [_row_to_dict(r) for r in rows])
-        return _attach_media_libraries(c, [_attach_versions(c, _row_to_dict(r)) for r in rows])
+        items = _attach_page_versions(c, [_row_to_dict(r) for r in rows])
+        return _attach_media_libraries(c, items)
 
 
 def _split_multi(v) -> list[str]:

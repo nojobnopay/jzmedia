@@ -7,6 +7,7 @@ import pathlib
 
 from app import scanner
 from app.routers.stream.subtitles import _sub_list
+from app.scanner import classify
 
 
 def _touch(root: pathlib.Path, rel: str) -> pathlib.Path:
@@ -18,6 +19,23 @@ def _touch(root: pathlib.Path, rel: str) -> pathlib.Path:
 
 def _side(media_root: pathlib.Path, rel_video: str):
     return scanner.sidecar_subtitles(str(media_root / rel_video))
+
+
+def test_sidecar_title_matching_skips_non_subtitle_files(media_root, monkeypatch):
+    # Other tests can leave genuine subtitles in the shared library root.
+    media_root = media_root / "sidecar-title-candidates"
+    for name in ("Film (2020).mkv", "Other.mkv", "Poster.jpg", "Movie.nfo", "subs/Film.SRT"):
+        _touch(media_root, name)
+    candidates = []
+    match = classify._stem_title_matches
+
+    def trace(video, stem):
+        candidates.append(stem)
+        return match(video, stem)
+
+    monkeypatch.setattr(classify, "_stem_title_matches", trace)
+    assert [s["name"] for s in _side(media_root, "Film (2020).mkv")] == ["Film.SRT"]
+    assert candidates == ["Film"]
 
 
 def test_sidecar_title_match_user_case(media_root):

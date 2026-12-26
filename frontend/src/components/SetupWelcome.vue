@@ -16,16 +16,20 @@ import { useOnboarding } from '../useOnboarding.js'
 const route = useRoute()
 const { state, busy, error, refresh, save } = useOnboarding()
 function dismiss() { return save({ status: 'deferred' }) }
+function onLibrariesChanged(event) {
+  // 首次读库与挂载时的引导查询并行。后续库变更仍需重新判断是否展示引导。
+  if (!event.detail?.initial || error.value) refresh()
+}
 watch(() => route.fullPath, refresh)
 onMounted(() => {
   refresh()
   window.addEventListener('focus', refresh)
-  window.addEventListener('jzmedia:libraries-changed', refresh)
+  window.addEventListener('jzmedia:libraries-changed', onLibrariesChanged)
   window.addEventListener('jzmedia:content-changed', refresh)
 })
 onUnmounted(() => {
   window.removeEventListener('focus', refresh)
-  window.removeEventListener('jzmedia:libraries-changed', refresh)
+  window.removeEventListener('jzmedia:libraries-changed', onLibrariesChanged)
   window.removeEventListener('jzmedia:content-changed', refresh)
 })
 </script>

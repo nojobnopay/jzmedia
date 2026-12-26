@@ -7,7 +7,8 @@
       <h2 :id="'feature-title-' + kind" class="browse-feature-title">{{ feature.title }}</h2>
       <p v-if="metadata.length" class="browse-feature-meta"><span v-for="part in metadata" :key="part" :class="{ 'cw-ep': feature.subtitle && part === feature.subtitle }">{{ part }}</span></p>
       <div class="browse-feature-actions">
-        <JzButton v-if="resumable" ref="resumeButton" variant="primary" icon="play" @click="$emit('resume', feature)">继续播放</JzButton>
+        <JzButton v-if="resumable" ref="resumeButton" variant="primary" icon="play" @pointerenter="preloadPlayer"
+          @focus="preloadPlayer" @click="$emit('resume', feature)">继续播放</JzButton>
         <router-link :to="detailPath" :data-browse-focus="'feature-' + detailId" class="feature-detail"
           :class="{ 'feature-detail--primary': !resumable }">
           查看详情<AppIcon name="chevron-right" :size="18" />
@@ -24,6 +25,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { posterUrl, scopedArtworkUrl } from '../api.js'
 import { recentProgressLabel } from '../recentPlayed.js'
+import { preloadPlayer } from '../browseDialogs.js'
 import AppIcon from './AppIcon.vue'
 import JzButton from './JzButton.vue'
 
@@ -36,6 +38,12 @@ const props = defineProps({
   firstItem: { type: Object, default: null },
 })
 defineEmits(['resume'])
+// 触屏没有悬停预取的提前量。先渲染可直接播放的卡片，再准备播放器。
+if (window.matchMedia?.('(hover: none)').matches && !navigator.connection?.saveData) {
+  watch(() => !!(props.recentItem || props.kind === 'movie' && props.firstItem), ready => {
+    if (ready) preloadPlayer()
+  }, { flush: 'post' })
+}
 const wide = ref(false)
 let media
 function onWidth(event) { wide.value = event.matches }

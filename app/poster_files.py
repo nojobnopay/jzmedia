@@ -11,11 +11,14 @@ import time
 
 import anyio
 import httpx
+from starlette.datastructures import Headers, QueryParams
 from starlette.exceptions import HTTPException
-from starlette.staticfiles import StaticFiles
+from starlette.responses import Response
+from starlette.staticfiles import NotModifiedResponse, StaticFiles
 
 from . import config
 from .fsutil import rename_no_replace
+from .poster_thumbnails import CardThumbnails
 from .store._base import _conn
 
 
@@ -87,8 +90,27 @@ class PosterFiles(StaticFiles):
         self._locks = [threading.Lock() for _ in range(32)]
         self._failed = OrderedDict()
         self._guard = threading.Lock()
+        self._cards = CardThumbnails()
 
     async def get_response(self, path, scope):
+        if (not path.lower().endswith((".jpg", ".jpeg", ".png"))
+                or QueryParams(scope.get("query_string", b"")).getlist("thumb") != ["card"]):
+            return await self._original(path, scope)
+
+        # Resolve the same authorized, local source, including missing-cover repairs.
+        # Apply conditional headers only after selecting the representation.
+        source = await self._original(path, {**scope, "headers": []})
+        card = await self._cards.get(source.path, source.stat_result)
+        if card is None:
+            # A poster replacement can race decoding. Refresh the file metadata.
+            return await self._original(path, scope)
+        data, mime, etag = card
+        headers = Headers({"etag": etag, "cache-control": "no-cache", "content-length": str(len(data))})
+        if self.is_not_modified(headers, Headers(scope=scope)):
+            return NotModifiedResponse(headers)
+        return Response(b"" if scope["method"] == "HEAD" else data, media_type=mime, headers=headers)
+
+    async def _original(self, path, scope):
         try:
             return await super().get_response(path, scope)
         except HTTPException as exc:

@@ -70,11 +70,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jzmedia.tv.BuildConfig
+import org.jzmedia.tv.startupMark
 import org.jzmedia.tv.data.ConnectionStore
 import org.jzmedia.tv.data.ApiException
 import org.jzmedia.tv.data.DiscoveredServer
 import org.jzmedia.tv.data.DiscoveryScan
 import org.jzmedia.tv.data.JzApi
+import org.jzmedia.tv.data.PosterCache
 import org.jzmedia.tv.data.SavedConnection
 import org.jzmedia.tv.data.ServerDiscovery
 import org.jzmedia.tv.data.SearchHistoryStore
@@ -168,6 +170,7 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
         playing = false
     }
     fun closeNetworkPlayback() {
+        if (liveController == null && onlinePlayback == null && onlineController == null) return
         closeLive()
         onlinePlayback?.preparedSession?.discard()
         onlineController?.close()
@@ -242,17 +245,23 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
     val latestCloseNetwork by rememberUpdatedState(::closeNetworkPlayback)
     DisposableEffect(context) {
         val lifecycle = (context as? ComponentActivity)?.lifecycle
+        var stoppedAt: Long? = null
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
+                startupMark("background")
+                stoppedAt = SystemClock.elapsedRealtime()
                 latestCloseNetwork()
                 receiverEpoch++
                 foreground = false
                 if (latestApi?.viewing?.protected == true) latestLock()
             }
             if (event == Lifecycle.Event.ON_START) {
+                startupMark("foreground")
                 receiverEpoch++
                 foreground = true
                 if (latestBlocked) latestLock()
+                else if (stoppedAt?.let { SystemClock.elapsedRealtime() - it >= 60_000L } == true) refresh++
+                stoppedAt = null
             }
         }
         lifecycle?.addObserver(observer)
@@ -260,8 +269,10 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
     }
 
     LaunchedEffect(Unit) {
+        startupMark("load.start")
         try { saved = withContext(Dispatchers.IO) { store.load() } }
         catch (_: Exception) { restoreError = "保存的连接无法读取，请重新输入服务器地址和令牌" }
+        startupMark("load.end")
         loaded = true
     }
 
@@ -442,12 +453,15 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
         return
     }
     var storageAlert by remember(server) { mutableStateOf(false) }
-    LaunchedEffect(server) {
+    var nextUsageCheck by remember(server) { mutableLongStateOf(SystemClock.elapsedRealtime() + 5_000L) }
+    LaunchedEffect(server, foreground) {
+        if (!foreground) return@LaunchedEffect
         while (true) {
+            delay((nextUsageCheck - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
             storageAlert = try { server.get("/api/data-usage").optBoolean("over_limit") }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { false } // Older servers do not expose application usage.
-            delay(15 * 60 * 1000L)
+            nextUsageCheck = SystemClock.elapsedRealtime() + 15 * 60 * 1000L
         }
     }
     val pagePrefix = "${server.baseUrl}:$library:${server.viewing?.mode ?: "normal"}:${server.viewing?.generation ?: 0}:"
@@ -518,6 +532,7 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
             navigate(next)
         }
         fun play(request: PlaybackRequest) {
+            startupMark("play.click")
             memory.leaving = true
             closeNetworkPlayback()
             remoteSessionId = null; remoteSnapshot = TvCastSnapshot()
@@ -540,7 +555,10 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
                 showOnline = server.supportsOnlineVod && server.viewing?.mode != "children",
                 showLive = server.supportsLiveTv && server.viewing?.mode != "children",
                 homeDown = homeDiscoveryFocus,
-                modifier = if (route.kind == "home") Modifier.onFocusChanged { navigationFocused = it.hasFocus } else Modifier) { kind ->
+                modifier = if (route.kind == "home") Modifier.onFocusChanged {
+                    navigationFocused = it.hasFocus
+                    if (it.hasFocus) startupMark("nav")
+                } else Modifier) { kind ->
                 when (kind) {
                     "live" -> if (foreground && !viewingBlocked && api === server && server.supportsLiveTv &&
                         server.viewing?.mode != "children" && playback == null && onlinePlayback == null && liveController == null) {
@@ -597,12 +615,12 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
                 }
                 "online" -> if (server.supportsOnlineVod && server.viewing?.mode != "children") {
                     OnlineScreen(server, memory, refresh, discoveryOnlinePages[route.key] ?: onlineState, onPlay = { request ->
-                        if (foreground && !viewingBlocked && api === server) {
+                        if (foreground && !viewingBlocked && api === server && onlinePlayback == null) {
                             memory.leaving = true
                             playbackController?.close(); playbackController = null
                             remoteSessionId = null; remoteSnapshot = TvCastSnapshot(); playback = null
                             onlinePlayback = request
-                        }
+                        } else request.preparedSession?.discard()
                     }, back = ::back, visible = foreground && viewingDialog == null, onRequestManagement = { complete ->
                         if (!foreground || viewingBlocked || api !== server || viewingDialog != null || server.viewing?.mode == "children") {
                             complete(false)
@@ -707,6 +725,7 @@ private fun ConnectionScreen(initial: SavedConnection?, initialError: String, au
     var token by remember { mutableStateOf(initial?.token.orEmpty()) }
     var error by remember { mutableStateOf(initialError) }
     var busy by remember { mutableStateOf(false) }
+    var autoConnecting by remember { mutableStateOf(autoConnect) }
     var resetViewingSession by remember { mutableStateOf(false) }
     var viewingResetRequired by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
@@ -739,8 +758,11 @@ private fun ConnectionScreen(initial: SavedConnection?, initialError: String, au
         job = scope.launch {
             try {
                 val prior = initial?.takeIf { !resetViewingSession && it.address == JzApi.normalizeServerUrl(chosenAddress) && it.token == chosenToken }
-                var candidate = JzApi(chosenAddress, chosenToken, initialViewingToken = prior?.viewingToken.orEmpty())
-                val info = candidate.checkConnection()
+                startupMark("connecting")
+                val covers = withContext(Dispatchers.IO) { PosterCache.open(context.cacheDir) }
+                var candidate = JzApi(chosenAddress, chosenToken, initialViewingToken = prior?.viewingToken.orEmpty(), posterCache = covers)
+                startupMark("handshake")
+                val info = candidate.checkConnection(savedServerId = prior?.serverId?.takeIf { autoConnecting })
                 if (supportsViewingModes(info)) {
                     if (!resetViewingSession && prior == null && initial?.serverId?.isNotBlank() == true && initial.serverId == info.text("server_id") && initial.token == chosenToken) {
                         candidate = candidate.withViewingToken(initial.viewingToken)
@@ -754,17 +776,37 @@ private fun ConnectionScreen(initial: SavedConnection?, initialError: String, au
                 }
                 val connection = SavedConnection(candidate.baseUrl, chosenToken, info.optString("server_id"), candidate.viewingToken,
                     candidate.viewing?.generation ?: 0)
-                save(connection)
+                startupMark("save.start")
+                if (connection != initial) save(connection)
+                startupMark("save.end")
                 onConnected(candidate, connection)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
+                autoConnecting = false
                 error = e.message ?: "连接失败，请重试"
                 viewingResetRequired = e is ApiException && e.code == "viewing_locked"
             }
-            finally { busy = false }
+            finally { if (job == coroutineContext[Job]) busy = false }
         }
     }
-    LaunchedEffect(Unit) { if (autoConnect) connect() }
+    fun cancelConnection() {
+        autoConnecting = false
+        job?.cancel()
+        busy = false
+    }
+    LaunchedEffect(Unit) { if (autoConnecting) connect() }
+    if (autoConnecting) {
+        BackHandler(onBack = ::cancelConnection)
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Row(Modifier.padding(bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                TvIcon("loading", Modifier.padding(end = 12.dp))
+                Text("正在连接…", color = Muted)
+            }
+            TvAction("取消连接", ::cancelConnection, Modifier.focusMemory(rememberFocusMemory("cancel"), "cancel"), icon = "close")
+        }
+        return
+    }
     fun scan() {
         if (scanning) { discovery.cancel(); scanning = false; return }
         // Read the current state at click time; a remembered function reference
@@ -785,7 +827,7 @@ private fun ConnectionScreen(initial: SavedConnection?, initialError: String, au
     }
     BackHandler {
         if (imeVisible) keyboard?.hide()
-        else if (busy) { job?.cancel(); busy = false }
+        else if (busy) cancelConnection()
         else if (scanning) { discovery.cancel(); scanning = false }
         else onBack()
     }
@@ -806,7 +848,7 @@ private fun ConnectionScreen(initial: SavedConnection?, initialError: String, au
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 TvAction(if (busy) "正在连接…" else "连接并记住", ::connect, Modifier.focusMemory(memory, "connect"), enabled = !busy, icon = if (busy) "loading" else "link")
                 // 闲时返回由遥控器（BackHandler）负责；连接中才需要屏幕上的取消键
-                if (busy) TvAction("取消连接", { job?.cancel(); busy = false }, icon = "close")
+                if (busy) TvAction("取消连接", ::cancelConnection, icon = "close")
             }
         }
         item {

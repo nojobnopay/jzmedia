@@ -248,12 +248,18 @@ adb -s SERIAL reverse --remove tcp:18194
 使用 Debug 包时，先记录 APK 版本、设备/API、画质及字幕设置，在卡顿发生时通过 SDK 的 `adb` 读取日志：
 
 ```sh
-adb -s SERIAL logcat -v threadtime 'JzPlayback:D' '*:S'
+adb -s SERIAL logcat -v threadtime 'JzStartup:D' 'JzPlayback:D' '*:S'
 ```
 
 `SERIAL` 换成目标设备序列号。日志记录播放状态、`bufferedMs`（本地剩余媒体缓存毫秒数）、解码器名称、`audioUnderrun`（音频输出欠载）与累计批次掉帧；每 5 秒的 `sample` 还记录是否正在播放、片内位置以及视频输出／掉帧计数。正常 1 倍速播放时，片内位置的增量应接近两次日志的时间差，不能只看转圈是否消失。不记录服务器地址、令牌或字幕正文，Release 包不启用这些诊断事件。
 
 缓存接近零时检查分片请求和服务器供片；缓存已有数十秒却仍反复 `buffering`，应检查音频输出欠载、解码与渲染调度，不能只增加网络缓存。用同片同画质关闭字幕作对照，并分别验证退出重播、续播和跳转。模拟器结果不能代替实体电视验收。
+
+排查启动慢时，在同一设备和片源上分别记录冷启动、短暂切回及播放。每种场景重复多次，保留中位数和最慢一次。
+
+- `JzStartup` 在 API 24 及以上记录进程启动后的毫秒数。API 23 使用系统开机后的毫秒数，比较事件差值即可。已保存连接时，依次核对 `handshake`、`save.end`、首页导航获得焦点的 `nav`。有推荐内容时查看横幅首次绘制的 `banner` 和首张图片的 `art`，后者可能是等待背景图时显示的海报。
+- 在首页空闲时按 Home，1 分钟内返回。核对 `background` 和 `foreground`，检查原焦点仍在，服务端没有整批重读首页。播放时退出仍应保存断点并释放播放器，隐私和管理授权仍需锁定。
+- `JzPlayback` 的 `startup` 事件按 `source` 区分本地、在线和缓存播放。各阶段 `elapsedMs` 是累计耗时，不能相加。本地从创建播放器控制器开始，在线详情点播从发起准备开始。`player` 表示本地 Media3 播放器和媒体会话已创建。比较 `prepare` 和 `first_frame` 的差值可查看调用准备到收到首帧回调的耗时。`frameCallbackLagMs` 记录 Media3 报告渲染后直到主线程收到诊断回调的时间，可用于排查主线程排队。要测本地从按键到出画的总时间，可对比 `play.click` 与 `first_frame` 两条日志的系统时间戳。
 
 ### 验证 Dolby Vision P5 原生播放
 

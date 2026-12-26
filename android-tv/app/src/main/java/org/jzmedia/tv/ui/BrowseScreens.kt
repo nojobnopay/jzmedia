@@ -59,9 +59,11 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jzmedia.tv.data.JzApi
 import org.jzmedia.tv.data.mediaTitle
 import org.jzmedia.tv.data.queryPath
@@ -72,6 +74,19 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 private data class HomePart(val rows: List<JSONObject> = emptyList(), val loading: Boolean = true, val error: String = "", val settled: Boolean = false)
+
+/** Give the two resume reads a head start without blocking the rest of Home on a slow server. */
+internal class HomeLoadOrder(private val restoreKey: String) {
+    private val recent = List(2) { CompletableDeferred<Unit>() }
+
+    fun settled(index: Int) { recent.getOrNull(index)?.complete(Unit) }
+
+    suspend fun awaitRecent() {
+        if (restoreKey.startsWith("home-watchlist:") || restoreKey.startsWith("newmovie:") || restoreKey.startsWith("newshow:")) return
+        withTimeoutOrNull(250L) { recent.forEach { it.await() } }
+    }
+}
+
 private fun continuingKey(row: JSONObject): String =
     "continue:${row.text("kind", "movie")}:${row.optJSONObject("progress")?.optLong("version_id", row.optLong("id")) ?: row.optLong("id")}"
 
@@ -104,7 +119,8 @@ fun HomeScreen(api: JzApi, library: Long, refresh: Int, memory: FocusMemory, nav
         listState.scrollToItem(0)
     }
     var reload by remember { mutableIntStateOf(0) }
-    val watchlist = rememberHomeWatchlist(api, library, refresh, reload)
+    val order = remember(api, library, refresh, reload) { HomeLoadOrder(memory.restoreKey) }
+    val watchlist = rememberHomeWatchlist(api, library, order)
     val visibleWatchlist = watchlist?.takeIf { it.items.isNotEmpty() || it.incomplete }
     val watchlistState = rememberLazyListState()
     var watchlistOffset by rememberSaveable { mutableIntStateOf(0) }
@@ -120,6 +136,7 @@ fun HomeScreen(api: JzApi, library: Long, refresh: Int, memory: FocusMemory, nav
         LaunchedEffect(api, library, refresh, reload, attempts[index]) {
             parts = parts.toMutableList().also { it[index] = it[index].copy(loading = true, error = "") }
             try {
+                if (index >= 2) order.awaitRecent()
                 val response = api.get(queryPath(paths[index], mapOf("media_library" to library.takeIf { it > 0 }, "limit" to 18, "sort" to "added", "order" to "desc")))
                 coroutineContext.ensureActive()
                 parts = parts.toMutableList().also { it[index] = HomePart(response.rows(), loading = false, settled = true) }
@@ -127,6 +144,8 @@ fun HomeScreen(api: JzApi, library: Long, refresh: Int, memory: FocusMemory, nav
             catch (e: Exception) {
                 coroutineContext.ensureActive()
                 parts = parts.toMutableList().also { it[index] = it[index].copy(loading = false, error = e.message ?: "读取失败", settled = true) }
+            } finally {
+                order.settled(index)
             }
         }
     }

@@ -148,12 +148,14 @@ def _create(identity, access, cache_only, offer):
     if cached is not None:
         if offer:
             offer.check_cache(cached)
-        session = registry.create_local(identity, access.owner, cached["id"], cache.package_files(cached["id"]),
+        package = cached["validated_package"]
+        session = registry.create_local(identity, access.owner, cached["id"], package,
                                         duration_seconds=cached.get("duration_seconds"), context=access)
         try:
             _identity_ready(identity, local=True)
             current = cache.lookup(identity)
-            if current is None or current["id"] != session.cache_id:
+            if (current is None or current["id"] != session.cache_id
+                    or current["validated_package"] != package):
                 raise PlaybackError("online_cache_unavailable", 409)
             if offer:
                 offer.check_cache(current)

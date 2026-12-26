@@ -70,7 +70,7 @@ def _invalidate_paths() -> None:
         pass
 
 
-def list_libraries(only_enabled: bool = False) -> list[dict]:
+def list_libraries(only_enabled: bool = False, *, with_counts: bool = False) -> list[dict]:
     with _lock, _conn() as c:
         sql = _VIDEO_SELECT
         if only_enabled:
@@ -80,7 +80,18 @@ def list_libraries(only_enabled: bool = False) -> list[dict]:
             rows = c.execute(sql).fetchall()
         except sqlite3.OperationalError:
             return []
-        return [_view(r) for r in rows]
+        items = [_view(r) for r in rows]
+        if with_counts and items:
+            # 与单库计数一致，使用当前观看模式下的表/视图；空库补零。
+            for key, table in (("movie_count", "movies"), ("episode_count", "tv_episodes"),
+                               ("show_count", "tv_shows")):
+                try:
+                    counts = dict(c.execute(f"SELECT library_id, COUNT(*) FROM {table} GROUP BY library_id"))
+                except sqlite3.OperationalError:
+                    counts = {}
+                for lib in items:
+                    lib[key] = counts.get(lib["id"], 0)
+        return items
 
 
 def get_library(library_id: int) -> dict | None:
@@ -96,9 +107,10 @@ def get_library(library_id: int) -> dict | None:
         return _view(row) if row else None
 
 
-def default_library() -> dict | None:
+def default_library(rows: list[dict] | None = None) -> dict | None:
     """默认视频库：优先 DEFAULT_LIBRARY_ID，其次第一个启用库，最后第一行。"""
-    rows = list_libraries()
+    if rows is None:
+        rows = list_libraries()
     if not rows:
         return None
     for r in rows:

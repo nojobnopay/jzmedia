@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as Vue from 'vue'
+import { lazyDialog } from '../src/browseDialogs.js'
 import { loadSfc } from './helpers/loadSfc.js'
 import { renderHarness, flush, deferred, nodeText } from './helpers/renderHarness.js'
 
@@ -31,7 +32,7 @@ async function wall(t, kind, { query = {}, snapshot = null, components = {}, wri
   const pagePath = kind === 'movie' ? '/' : '/tv'
   const route = Vue.reactive({ path: pagePath, query: { media: '7', ...query }, fullPath: pagePath })
   let media = 7, onLibraryChange, beforeLeave, filter, unsubscribed = false
-  const requests = [], facetRequests = [], saved = [], replaced = []
+  const requests = [], facetRequests = [], collectionRequests = [], saved = [], replaced = []
   const facetPath = kind === 'movie' ? '/api/facets' : '/api/tv/facets'
   const listPath = kind === 'movie' ? '/api/search' : '/api/tv/shows'
   const listRow = item || (kind === 'movie'
@@ -73,7 +74,11 @@ async function wall(t, kind, { query = {}, snapshot = null, components = {}, wri
         facetRequests.push(request)
         return request.promise
       }
-      if (path.startsWith('/api/collections?')) return Promise.resolve({ items: [] })
+      if (path.startsWith('/api/collections?')) {
+        const request = { path, ...deferred() }
+        collectionRequests.push(request)
+        return request.promise
+      }
       if (path.startsWith(listPath + '?')) return Promise.resolve({ items: [listRow], has_more: false, total: 1 })
       throw new Error('Unexpected request: ' + path)
     } },
@@ -92,21 +97,148 @@ async function wall(t, kind, { query = {}, snapshot = null, components = {}, wri
     '../useFocusTrap.js': { useFocusTrap() {} },
     '../components/BrowseFilters.vue': { default: filtersStub },
     '../components/ContinueWatchingRow.vue': { default: continueStub },
-    ...Object.fromEntries(['PlayerModal', 'AiSearchPanel', 'ScanAction', 'ActionMenu', 'UploadDialog']
+    '../browseDialogs.js': {
+      lazyDialog, loadPlayer: async () => components['../components/PlayerModal.vue']?.default || blank,
+      loadUpload: async () => blank, preloadPlayer() {},
+    },
+    ...Object.fromEntries(['AiSearchPanel', 'ScanAction', 'ActionMenu']
       .map(name => [`../components/${name}.vue`, { default: blank }])),
     ...components,
   })
   ui = renderHarness(component)
   await flush()
   return {
-    ...ui, route, requests, facetRequests, saved, replaced, listPath,
+    ...ui, route, requests, facetRequests, collectionRequests, saved, replaced, listPath,
     get filter() { return filter }, get unsubscribed() { return unsubscribed }, unmount,
     switchMedia(id) { assert.equal(typeof onLibraryChange, 'function'); media = id; onLibraryChange() },
     leave() { beforeLeave() },
   }
 }
 
+test('movie wall reads collections only for the batch dialog and ignores old responses after a library switch', async t => {
+  const dialog = { setup: (_props, { slots }) => () => Vue.h('section', { role: 'dialog' }, slots.default?.()) }
+  const ui = await wall(t, 'movie', { components: { '../components/JzDialog.vue': { default: dialog } } })
+  assert.equal(ui.collectionRequests.length, 0)
+  const open = async () => {
+    ui.find(node => node.props['aria-label'] === '选择').props.onClick({ stopPropagation() {} })
+    await flush()
+    ui.find(node => node.props.title === '加入合集').props.onClick()
+    await flush()
+  }
+  await open()
+  assert.equal(ui.collectionRequests[0].path, '/api/collections?media_library=7')
+  assert.match(ui.text(), /正在加载合集/)
+  ui.switchMedia(9)
+  await flush()
+  assert.equal(ui.find(node => node.props.role === 'dialog'), undefined)
+  await open()
+  assert.equal(ui.collectionRequests[1].path, '/api/collections?media_library=9')
+  ui.collectionRequests[1].reject(new Error('模拟断网'))
+  await flush()
+  assert.match(ui.text(), /合集列表加载失败.*模拟断网/)
+  ui.find(node => node.type === 'button' && nodeText(node) === '重试').props.onClick()
+  ui.collectionRequests[2].resolve({ items: [{ id: 12, name: '当前库合集', member_count: 0 }] })
+  await flush()
+  ui.collectionRequests[0].resolve({ items: [{ id: 11, name: '旧库合集' }] })
+  await flush()
+  assert.match(ui.text(), /当前库合集（0）/)
+  assert.doesNotMatch(ui.text(), /模拟断网|旧库合集|正在加载合集/)
+})
+
+test('batch collection choices never fall back to stale facets or a previous dialog', async t => {
+  const dialog = { setup: (_props, { slots }) => () => Vue.h('section', { role: 'dialog' }, slots.default?.()) }
+  const ui = await wall(t, 'movie', { components: { '../components/JzDialog.vue': { default: dialog } } })
+  ui.facetRequests[0].resolve({ ...facets('剧情'), collections: [{ id: 10, name: '筛选中的旧合集', count: 3 }] })
+  const open = () => ui.find(node => node.props.title === '加入合集').props.onClick()
+  const button = label => ui.find(node => node.type === 'button' && nodeText(node) === label)
+  const noChoices = () => {
+    assert.doesNotMatch(ui.text(), /筛选中的旧合集|上次打开的合集/)
+    assert.equal(button('加入'), undefined)
+  }
+  ui.find(node => node.props['aria-label'] === '选择').props.onClick({ stopPropagation() {} })
+  await flush()
+  open()
+  ui.collectionRequests[0].resolve({ items: [{ id: 11, name: '上次打开的合集', member_count: 2 }] })
+  await flush()
+  assert.ok(button('加入'))
+  ui.find(node => node.props.id === 'batch-collection-search').props['onUpdate:modelValue']('其他')
+  await flush()
+  assert.match(ui.text(), /没有匹配的合集/)
+  noChoices()
+  ui.find(node => node.props.role === 'dialog').props.onClose()
+  await flush()
+  open()
+  await flush()
+  assert.match(ui.text(), /正在加载合集/)
+  noChoices()
+  ui.collectionRequests[1].reject(new Error('断网'))
+  await flush()
+  assert.match(ui.text(), /合集列表加载失败/)
+  noChoices()
+  button('重试').props.onClick()
+  await flush()
+  assert.match(ui.text(), /正在加载合集/)
+  noChoices()
+  ui.collectionRequests[2].resolve({ items: [] })
+  await flush()
+  assert.match(ui.text(), /当前媒体库还没有合集/)
+  assert.doesNotMatch(ui.text(), /正在加载合集|合集列表加载失败/)
+  noChoices()
+})
+
 for (const kind of ['movie', 'tv']) {
+  test(kind + ' cancelling player loading leaves the wall and progress untouched', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const module = deferred()
+    let mounts = 0, saves = 0, reloads = 0
+    const ui = await wall(t, kind, { components: {
+      '../components/ContinueWatchingRow.vue': { default: { setup(_props, { emit, expose }) {
+        expose({ ready: async () => {}, reload: () => { reloads++ } })
+        return () => Vue.h('button', { onClick: () => emit('resume', { title: '样片', progress: { version_id: 45 } }) }, '续播')
+      } } },
+      '../components/JzDialog.vue': { default: { emits: ['close'], setup(_props, { emit, slots }) {
+        return () => Vue.h('section', { role: 'dialog' }, [slots.default?.(), Vue.h('button', { onClick: () => emit('close') }, '关闭')])
+      } } },
+      '../components/PlayerModal.vue': { default: module.promise },
+    } })
+    const click = async text => { ui.find(node => node.text === text).props.onClick(); await flush() }
+    const before = ui.requests.slice()
+    await click('续播')
+    t.mock.timers.tick(500)
+    await flush()
+    assert.match(ui.text(), /正在加载…/)
+    await click('关闭')
+    assert.equal(ui.find(node => node.props.role === 'dialog'), undefined)
+    module.resolve({ setup(_props, { emit, expose }) {
+      mounts++
+      expose({ saveFinal: async () => { saves++ } })
+      return () => Vue.h('button', { onClick: () => emit('close') }, '结束播放')
+    } })
+    await flush()
+    assert.deepEqual(ui.requests, before)
+    assert.deepEqual({ mounts, saves, reloads }, { mounts: 0, saves: 0, reloads: 0 })
+    await click('续播')
+    await click('结束播放')
+    assert.deepEqual({ mounts, saves, reloads }, { mounts: 1, saves: 1, reloads: 1 })
+  })
+
+  test(kind + ' list is usable with the requested filters before facets settle', async t => {
+    const ui = await wall(t, kind, { query: { genre: '剧情' } })
+    assert.equal(ui.filter.props.loading, true)
+    assert.match(ui.text(), /合成电影|合成剧集/)
+    const lists = () => ui.requests.filter(path => path.startsWith(ui.listPath + '?'))
+    assert.equal(lists().length, 1)
+    assert.equal(new URLSearchParams(lists()[0].split('?')[1]).get('genre'), '剧情')
+    ui.switchMedia(9)
+    await flush()
+    ui.facetRequests[0].resolve(facets('旧库'))
+    await flush()
+    assert.equal(lists().length, 2)
+    assert.equal(ui.filter.props.scopeKey, 9)
+    assert.equal(ui.filter.props.loading, true)
+    assert.deepEqual(ui.filter.props.facets.genres, [])
+  })
+
   test(kind + ' wall keeps titles separate and replaces failed posters without retrying stale URLs', async t => {
     const item = Vue.reactive({ id: 201, tmdb_id: 501, title: '一部名字很长的作品', year: 2023,
       version_count: 2, season_count: 3, episode_count: 16, genres: ['悬疑'], region: '华语',

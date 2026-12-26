@@ -346,7 +346,7 @@ def lookup(identity):
         mark_corrupt(row["id"])
         raise CacheError("online_cache_corrupt") from None
     return {**row, "cache_id": row["id"], "transport": package["transport"],
-            "entry_name": package["entry_name"]}
+            "entry_name": package["entry_name"], "validated_package": package}
 
 
 def package_files(cache_id):

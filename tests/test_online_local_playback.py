@@ -44,7 +44,7 @@ def local(tmp_path, monkeypatch):
 
     def lookup(value):
         value = value.model_dump() if hasattr(value, "model_dump") else value
-        return {"id": cache_id, "duration_seconds": 12.0} if value == identity else None
+        return {"id": cache_id, "duration_seconds": 12.0, "validated_package": package} if value == identity else None
 
     def asset_path(cid, name):
         if cid != cache_id or name not in package["files"]:
@@ -54,7 +54,6 @@ def local(tmp_path, monkeypatch):
     monkeypatch.setattr(providers, "resolve", forbidden)
     monkeypatch.setattr(service, "create_online_client", forbidden)
     monkeypatch.setattr(cache, "lookup", lookup)
-    monkeypatch.setattr(cache, "package_files", lambda cid: package if cid == cache_id else None)
     monkeypatch.setattr(cache, "asset_path", asset_path)
     monkeypatch.setattr(cache, "mark_corrupt", lambda cid, *_args: marked.append(cid))
     with store._base._conn() as connection:
@@ -75,6 +74,17 @@ def create(local):
     response = local.client.post("/api/online/sessions", json=local.identity)
     assert response.status_code == 201, response.text
     return response.json()
+
+
+def test_session_rechecks_manifest_and_discards_replaced_package(local, monkeypatch):
+    before = {"id": local.id, "validated_package": local.package}
+    after = {"id": local.id, "validated_package": {
+        "entry_name": "other.mp4", "transport": "mp4", "files": ["other.mp4"]}}
+    lookups = iter([before, after])
+    monkeypatch.setattr(cache, "lookup", lambda _: next(lookups))
+    response = local.client.post("/api/online/sessions", json=local.identity)
+    assert response.status_code == 409 and response.json()["code"] == "online_cache_unavailable"
+    assert not local.registry.sessions()
 
 
 def test_source_disabled_local_descriptor_and_full_head_ranges(local):

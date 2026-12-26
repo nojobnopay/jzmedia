@@ -3,7 +3,6 @@ package org.jzmedia.tv.playback
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.KeyEvent
-import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -49,12 +48,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.PlayerView
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
@@ -141,12 +138,7 @@ fun TvOnlinePlayer(api: JzApi, request: OnlinePlaybackRequest, onClose: () -> Un
                     scope.launch { comparison.choose(target, request) { destination -> next(destination) } }
                 }
             }) {
-            AndroidView(factory = { PlayerView(it).apply {
-                player = controller.player; useController = false; isFocusable = false
-                descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-            } }, modifier = Modifier.fillMaxSize(), update = {
-                it.player = controller.player; it.keepScreenOn = state.playing
-            }, onRelease = { it.keepScreenOn = false; it.player = null })
+            TvVideoSurface(controller.player, state.playing)
         }
     }
 }

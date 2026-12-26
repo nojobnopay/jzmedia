@@ -43,8 +43,8 @@
   <div id="tv-browse-ai"><AiSearchPanel v-if="ai.open" :state="ai" kind="tv" :scope-label="filterScope" :chips="selectedChips"
     @cancel="discovery.cancel" @retry="discovery.retry" @restart="discovery.restart" @ask="discovery.ask"
     @fill="discovery.fill" @remember="discovery.remember" @public="discovery.searchPublic" /></div>
-  <ScanAction v-if="scanOpen" kind="tv" @done="onAdded" />
-  <UploadDialog v-if="upDlg" kind="tv" @close="upDlg = false" @done="onAdded" />
+  <ScanAction v-if="scanOpen" kind="tv" @done="reloadWall" />
+  <UploadDialog v-if="upDlg" kind="tv" @close="upDlg = false" @done="reloadWall" />
   <p v-if="playbackNotice" class="page-feedback" role="status">{{ playbackNotice }}</p>
   <p v-if="msg" class="page-feedback" role="status">{{ msg }}</p>
 
@@ -121,7 +121,8 @@ import AiSearchPanel from '../components/AiSearchPanel.vue'
 import { useAiDiscovery } from '../useAiDiscovery.js'
 import ActionMenu from '../components/ActionMenu.vue'
 import ScanAction from '../components/ScanAction.vue'
-import UploadDialog from '../components/UploadDialog.vue'
+import JzDialog from '../components/JzDialog.vue'
+import { lazyDialog, loadPlayer, loadUpload } from '../browseDialogs.js'
 
 import { browseKey, saveBrowse, readBrowse, captureAnchor, restoreBrowsePosition } from '../browseHistory.js'
 import { movePosterFocus } from '../posterFocus.js'
@@ -139,13 +140,13 @@ import ContinueWatchingRow from '../components/ContinueWatchingRow.vue'
 import TvUpdatesRow from '../components/TvUpdatesRow.vue'
 import { loadPrefs } from '../prefs.js'
 import { useEpisodeAutoplay } from '../episodePlayback.js'
-import PlayerModal from '../components/PlayerModal.vue'
 import ScoreBadge from '../components/ScoreBadge.vue'
 import EmptyState from '../components/EmptyState.vue'
 
 const scanOpen = ref(false)
 const upDlg = ref(false)
-async function onAdded() { await loadFacets(); await load() }
+const UploadDialog = lazyDialog(loadUpload, JzDialog, '上传文件', () => { upDlg.value = false })
+async function reloadWall() { await Promise.all([load(), loadFacets()]) }
 const filtersOpen = ref(false)
 const toolsLink = computed(() => {
   const media = curMediaId.value
@@ -217,6 +218,7 @@ function setAiOpen(value) {
 const showContinue = computed(() => !activeCount.value && !appliedQuery.value)
 const resumeTitle = ref('')
 const playing = ref(null)
+const PlayerModal = lazyDialog(loadPlayer, JzDialog, '播放器', () => { playing.value = null }, playing)
 const { onEnded, notice: playbackNotice } = useEpisodeAutoplay(playing, () => [route.path, curMediaId.value], api)
 const playerRef = ref(null)
 const cwRef = ref(null)
@@ -515,8 +517,7 @@ async function onWatched() {
     } catch (e) { /* 静默：墙不因此报错 */ }
   }
   if (cwRef.value && cwRef.value.reload) cwRef.value.reload()
-  await loadFacets()
-  await load()
+  await reloadWall()
 }
 
 function historyKey() { return browseKey('/tv', currentMediaId(), buildTvParams({ q: appliedQuery.value, sel: sel.value, sort: sort.value, mediaId: mediaParam() })) }
@@ -547,8 +548,9 @@ async function restoreWall() {
   const restoredAi = await discovery.restore()
   featureReady.value = true
   await nextTick()
+  if (disposed || key !== historyKey()) return
   if (!restoredAi && !ai.open) restoreBrowsePosition(snapshot)
-  if (snapshot && !disposed) refreshSnapshot(snapshot)
+  if (snapshot) refreshSnapshot(snapshot)
 }
 
 // Restore immediately, then refresh the same number of pages so edits/deletions
@@ -585,16 +587,16 @@ onMounted(async () => {
   if (disposed) return
   readUrl()
   browseReady.value = true
-  const initial = Promise.all([loadFacets(), restoreWall()])
-  if (disposed) return
-  await initial
-  if (disposed) return
   unsubLib = onLibChange(() => {
     if (readingRoute || route.path !== '/tv' || curMediaId.value === currentMediaId()) return
     curMediaId.value = currentMediaId()
     loadFacets()
     load()
   })
+  const wall = restoreWall()
+  void loadFacets()
+  await wall
+  if (disposed) return
   try {
     if (window.IntersectionObserver && loadSentinel.value) {
       loadIO = new IntersectionObserver((entries) => {
