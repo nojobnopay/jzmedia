@@ -178,6 +178,8 @@ async def stream_response(request, registry, session, resource):
                 if not body:
                     cache.mark_corrupt(session.cache_id)
                     raise cache.CacheError("online_cache_corrupt", 409)
+                if resource.kind == "mp4":
+                    session.mp4_sample.observe(end - remaining, size, body)
                 remaining -= len(body)
                 yield body
         except (OSError, ValueError):

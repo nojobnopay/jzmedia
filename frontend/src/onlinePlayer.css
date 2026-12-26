@@ -63,3 +63,12 @@
   .online-player-control-row > .player-quick-controls { margin-left: auto; }
   .online-player-center > button.online-center-play { width: 60px; height: 60px; min-height: 60px; }
 }
+
+.online-quality-dialog .jz-field { margin-block: var(--jz-gap-m); }
+.online-alternative.compare-quality { display: grid; justify-content: stretch; gap: var(--jz-gap-m);
+  margin-top: var(--jz-gap-l); padding: var(--jz-gap-l) 0 0; border-top: 1px solid var(--jz-border-strong);
+  color: var(--jz-text-dim); background: transparent; font-size: var(--jz-font-m); }
+.compare-quality strong { color: var(--jz-text); font-size: var(--jz-font-body); }
+.compare-quality .online-alternative-choice { display: grid; justify-items: start;
+  border-top: 1px solid var(--jz-border); padding-top: var(--jz-gap-m); }
+.compare-quality .jz-button { font-size: var(--jz-font-m); }

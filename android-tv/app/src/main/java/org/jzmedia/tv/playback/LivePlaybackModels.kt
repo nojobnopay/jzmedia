@@ -29,6 +29,7 @@ internal data class LivePlaybackState(
     val error: String? = null,
     val favoritePending: Boolean = false,
     val notice: String = "",
+    val video: VideoStats = VideoStats(),
     val checking: Boolean = false,
     val refreshing: Boolean = false,
     val pendingChecks: Boolean = false,

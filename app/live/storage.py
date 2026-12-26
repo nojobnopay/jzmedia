@@ -202,6 +202,15 @@ def _require_enabled(db):
         raise LiveError("live_disabled", "电视直播已关闭", 403)
 
 
+def _sample_fields(row):
+    # ABR can play a different rendition from the one sampled by the server.
+    # Do not label or rank a 720p rendition using a 1080p sample, or vice versa.
+    measured, sampled = row["measured_height"], row["sample_height"]
+    if measured and sampled and measured != sampled:
+        return dict(width=None, media_kbps=None, fps=None, codec=None)
+    return dict(width=row["sample_width"], media_kbps=row["media_kbps"], fps=row["fps"], codec=row["codec"])
+
+
 def channels(access, include_unavailable=False):
     with connection() as db:
         owner, mode, _ = _scope(db, access)
@@ -218,7 +227,8 @@ def channels(access, include_unavailable=False):
         summary = _summary()
         rechecking = False
         for row in db.execute("""SELECT l.id,l.channel_id,s.name,l.height,h.measured_height,h.cooldown_until,
-                              x.state,x.reason,x.checked_at,x.next_at,x.requested_at"""
+                              x.state,x.reason,x.checked_at,x.next_at,x.requested_at,
+                              x.media_kbps,x.fps,x.codec,x.sample_width,x.sample_height"""
                               + _ACTIVE + " ORDER BY s.rowid,l.ordinal"):
             lines = items[row["channel_id"]]["lines"]
             state, reason = _state(row, now)
@@ -226,7 +236,8 @@ def channels(access, include_unavailable=False):
             if row["next_at"] == 0 and row["requested_at"]:
                 rechecking = True
             lines.append({"id": row["id"], "name": f"{row['name']} · {len(lines)+1}",
-                          "height": row["measured_height"] or row["height"],
+                          "height": row["measured_height"] or row["sample_height"] or row["height"],
+                          **_sample_fields(row),
                           "state": state, "reason": reason, "checked_at": row["checked_at"] or 0,
                           "available": state == "ready"})
         entries = [item for item in items.values() if item["lines"]]
@@ -264,10 +275,12 @@ def lines(access, channel):
         _require_enabled(db)
         _scope(db, access)
         rows = db.execute("""SELECT l.*,s.hosts,s.revision,h.measured_height,
+            x.media_kbps,x.codec,x.fps,x.sample_width,x.sample_height,
             h.checked_at AS health_at,h.cooldown_until,h.failures,h.startup_ms,h.speed,x.state,x.reason,x.checked_at,x.next_at,x.requested_at"""
             + _ACTIVE + "AND l.channel_id=? ORDER BY s.rowid,l.ordinal", (channel,))
         now = int(time.time())
-        return [dict(row, verified=_state(row, now)[0] == "ready", checked_at=row["health_at"]) for row in rows]
+        return [dict(row, verified=_state(row, now)[0] == "ready", checked_at=row["health_at"], **_sample_fields(row))
+                for row in rows]
 
 
 def validate(session, *, initial_revision=None):

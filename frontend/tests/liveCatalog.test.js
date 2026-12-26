@@ -25,13 +25,16 @@ test('official guide only accepts public viewing pages, never streams, credentia
   const linan = { name: '临安综合', url: 'https://web.guangdianyun.tv/tv/2747?uin=3568', aliases: ['杭州临安综合'] }
   const main = { name: '杭州综合', url: 'https://tv.hoolo.tv/', aliases: ['HTV-1'] }
   const other = ['xhmz/', 'hzsh/', 'utv/', 'hzse/'].map(path => ({ name: path, url: main.url + path }))
+  const suzhou = [1, 2, 3, 4].map(number => ({ name: '苏州' + number, url: `https://www.csztv.com/zhibo${number}.shtml`, custom: false }))
   const bad = ['http://tv.hoolo.tv/', main.url + '?next=other', linan.url + '&auth_key=test',
+    suzhou[0].url + '?next=other', 'https://www.csztv.com/zhibo5.shtml', 'https://www.csztv.com/zhibo4.m3u8',
+    'https://csztv.com/zhibo1.shtml', 'http://www.csztv.com/zhibo1.shtml', 'https://www.csztv.com.other.test/zhibo1.shtml',
     'https://tv.hoolo.tv@other.test/', 'https://tv.hoolo.tv.other.test/', 'javascript:alert(1)']
-  const listing = { ...feed([]), official_pages: [null, linan, main, linan, ...other, ...bad.map(url => ({ ...main, url }))] }
+  const listing = { ...feed([]), official_pages: [null, linan, main, linan, ...other, ...suzhou, ...bad.map(url => ({ ...main, url }))] }
   const catalog = useLiveCatalog({ request: async () => listing })
   await catalog.refresh()
   const pages = catalog.pages.value
-  assert.deepEqual(pages.map(row => row.url), [linan, main, ...other].map(row => row.url))
+  assert.deepEqual(pages.map(row => row.url), [linan, main, ...other, ...suzhou].map(row => row.url))
   assert.deepEqual(pagesIn(pages, '全部', '杭州'), [linan, main])
   assert.deepEqual(pagesIn(pages, '地方台', '临安'), [linan])
   assert.deepEqual(pagesIn(pages, '官网直播', 'htv 1'), [main])

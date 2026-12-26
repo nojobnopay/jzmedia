@@ -18,6 +18,14 @@ OFFICIAL_PAGES = (
      "aliases": ["浙江杭州影视", "杭州四套", "HTV-4"]},
     {"name": "杭州青少·体育", "url": "https://tv.hoolo.tv/hzse/",
      "aliases": ["浙江杭州青少体育", "杭州五套", "杭州少儿", "HTV-5"]},
+    {"name": "苏州新闻综合", "url": "https://www.csztv.com/zhibo1.shtml",
+     "aliases": ["苏州一套", "苏州新闻", "苏州电视台"]},
+    {"name": "苏州社会经济", "url": "https://www.csztv.com/zhibo2.shtml",
+     "aliases": ["苏州二套", "苏州经济"]},
+    {"name": "苏州文化生活", "url": "https://www.csztv.com/zhibo3.shtml",
+     "aliases": ["苏州三套", "苏州文化"]},
+    {"name": "苏州生活资讯", "url": "https://www.csztv.com/zhibo4.shtml",
+     "aliases": ["苏州五套", "苏州资讯"]},
 )
 
 
@@ -47,6 +55,9 @@ _HTTPS_FEEDS = (
 )
 _REGIONAL = (
     ("浙江卫视 (720p)", "http://ali-xwl.cztv.com/live/channel01720Plxw.m3u8"),
+    ("浙江卫视 (1080p)", "https://ali-xwl.cztv.com/live/channel011080Plxw.m3u8"),
+    # The UHD schedule may differ. Do not switch programmes on a quality change.
+    ("浙江卫视 4K (2160p)", "https://ali-xwl.cztv.com/live/channel4k2160p.m3u8"),
     ("河北卫视 (540p)", "http://event.pull.hebtv.com/jishi/weishi_tingyun.m3u8"),
     ("甘肃卫视 (720p)", "https://live.gstv.com.cn/live/oxfhvoy.m3u8"),
     ("内蒙古蒙语卫视", "http://play1-qk.nmtv.cn/live/1769652018126032.m3u8"),
@@ -66,6 +77,18 @@ _REGIONAL = (
     ("内蒙古文体娱乐 (1080p)", "https://play1-qk.nmtv.cn/live/1769652136365000.m3u8"),
     ("清河经济综艺 (1080p)", "https://jwcdnqx.hebyun.com.cn/live/qinghe1/1500k/tzwj_video.m3u8"),
     ("平泉影视 (720p)", "https://jwcdnqx.hebyun.com.cn/live/pqys/1500k/tzwj_video.m3u8"),
+)
+
+# Keep the existing education channel ID and share IDs with the optional
+# iptv-org directory when it supplies another line for the same channel.
+_ZHEJIANG_HD = (
+    ("02", "QianjiangChannel", "浙江钱江都市"),
+    ("03", "ZhejiangEconomicChannel", "浙江经济生活"),
+    ("04", "ZhejiangEducationTechnologyChannel", "浙江教科影视"),
+    ("06", "ZhejiangMinshengLeisure", "浙江民生休闲"),
+    ("07", "ZhejiangNewsChannel", "浙江新闻"),
+    ("08", "ZhejiangChildrensChannel", "浙江少儿"),
+    ("10", "ZhejiangInternationalChannel", "浙江国际"),
 )
 
 
@@ -97,9 +120,9 @@ def playlist():
     lines = ["#EXTM3U"]
     for name, url in _REGIONAL:
         lines.extend((f"#EXTINF:-1,{name}", url))
-    # Use the same identity as the optional iptv-org directory.
-    lines.extend(('#EXTINF:-1 tvg-id="ZhejiangEducationTechnologyChannel.cn",浙江教科影视 (1080p)',
-                  "https://ali-xwl.cztv.com/live/channel041080Plxw.m3u8"))
+    for code, station, name in _ZHEJIANG_HD:
+        lines.extend((f'#EXTINF:-1 tvg-id="{station}.cn",{name} (1080p)',
+                      f"https://ali-xwl.cztv.com/live/channel{code}1080Plxw.m3u8"))
     codes = [(f"CCTV-{n}", f"CCTV-{n}") for n in _CCTV]
     codes.extend((name + "卫视", code) for name, code in _SATELLITE)
     host = "shangyan-livod-cdn.cmsrict.com/gitv_live"

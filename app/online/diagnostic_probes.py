@@ -10,7 +10,7 @@ from ..network.client import NetworkRequestError, create_client
 from ..network.guard import check_operation
 from ..network.policy import resolve_policy_state
 from ..network.targets import TargetPolicy, TargetPolicyError
-from . import gateway, hls, maccms, open_catalog
+from . import gateway, hls, maccms, media_quality, open_catalog
 from .providers import ProviderError
 from .sessions import SessionLimits
 
@@ -110,7 +110,7 @@ def selected_entry(detail, line_id, episode_key):
     return entry
 
 
-def _manifest(client, url, *, reference_url=None, live=False, on_live_edge=None):
+def _manifest(client, url, *, reference_url=None, live=False, on_live_edge=None, quality=None):
     check_access()
     with client.stream("GET", url) as response:
         if response.status_code != 200:
@@ -133,7 +133,7 @@ def _manifest(client, url, *, reference_url=None, live=False, on_live_edge=None)
         references[path] = (canonical, byte_range)
         return path
 
-    hls.rewrite_manifest(bytes(body), base, register, on_media=segments.extend, on_master=variants.extend, live=live)
+    hls.rewrite_manifest(bytes(body), base, register, on_media=segments.extend, on_variants=variants.extend, live=live)
     for index, segment in enumerate(reversed(segments) if live else segments):
         if not segment.gap:
             if live and on_live_edge is not None:
@@ -143,17 +143,22 @@ def _manifest(client, url, *, reference_url=None, live=False, on_live_edge=None)
                               if line.startswith(b"#EXT-X-TARGETDURATION:"))
                 on_live_edge(None if sequence is None else sequence + len(segments) - 1 - index, target)
             return "segment", references[segment.path], references.get(segment.init_path), segment.duration
-    for path, kind in variants:
-        if kind == "variant":
-            return "manifest", references[path], None, None
+    if variants:
+        # Do not alter the ordinary connectivity check or its list of hosts.
+        path, attributes = variants[0]
+        if quality is not None:
+            if not live:
+                path, attributes = max(variants, key=lambda pair: int(pair[1]["BANDWIDTH"]))
+            quality.update(media_quality.declared(attributes))
+        return "manifest", references[path], None, None
     raise ProbeFailure("no_media_sample")
 
 
-def _sample(client, kind, url, restriction):
+def _sample(client, kind, url, restriction, *, limit=512):
     if restriction:
         gateway.requested_range(None, SessionLimits.max_segment_response_bytes, restriction)
-    start, end = restriction or (0, 511)
-    requested = gateway.RequestedRange(start, min(end, start + 511))
+    start, end = restriction or (0, limit - 1)
+    requested = gateway.RequestedRange(start, min(end, start + limit - 1))
     # Ordinary HLS segments are fetched whole by the player. Stream just their
     # prefix here, allowing a server that supports GET without byte ranges.
     ranged = kind == "mp4" or restriction is not None
@@ -162,12 +167,13 @@ def _sample(client, kind, url, restriction):
     with client.stream("GET", url, headers=headers) as response:
         if response.status_code not in {200, 206}:
             raise ProbeFailure(f"http_{response.status_code}")
-        cap = 512 if ranged else SessionLimits.max_segment_response_bytes
+        cap = limit if ranged else SessionLimits.max_segment_response_bytes
         _, _, length = gateway._metadata(response, SimpleNamespace(kind=kind), requested if ranged else None, cap, "GET")
-        prefix = next(response.iter_raw(chunk_size=min(512, length or 512)), b"")
-        if not prefix or len(prefix) != min(512, length) or not _media_signature(prefix, kind):
+        prefix = next(response.iter_raw(chunk_size=min(limit, length or limit)), b"")
+        if not prefix or len(prefix) != min(limit, length) or not _media_signature(prefix, kind):
             raise ProbeFailure("invalid_media_sample")
         check_operation()
+        return prefix
 
 
 def _media_signature(prefix, kind):

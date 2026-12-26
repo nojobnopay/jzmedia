@@ -24,6 +24,10 @@
           <div class="online-player-corner" :inert="!controlsVisible" :aria-hidden="!controlsVisible"
             @click.stop @pointerdown.stop @dblclick.stop>
             <AskAssistantButton class="player-icon-btn" />
+            <JzButton ref="qualityButton" variant="ghost" icon-only class="player-icon-btn" aria-label="画质与线路"
+              title="画质与线路" aria-haspopup="dialog" :aria-expanded="qualityOpen" @click="toggleMenu('quality')">
+              <PlayerIcon name="settings" />
+            </JzButton>
             <JzButton variant="ghost" icon-only class="player-icon-btn" :aria-label="isFull ? '退出全屏' : '全屏'"
               :title="isFull ? '退出全屏（Esc）' : '全屏（双击画面）'" @click="toggleFull">
               <PlayerIcon :name="isFull ? 'exitFullscreen' : 'fullscreen'" />
@@ -49,7 +53,7 @@
         </div>
         <div class="online-player-controls pv-ctl" :inert="isFull && !controlsVisible" :aria-hidden="isFull && !controlsVisible"
           @click.stop @pointerdown.stop @dblclick.stop>
-          <OnlinePlaybackAlternatives v-if="switchSource && !cachedPlayback && (descriptor || canProbeFailure)"
+          <OnlinePlaybackAlternatives v-if="canCompare && !qualityOpen"
             :key="identityKey" :identity="onlineIdentity" :failed="canProbeFailure"
             :waiting="!pauseWanted && !needGesture && !error && (!firstFrame || buffering || seeking)"
             :switch-source="switchSource" />
@@ -77,6 +81,22 @@
               @toggle="toggleMenu" @close="closeMenu" @rate-change="setRate" @audio-change="selectAudio" @sub-change="selectSubtitle" />
           </div>
         </div>
+        <JzDialog v-if="qualityOpen" title="画质与线路" size="small" :assistant-entry="false"
+          :teleport-disabled="isFull" class="online-quality-dialog" @close="closeMenu" @click.stop @dblclick.stop>
+          <strong>{{ cachedPlayback ? '本地缓存' : '当前线路' }}<template v-if="lineTitle"> · {{ lineTitle }}</template></strong>
+          <PlaybackQualityStats v-if="stats?.height" :stats="stats" :cached="cachedPlayback" />
+          <p v-else class="jz-dim">{{ descriptor && !error ? '正在读取播放数据…' : '暂无播放数据' }}</p>
+          <p v-if="fileLoading" role="status" class="jz-dim">正在读取文件信息…</p>
+          <JzField v-if="stats?.levels > 1 || failedMultiLevel" id="online-quality" label="播放偏好"
+            :hint="onlineQualityHints[quality] + '本浏览器按观看模式记住偏好。'">
+            <select id="online-quality" aria-describedby="online-quality-description" :value="quality"
+              @change="chooseQuality($event.target.value)">
+              <option v-for="(label, key) in onlineQualities" :key="key" :value="key">{{ label }}</option>
+            </select>
+          </JzField>
+          <OnlinePlaybackAlternatives v-if="canCompare" :key="identityKey" :identity="onlineIdentity"
+            :switch-source="switchSource" compare />
+        </JzDialog>
       </div>
     </section>
   </div>
@@ -91,10 +111,15 @@ import { createOnlinePlaybackClient, createOnlinePlaybackController, createOnlin
 import { applyPlaybackRate, createPlaybackTouchTaps, normalizeRate, surfaceClickRevealsOnly } from '../playbackControls.js'
 import { fmtTime as fmt } from '../playerLabels.js'
 import { supportsMediaVolume } from '../volumeControls.js'
-import { registerViewingPlaybackCleanup, refreshViewing } from '../viewing.js'
+import { registerViewingPlaybackCleanup, refreshViewing, viewing } from '../viewing.js'
+import { applyOnlineQuality, monitorQuality, onlineQualities, onlineQualityHints, readQuality, saveQuality,
+  useMp4Quality, useQualityStats, withMp4Quality } from '../mediaQuality.js'
 import { useFocusTrap } from '../useFocusTrap.js'
 import { landscapeLockWanted, lockLandscape, orientationEnv, unlockOrientation } from '../screenOrientation.js'
 import JzButton from './JzButton.vue'
+import JzDialog from './JzDialog.vue'
+import JzField from './JzField.vue'
+import PlaybackQualityStats from './PlaybackQualityStats.vue'
 import AskAssistantButton from './AskAssistantButton.vue'
 import PlayerIcon from './PlayerIcon.vue'
 import PlayerSeekbar from './PlayerSeekbar.vue'
@@ -106,6 +131,7 @@ import '../player.css'
 import '../onlinePlayer.css'
 
 const props = defineProps({ onlineIdentity: { type: Object, required: true }, title: { type: String, default: '' },
+  lineTitle: { type: String, default: '' },
   initialPosition: { type: Number, default: 0 }, prepareSession: { type: Function, default: null }, cacheOnly: Boolean,
   switchSource: { type: Function, default: null }, preparedPlayback: { type: Object, default: null } })
 const emit = defineEmits(['close', 'progress', 'ended', 'session', 'failure'])
@@ -124,10 +150,18 @@ const canProbeFailure = ref(false)
 const volume = ref(1), muted = ref(false), rate = ref(1), volumeSupported = ref(true)
 const audios = ref([]), subtitles = ref([]), audioIndex = ref(0), subtitleIndex = ref(-1)
 const activePanel = ref(''), panelHeight = ref(240), isFull = ref(false), hint = ref('')
+const qualityButton = ref(null), qualityOpen = computed(() => activePanel.value === 'quality')
+const firstFrame = ref(false), startupGapRecoveries = ref(0)
+const quality = ref(readQuality('online', viewing?.mode, onlineQualities))
+const canCompare = computed(() => props.switchSource && !cachedPlayback.value && (descriptor.value || canProbeFailure.value))
+const failedMultiLevel = ref(false)
+let qualityMonitor
+const playbackStats = useQualityStats(() => qualityOpen.value && descriptor.value, () => qualityMonitor?.read(engine.value))
+const { file, loading: fileLoading } = useMp4Quality(() => qualityOpen.value && (firstFrame.value || !booting.value), descriptor, api)
+const stats = computed(() => withMp4Quality(playbackStats.value, file.value, duration.value))
 const dragging = ref(false), seekPreview = ref(0), previewActive = ref(false), pointerActive = ref(true)
 const touchInput = ref(false), controlsHiddenByTouch = ref(false), controlsFocused = ref(false)
 const touchTaps = createPlaybackTouchTaps()
-const firstFrame = ref(false), startupGapRecoveries = ref(0)
 const canSeek = computed(() => !!descriptor.value?.seekable && duration.value > 0)
 const controlsHeld = computed(() => booting.value || seeking.value || buffering.value || dragging.value || previewActive.value
   || !!activePanel.value || controlsFocused.value || needGesture.value || !!error.value)
@@ -201,6 +235,7 @@ function armStartup(video, gen, timeout = engine.value === 'hls' ? 165000 : 6000
   startupTimer = setTimeout(() => { if (current(gen, video) && !firstFrame.value) fail('online_startup_timeout', '视频加载超时，请检查连接后重试') }, timeout)
 }
 function detachMedia() {
+  qualityMonitor = null
   clearStartup()
   clearBuffering()
   clearTimeout(seekTimer)
@@ -227,6 +262,7 @@ function stop() {
 }
 function fail(category, message) {
   save(undefined, 'error')
+  failedMultiLevel.value = hls?.levels?.length > 1
   record(category)
   failureCode.value = cleanCategory(category)
   if (failureCode.value.startsWith('online_cache_')) cachedPlayback.value = true
@@ -291,6 +327,7 @@ function policy(maxTimeToFirstByteMs = 10000, maxLoadTimeMs = 30000) {
     timeoutRetry: retry(), errorRetry: retry() } }
 }
 async function mountSource(video, result, gen, signal) {
+  qualityMonitor = monitorQuality(video, signal)
   if (result.transport === 'mp4') {
     engine.value = 'mp4'; video.src = result.media_url
     return
@@ -324,8 +361,10 @@ async function mountSource(video, result, gen, signal) {
     manifestLoadPolicy: policy(), playlistLoadPolicy: policy(),
     fragLoadPolicy: policy(45000, 50000), keyLoadPolicy: policy() })
   const active = () => current(gen, video) && hls === player && !signal.aborted
+  qualityMonitor.attach(player, Hls.Events)
   player.on(Hls.Events.MANIFEST_PARSED, () => {
     if (!active()) return
+    applyOnlineQuality(player, quality.value, true)
     armStartup(video, gen)
     updateTracks(); player.startLoad(pendingStart); void attemptPlay()
   })
@@ -376,6 +415,7 @@ async function load({ start = position.value, paused: keepPaused = false, recove
   detachMedia()
   descriptor.value = null; transport.value = ''; engine.value = ''
   cachedPlayback.value = !!props.cacheOnly
+  failedMultiLevel.value = false
   canProbeFailure.value = false
   if (failureCode.value) emit('failure', '')
   error.value = ''; failureCode.value = ''; hint.value = ''; booting.value = true; needGesture.value = false
@@ -618,7 +658,7 @@ function controlBlur() {
 }
 function pointerMove(event) { if (event.pointerType === 'mouse') { touchInput.value = false; showControls() } }
 function onPicture(event) {
-  return !event.target.closest('button, input, select, .online-player-controls, .online-player-state, .online-player-corner')
+  return !event.target.closest('button, input, select, .online-player-controls, .online-player-state, .online-player-corner, .jz-dialog-mask')
 }
 function pointerDown(event) {
   if (!onPicture(event)) { touchTaps.clear(); return }
@@ -647,12 +687,21 @@ function surfaceDoubleClick(event) {
 }
 function centerPlay() { touchTaps.clear(); clearTimeout(surfaceTimer); togglePlay() }
 function toggleMenu(panel) { activePanel.value = activePanel.value === panel ? '' : panel; showControls() }
+function chooseQuality(value) {
+  if (!Object.hasOwn(onlineQualities, value)) return
+  quality.value = value
+  if (hls) applyOnlineQuality(hls, value)
+  saveQuality('online', viewing?.mode, value)
+}
 function openVolume() { if (!activePanel.value || activePanel.value === 'volume') { activePanel.value = 'volume'; showControls() } }
 function closeMenu(options = {}) {
   const previous = activePanel.value; activePanel.value = ''; showControls()
-  if (options.restoreFocus !== false) { if (previous === 'volume') volumeControl.value?.focus(); else if (previous) quickControls.value?.focus(previous) }
+  if (options.restoreFocus === false) return
+  if (previous === 'volume') volumeControl.value?.focus()
+  else if (previous === 'quality') qualityButton.value?.focus()
+  else if (previous) quickControls.value?.focus(previous)
 }
-function documentClick(event) { if (activePanel.value && !event.target.closest('.volume-control, .player-quick-controls')) closeMenu({ restoreFocus: false }) }
+function documentClick(event) { if (activePanel.value && !qualityOpen.value && !event.target.closest('.volume-control, .player-quick-controls')) closeMenu({ restoreFocus: false }) }
 async function toggleFull() {
   closeMenu({ restoreFocus: false })
   try {

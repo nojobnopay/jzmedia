@@ -79,8 +79,8 @@ def _reply(task, comparison, tokens, queued=False):
                       for item in ranked]}
 
 
-def start(access, identity):
-    comparison = alternatives.Comparison.start(access, identity, incremental=True)
+def start(access, identity, *, compare_quality=False):
+    comparison = alternatives.Comparison.start(access, identity, incremental=True, compare_quality=compare_quality)
     now = time.monotonic()
     with _lock:
         _prune(now)

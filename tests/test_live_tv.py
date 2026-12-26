@@ -89,8 +89,16 @@ def test_official_pages_are_separate_from_streams_and_require_live_access(api):
         "杭州生活": "https://tv.hoolo.tv/hzsh/",
         "杭州影视": "https://tv.hoolo.tv/utv/",
         "杭州青少·体育": "https://tv.hoolo.tv/hzse/",
+        "苏州新闻综合": "https://www.csztv.com/zhibo1.shtml",
+        "苏州社会经济": "https://www.csztv.com/zhibo2.shtml",
+        "苏州文化生活": "https://www.csztv.com/zhibo3.shtml",
+        "苏州生活资讯": "https://www.csztv.com/zhibo4.shtml",
     }
-    assert len(pages) == 6 and all(any("杭州" in alias for alias in page["aliases"]) for page in pages)
+    for page in pages:
+        city = "苏州" if page["name"].startswith("苏州") else "杭州"
+        assert any(city in alias for alias in page["aliases"])
+    assert "苏州一套" in next(p["aliases"] for p in pages if p["name"] == "苏州新闻综合")
+    assert "www.csztv.com" not in domestic.regional_playlist().hosts | domestic.playlist().hosts
     publish(api)
     all_lines = check(api.get(path + "?include_unavailable=true"))
     assert all_lines["official_pages"] == pages
@@ -313,6 +321,31 @@ def test_startup_syncs_enabled_presets_before_probing_and_preserves_consent(api,
     assert {"平泉影视", "清河经济综艺"} <= {row["name"] for row in channels(api)}
 
 
+def test_hd_bundled_lines_keep_existing_station_and_host_approval(api):
+    data = domestic.playlist()
+    host = "ali-xwl.cztv.com"
+    added = [line for line in data.entries
+             if line.host == host and line.height >= 1080 and line.name != "浙江教科影视"]
+    assert len(added) == 8
+    assert all(line.url.startswith(f"https://{host}/live/") and "?" not in line.url for line in added)
+    assert {line.name for line in added if line.height == 1080} == {
+        "浙江卫视", "浙江钱江都市", "浙江经济生活", "浙江民生休闲", "浙江新闻", "浙江少儿", "浙江国际"}
+    previous = catalog.Catalogue([line for line in data.entries if line not in added], 0)
+    assert previous.hosts == data.hosts
+    storage.publish(catalog.DOMESTIC_ID, "国内电视台精选", "builtin", "", previous, activate=True)
+    old = next(item for item in channels(api) if item["name"] == "浙江卫视")
+    check(api.put("/api/live/channels/sat_zhejiang/favorite", json={"enabled": True}))
+    sources.sync_bundled()
+    stations = {item["name"]: item for item in channels(api)}
+    current = stations["浙江卫视"]
+    assert current["id"] == old["id"] and current["favorite"]
+    assert {line["id"] for line in current["lines"]} > {line["id"] for line in old["lines"]}
+    assert sorted(line["height"] for line in current["lines"]) == [720, 1080, 1080]
+    assert stations["浙江卫视 4K"]["id"] != current["id"]
+    assert stations["浙江卫视 4K"]["lines"][0]["height"] == 2160
+    assert not storage.sources()["sources"][0]["pending_hosts"]
+
+
 def test_bundled_sync_skips_disabled_and_removed_sources(api):
     sid = catalog.DOMESTIC_ID
     old = catalog.Catalogue([e for e in domestic.playlist().entries if e.channel_id == "cctv_1"], 0)
@@ -404,6 +437,7 @@ def test_advancing_media_requires_new_segment_and_bytes(api, monkeypatch, sequen
     assert bool(check(api.get("/api/live/channels"))["channels"]) == ready
     result = channels(api)[0]["lines"][0]
     assert result["available"] == ready
+    assert result["media_kbps"] == (1.0 if ready else None)
     assert ready or "冻结" in result["reason"]
 
 
@@ -551,7 +585,7 @@ def test_websites_are_manageable_without_stream_permissions(api):
     original = check(api.get("/api/live/sources"))
     assert not original["pages_modified"]
     default = original["official_pages"]
-    assert len(default) == 6 and all(not p["custom"] for p in default)
+    assert len(default) == 10 and all(not p["custom"] for p in default)
     body = {"name": "新增频道", "url": "https://LIVE.example.com:443/watch?channel=12"}
     added = check(api.post(path, json=body))
     assert added["pages_modified"] and not added["enabled"] and not added["sources"]

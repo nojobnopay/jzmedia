@@ -5,7 +5,8 @@ CHECK_SCHEMA = """CREATE TABLE IF NOT EXISTS live_checks (
     state TEXT NOT NULL CHECK(state IN ('pending','ready','failed')),
     reason TEXT NOT NULL DEFAULT '', checked_at INTEGER NOT NULL DEFAULT 0,
     next_at INTEGER NOT NULL DEFAULT 0, requested_at INTEGER NOT NULL DEFAULT 0,
-    failures INTEGER NOT NULL DEFAULT 0
+    failures INTEGER NOT NULL DEFAULT 0,
+    media_kbps REAL, fps REAL, codec TEXT, sample_width INTEGER, sample_height INTEGER
 )"""
 
 LIVE_SCHEMA = (

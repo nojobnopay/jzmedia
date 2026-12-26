@@ -144,6 +144,10 @@ def test_real_download_publish_disconnect_and_local_playback(transport, kind, cl
             else:
                 result = client.get(resource.path(session.id), headers={"Range": "bytes=0-7"})
                 assert result.status_code == 206 and len(result.content) == 8
+        if transport == "mp4":
+            quality = client.get(f"/api/online/sessions/{session.id}/quality").json()
+            assert quality["size_bytes"] == (root / "entry.mp4").stat().st_size
+            assert quality["codec"] == "H.264" and quality["fps"] == 12
         assert len(reads) == count
         result = client.post("/api/online/cache/entries/delete", json={"ids": [cache_id]})
         assert result.status_code == 200 and result.json()["results"][0]["deleted"]

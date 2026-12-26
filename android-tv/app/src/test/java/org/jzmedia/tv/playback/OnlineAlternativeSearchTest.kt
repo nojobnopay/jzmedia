@@ -53,6 +53,31 @@ class OnlineAlternativeSearchTest {
         assertEquals(AlternativeTrigger.Inactive, alternativeTrigger(playing.copy(loading = true), false))
     }
 
+    @Test fun qualityComparisonKeepsTheSameIdentityAndSeparatesMediaFromDownloadSpeed() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(handshake()); server.enqueue(handshake())
+            val online = OnlineApi(JzApi(server.url("/").toString()).also { it.checkConnection() })
+            server.takeRequest(); server.takeRequest()
+            val measured = row(first, 10000).put("height", 1080).put("width", 1920).put("media_kbps", 3500)
+                .put("fps", 25).put("codec", "HEVC").put("quality_basis", "declared")
+            server.enqueue(step("done", 0, measured, row(better, 20000)))
+            server.enqueue(MockResponse().setResponseCode(204))
+            val search = OnlineAlternativeSearch(online, this, original, quality = true)
+            search.probe()
+            withTimeout(4000) { while (search.busy) delay(5) }
+            val posted = server.takeRequest()
+            assertEquals("/api/online/playback/alternative-tasks?priority=quality", posted.path)
+            assertEquals(original, OnlineIdentity.fromJson(JSONObject(posted.body.readUtf8())))
+            assertEquals("DELETE", server.takeRequest(2, TimeUnit.SECONDS)?.method)
+            assertEquals(listOf(first, better), search.items.map { it.identity })
+            val label = comparisonLabel(search.items.first())
+            assertTrue(label.contains("1920 × 1080 · HEVC · 25 fps · 标称 3.50 Mbps"))
+            assertTrue(label.contains("下载速度 10.00 Mbps"))
+            assertTrue(comparisonLabel(search.items.last()).contains("未取得画质信息"))
+            assertEquals(token, search.items.first().recommendation)
+        }
+    }
+
     @Test fun firstResultIsAvailableBeforeComparisonEndsAndASelectionPreparesExactlyOneSession() = runBlocking {
         MockWebServer().use { server ->
             var steps = 0

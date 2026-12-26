@@ -58,6 +58,8 @@ def test_live_resolution_question_opens_the_switching_guide(client):
 
 
 @pytest.mark.parametrize("question, topic, expected", [
+    ("直播的时候画面中运动物体多了就会很模糊", "live-motion", "媒体码率"),
+    ("在线视频模糊，怎么选最高画质？", "online-quality", "画质与线路"),
     ("这部电影为什么没有缓存的选项？", "online-cache", "确认缓存"),
     ("电视上播放缓存的电视剧怎么切到下一集？", "online-tv-episodes", "遥控器"),
     ("小映怎么开启新对话？", "assistant-tips", "面板顶部"),

@@ -3,9 +3,145 @@
   "generator_version": 1,
   "requirements": [
     {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/OnlineQualityComparison.kt:TvAction:0",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/OnlineQualityComparison.kt",
+      "line": 54,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "TvAction",
+      "purpose": "if (search.selecting) \"取消切换\" else \"返回播放\", dismiss, Modifier.fillMaxWidth().focusRequester(closeFocus), icon = \"arrow-left\", fillContent = true",
+      "assets": [
+        "arrow-left"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "fillMaxWidth()",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [
+          "fillMaxWidth()"
+        ],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(if (search.selecting) \"取消切换\" else \"返回播放\", dismiss, Modifier.fillMaxWidth().focusRequester(closeFocus), icon = \"arrow-left\", fillContent = true)"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/OnlineQualityComparison.kt:TvAction:1",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/OnlineQualityComparison.kt",
+      "line": 59,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "TvAction",
+      "purpose": "comparisonLabel(target), { select(target) }, Modifier.fillMaxWidth(), enabled = !search.selecting, fillContent = true, maxLines = 7",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "fillMaxWidth()",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [
+          "fillMaxWidth()"
+        ],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(comparisonLabel(target), { select(target) }, Modifier.fillMaxWidth(), enabled = !search.selecting, fillContent = true, maxLines = 7)"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/OnlineQualityComparison.kt:TvAction:2",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/OnlineQualityComparison.kt",
+      "line": 63,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "通用控件与导航",
+      "element": "TvAction",
+      "purpose": "\"重新比较\", search::probe, Modifier.fillMaxWidth(), icon = \"refresh\", fillContent = true",
+      "assets": [
+        "refresh"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "fillMaxWidth()",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [
+          "fillMaxWidth()"
+        ],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(\"重新比较\", search::probe, Modifier.fillMaxWidth(), icon = \"refresh\", fillContent = true)"
+    },
+    {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:0",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 352,
+      "line": 368,
       "platforms": [
         "android-tv"
       ],
@@ -51,7 +187,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:1",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 361,
+      "line": 377,
       "platforms": [
         "android-tv"
       ],
@@ -96,7 +232,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:2",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 368,
+      "line": 384,
       "platforms": [
         "android-tv"
       ],
@@ -140,7 +276,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:3",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 371,
+      "line": 387,
       "platforms": [
         "android-tv"
       ],
@@ -184,7 +320,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:4",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 372,
+      "line": 388,
       "platforms": [
         "android-tv"
       ],
@@ -228,7 +364,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:5",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 373,
+      "line": 389,
       "platforms": [
         "android-tv"
       ],
@@ -272,7 +408,51 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:6",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 375,
+      "line": 391,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "播放",
+      "element": "TvAction",
+      "purpose": "\"比较画质\", { menu = \"compare\" }, controlFocus(\"compare\"), icon = \"quality\"",
+      "assets": [
+        "quality"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(\"比较画质\", { menu = \"compare\" }, controlFocus(\"compare\"), icon = \"quality\")"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:7",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
+      "line": 394,
       "platforms": [
         "android-tv"
       ],
@@ -312,9 +492,9 @@
       "source_excerpt": "TvAction(if (state.ended && state.episodeLoading == OnlineEpisodeDirection.Next) \"取消连续播放\" else \"取消切集\", actions.cancelEpisode, controlFocus(\"cancel-episode\"))"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:7",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:8",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 378,
+      "line": 397,
       "platforms": [
         "android-tv"
       ],
@@ -356,9 +536,9 @@
       "source_excerpt": "TvAction(\"退出播放\", actions.close, controlFocus(\"exit\"), icon = \"close\")"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:8",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:9",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 380,
+      "line": 399,
       "platforms": [
         "android-tv"
       ],
@@ -398,9 +578,9 @@
       "source_excerpt": "TvAction(alternativeLabel(target), { switchSource(target) }, controlFocus(\"alternative:\" + target.identity), enabled = !selecting && !switchingEpisode)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:9",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:10",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 383,
+      "line": 402,
       "platforms": [
         "android-tv"
       ],
@@ -440,9 +620,9 @@
       "source_excerpt": "TvAction(if (selecting) \"取消切换\" else \"重新探测\", retryAlternatives, controlFocus(\"probe\"))"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:10",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:11",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 393,
+      "line": 412,
       "platforms": [
         "android-tv"
       ],
@@ -484,9 +664,9 @@
       "source_excerpt": "TvAction(\"重试播放\", actions.retry, Modifier.focusRequester(errorFocus), icon = \"refresh\")"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:11",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:12",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 395,
+      "line": 414,
       "platforms": [
         "android-tv"
       ],
@@ -526,9 +706,9 @@
       "source_excerpt": "TvAction(alternativeLabel(target), { switchSource(target) }, enabled = !selecting)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:12",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:13",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 398,
+      "line": 417,
       "platforms": [
         "android-tv"
       ],
@@ -568,9 +748,9 @@
       "source_excerpt": "TvAction(if (selecting) \"取消切换\" else if (alternativeNotice == null) \"查找备用线路\" else \"重新探测\", retryAlternatives)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:13",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:14",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 400,
+      "line": 419,
       "platforms": [
         "android-tv"
       ],
@@ -612,9 +792,9 @@
       "source_excerpt": "TvAction(\"返回选集\", actions.close, icon = \"arrow-left\")"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:14",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:15",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 407,
+      "line": 434,
       "platforms": [
         "android-tv"
       ],
@@ -658,9 +838,9 @@
       "source_excerpt": "TvAction(if (menu == \"settings\") \"返回播放\" else \"返回播放设置\", { menu = if (menu == \"settings\") null else \"settings\" }, Modifier.fillMaxWidth().focusRequester(menuFocus), icon = \"arrow-lef"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:15",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:16",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 412,
+      "line": 439,
       "platforms": [
         "android-tv"
       ],
@@ -702,9 +882,55 @@
       "source_excerpt": "TvAction(\"播放速度 · ${state.rate}×\", { menu = \"rate\" }, Modifier.fillMaxWidth(), fillContent = true)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:16",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:17",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 413,
+      "line": 440,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "播放",
+      "element": "TvAction",
+      "purpose": "\"画质 · ${state.quality.label}\", { menu = \"quality\" }, Modifier.fillMaxWidth(), icon = \"quality\", fillContent = true",
+      "assets": [
+        "quality"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "fillMaxWidth()",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [
+          "fillMaxWidth()"
+        ],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(\"画质 · ${state.quality.label}\", { menu = \"quality\" }, Modifier.fillMaxWidth(), icon = \"quality\", fillContent = true)"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:18",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
+      "line": 441,
       "platforms": [
         "android-tv"
       ],
@@ -746,9 +972,9 @@
       "source_excerpt": "TvAction(\"音轨\", { menu = \"audio\" }, Modifier.fillMaxWidth(), enabled = state.audios.isNotEmpty(), fillContent = true)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:17",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:19",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 414,
+      "line": 442,
       "platforms": [
         "android-tv"
       ],
@@ -790,9 +1016,9 @@
       "source_excerpt": "TvAction(\"字幕\", { menu = \"subtitle\" }, Modifier.fillMaxWidth(), enabled = state.subtitles.isNotEmpty(), fillContent = true)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:18",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:20",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 416,
+      "line": 444,
       "platforms": [
         "android-tv"
       ],
@@ -834,9 +1060,53 @@
       "source_excerpt": "TvAction(playbackTime(seconds.toDouble()), { seekUnit = seconds }, Modifier.fillMaxWidth(), selected = seekUnit == seconds, fillContent = true)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:19",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:21",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 420,
+      "line": 454,
+      "platforms": [
+        "android-tv"
+      ],
+      "category": "control",
+      "feature": "播放",
+      "element": "TvAction",
+      "purpose": "quality.label + \"\\n\" + quality.hint, { actions.setQuality(quality); menu = null }, Modifier.fillMaxWidth(), selected = state.quality == quality, fillContent = true, maxLines = 4",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "value": "fillMaxWidth()",
+        "unit": "dp",
+        "profile": "tv-action",
+        "specification": "TvAction min-height40dp，宽度为文本+padding或调用Modifier，icon24dp；原生TV焦点缩放1.05",
+        "source": [
+          "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvComponents.kt"
+        ],
+        "modifier_expressions": [
+          "fillMaxWidth()"
+        ],
+        "measurement_status": "source specification; actual density and font scale belong in device acceptance"
+      },
+      "target": {
+        "display_environments": [
+          "1080p",
+          "4K"
+        ],
+        "density": "device dependent; record at acceptance"
+      },
+      "states": [
+        "normal",
+        "focused",
+        "selected",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
+      "classification": "native TV focus and control contract",
+      "source_excerpt": "TvAction(quality.label + \"\\n\" + quality.hint, { actions.setQuality(quality); menu = null }, Modifier.fillMaxWidth(), selected = state.quality == quality, fillContent = true, maxLin"
+    },
+    {
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:22",
+      "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
+      "line": 458,
       "platforms": [
         "android-tv"
       ],
@@ -878,9 +1148,9 @@
       "source_excerpt": "TvAction(\"${rate}×\", { actions.setRate(rate); menu = null }, Modifier.fillMaxWidth(), selected = state.rate == rate, fillContent = true)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:20",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:23",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 422,
+      "line": 460,
       "platforms": [
         "android-tv"
       ],
@@ -922,9 +1192,9 @@
       "source_excerpt": "TvAction(option.label, { actions.setTrack(C.TRACK_TYPE_AUDIO, option); menu = null }, Modifier.fillMaxWidth(), selected = option.selected, fillContent = true)"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:21",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:24",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 425,
+      "line": 463,
       "platforms": [
         "android-tv"
       ],
@@ -968,9 +1238,9 @@
       "source_excerpt": "TvAction(\"关闭字幕\", { actions.setTrack(C.TRACK_TYPE_TEXT, null); menu = null }, Modifier.fillMaxWidth(), selected = state.subtitles.none { it.selected }, icon = \"subtitles\", fillConte"
     },
     {
-      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:22",
+      "id": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt:TvAction:25",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/playback/TvOnlinePlayer.kt",
-      "line": 427,
+      "line": 465,
       "platforms": [
         "android-tv"
       ],
@@ -10623,7 +10893,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:4",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt",
-      "line": 325,
+      "line": 326,
       "platforms": [
         "android-tv"
       ],
@@ -10665,7 +10935,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:5",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt",
-      "line": 334,
+      "line": 335,
       "platforms": [
         "android-tv"
       ],
@@ -10709,7 +10979,7 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:6",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt",
-      "line": 338,
+      "line": 339,
       "platforms": [
         "android-tv"
       ],
@@ -10753,14 +11023,14 @@
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:7",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt",
-      "line": 340,
+      "line": 342,
       "platforms": [
         "android-tv"
       ],
       "category": "control",
       "feature": "播放",
       "element": "TvAction",
-      "purpose": "line.name + if (!line.available) \" · 暂不可用\" else \"\", { onTune(state.quality, line.id) }, Modifier.fillMaxWidth(), selected = line.id == state.line, enabled = line.available, fillCon",
+      "purpose": "line.name + when { !line.available -> \" · 暂不可用\" info.isNotEmpty() -> \"\\n$info\" else -> \"\" }, { onTune(state.quality, line.id) }, Modifier.fillMaxWidth(), selected = line.id == stat",
       "assets": [],
       "dynamic_expression": null,
       "display_size": {
@@ -10792,12 +11062,12 @@
       ],
       "accessible_name_owner": "adjacent Text / enclosing native TV control; decorative Icon contentDescription=null",
       "classification": "native TV focus and control contract",
-      "source_excerpt": "TvAction(line.name + if (!line.available) \" · 暂不可用\" else \"\", { onTune(state.quality, line.id) }, Modifier.fillMaxWidth(), selected = line.id == state.line, enabled = line.available"
+      "source_excerpt": "TvAction(line.name + when { !line.available -> \" · 暂不可用\" info.isNotEmpty() -> \"\\n$info\" else -> \"\" }, { onTune(state.quality, line.id) }, Modifier.fillMaxWidth(), selected = line.i"
     },
     {
       "id": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt:TvAction:8",
       "source": "android-tv/app/src/main/java/org/jzmedia/tv/ui/TvLivePlayer.kt",
-      "line": 345,
+      "line": 351,
       "platforms": [
         "android-tv"
       ],
@@ -25031,6 +25301,14 @@
             }
           },
           {
+            "source": "frontend/src/onlinePlayer.css",
+            "line": 73,
+            "selector": ".compare-quality .jz-button",
+            "values": {
+              "font-size": "var(--jz-font-m)"
+            }
+          },
+          {
             "source": "frontend/src/styles/assistant-change.css",
             "line": 11,
             "selector": ".assistant-actions .jz-button",
@@ -25294,7 +25572,7 @@
             }
           }
         ],
-        "value": "gap:8px, min-height:var(--jz-control-current), padding:8px 16px, font-size:var(--jz-font-m) / width:var(--jz-control-current), min-width:var(--jz-control-current), padding:0, aspect-ratio:1 / min-width:var(--jz-touch-target), min-height:var(--jz-touch-target) / max-width:100% / min-height:34px, padding:6px 12px / min-height:44px / min-width:var(--jz-touch-target) / padding-inline:4px, gap:4px / min-width:var(--jz-touch-target) / width:100%, min-height:48px, padding:var(--jz-gap-xs) var(--jz-gap-m), font-size:var(--jz-font-body) / padding-inline:2px, font-size:var(--jz-font-l) / font-size:var(--jz-font-m) / min-width:var(--jz-touch-target), min-height:var(--jz-touch-target) / padding-inline:var(--jz-gap-xs) / min-height:var(--jz-touch-target) / min-height:var(--jz-control-current) / max-width:100% / height:2px / font-size:var(--jz-font-s) / max-width:100% / width:100%, padding:0 / padding-inline:var(--jz-gap-xs) / padding-inline:var(--jz-gap-s) / padding-inline:var(--jz-gap-s) / padding:2px var(--jz-gap-xs) / min-height:44px / min-height:44px / gap:var(--jz-gap-xs), padding-inline:4px / min-height:44px / padding-inline:var(--jz-gap-xs) / min-height:var(--jz-touch-target), gap:4px, padding-inline:var(--jz-gap-s) / min-height:var(--jz-touch-target) / min-width:var(--jz-touch-target), padding-inline:0 / gap:2px, min-width:0, min-height:44px, padding:var(--jz-gap-s) / min-height:44px"
+        "value": "gap:8px, min-height:var(--jz-control-current), padding:8px 16px, font-size:var(--jz-font-m) / width:var(--jz-control-current), min-width:var(--jz-control-current), padding:0, aspect-ratio:1 / min-width:var(--jz-touch-target), min-height:var(--jz-touch-target) / max-width:100% / font-size:var(--jz-font-m) / min-height:34px, padding:6px 12px / min-height:44px / min-width:var(--jz-touch-target) / padding-inline:4px, gap:4px / min-width:var(--jz-touch-target) / width:100%, min-height:48px, padding:var(--jz-gap-xs) var(--jz-gap-m), font-size:var(--jz-font-body) / padding-inline:2px, font-size:var(--jz-font-l) / font-size:var(--jz-font-m) / min-width:var(--jz-touch-target), min-height:var(--jz-touch-target) / padding-inline:var(--jz-gap-xs) / min-height:var(--jz-touch-target) / min-height:var(--jz-control-current) / max-width:100% / height:2px / font-size:var(--jz-font-s) / max-width:100% / width:100%, padding:0 / padding-inline:var(--jz-gap-xs) / padding-inline:var(--jz-gap-s) / padding-inline:var(--jz-gap-s) / padding:2px var(--jz-gap-xs) / min-height:44px / min-height:44px / gap:var(--jz-gap-xs), padding-inline:4px / min-height:44px / padding-inline:var(--jz-gap-xs) / min-height:var(--jz-touch-target), gap:4px, padding-inline:var(--jz-gap-s) / min-height:var(--jz-touch-target) / min-width:var(--jz-touch-target), padding-inline:0 / gap:2px, min-width:0, min-height:44px, padding:var(--jz-gap-s) / min-height:44px"
       },
       "target": {
         "policy_touch_min_css_px": 44,
@@ -38960,9 +39238,9 @@
       "source_excerpt": "<JzButton v-else variant=\"primary\" :loading=\"checking\" :disabled=\"saving\" @click=\"check\">"
     },
     {
-      "id": "frontend/src/components/OnlinePlaybackAlternatives.vue:JzButton:4",
+      "id": "frontend/src/components/OnlinePlaybackAlternatives.vue:JzButton:5",
       "source": "frontend/src/components/OnlinePlaybackAlternatives.vue",
-      "line": 5,
+      "line": 7,
       "platforms": [
         "web",
         "mobile-web"
@@ -38997,12 +39275,12 @@
       ],
       "accessible_name_owner": "visible text, title or enclosing media caption",
       "classification": "shared design component",
-      "source_excerpt": "<JzButton size=\"compact\" variant=\"primary\" :loading=\"selected === item.recommendation_token\" :disabled=\"!!selected\" @click=\"choose(item)\">"
+      "source_excerpt": "<JzButton size=\"compact\" :variant=\"compare ? 'secondary' : 'primary'\" :loading=\"selected === item.recommendation_token\" :disabled=\"!!selected\" @click=\"choose(item)\">"
     },
     {
-      "id": "frontend/src/components/OnlinePlaybackAlternatives.vue:JzButton:6",
+      "id": "frontend/src/components/OnlinePlaybackAlternatives.vue:JzButton:8",
       "source": "frontend/src/components/OnlinePlaybackAlternatives.vue",
-      "line": 10,
+      "line": 13,
       "platforms": [
         "web",
         "mobile-web"
@@ -39039,9 +39317,49 @@
       "source_excerpt": "<JzButton v-if=\"selected\" size=\"compact\" @click=\"cancelChoice\">"
     },
     {
-      "id": "frontend/src/components/OnlinePlaybackAlternatives.vue:JzButton:7",
+      "id": "frontend/src/components/OnlinePlaybackAlternatives.vue:JzButton:9",
       "source": "frontend/src/components/OnlinePlaybackAlternatives.vue",
-      "line": 11,
+      "line": 14,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "control",
+      "feature": "播放",
+      "element": "JzButton",
+      "purpose": "{{ phase === 'idle' ? '比较其他线路画质' : checking ? '正在比较' : '重新比较' }}",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-button",
+        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/JzButton.vue",
+          "design/tokens.json"
+        ],
+        "overrides": [],
+        "value": "min-height:40px desktop / 44px touch"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled",
+        "busy"
+      ],
+      "accessible_name_owner": "visible text, title or enclosing media caption",
+      "classification": "shared design component",
+      "source_excerpt": "<JzButton v-else-if=\"compare && supported !== false\" :loading=\"checking\" @click=\"probe\">"
+    },
+    {
+      "id": "frontend/src/components/OnlinePlaybackAlternatives.vue:JzButton:10",
+      "source": "frontend/src/components/OnlinePlaybackAlternatives.vue",
+      "line": 17,
       "platforms": [
         "web",
         "mobile-web"
@@ -39075,7 +39393,7 @@
       ],
       "accessible_name_owner": "visible text, title or enclosing media caption",
       "classification": "shared design component",
-      "source_excerpt": "<JzButton v-if=\"!choices.length && !checking && !selected\" size=\"compact\" @click=\"probe\">"
+      "source_excerpt": "<JzButton v-else-if=\"!compare && !choices.length && !checking\" size=\"compact\" @click=\"probe\">"
     },
     {
       "id": "frontend/src/components/OnlinePlayerModal.vue:JzButton:6",
@@ -39193,6 +39511,111 @@
       "category": "control",
       "feature": "播放",
       "element": "JzButton",
+      "purpose": "画质与线路",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-button",
+        "specification": "标准min-height40；compact36；手机/粗指针min-width/min-height44；纯图标按钮等宽；图标20",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/JzButton.vue",
+          "design/tokens.json"
+        ],
+        "overrides": [
+          {
+            "source": "frontend/src/onlinePlayer.css",
+            "line": 17,
+            "selector": ".online-player-corner .player-icon-btn",
+            "values": {
+              "width": "var(--jz-touch-target)",
+              "height": "var(--jz-touch-target)"
+            }
+          },
+          {
+            "source": "frontend/src/player.css",
+            "line": 37,
+            "selector": "/* Player controls keep native elements and lifecycle; appearance uses shared tokens. */ .player-dlg .player-icon-btn",
+            "values": {
+              "width": "var(--jz-control-height)",
+              "height": "var(--jz-control-height)",
+              "padding": "0"
+            }
+          },
+          {
+            "source": "frontend/src/player.css",
+            "line": 48,
+            "selector": ".player-dlg .player-icon-btn",
+            "values": {
+              "width": "var(--jz-touch-target)",
+              "height": "var(--jz-touch-target)"
+            }
+          }
+        ],
+        "value": "min-height:40px desktop / 44px touch"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled"
+      ],
+      "accessible_name_owner": "画质与线路",
+      "classification": "shared design component",
+      "source_excerpt": "<JzButton ref=\"qualityButton\" variant=\"ghost\" icon-only class=\"player-icon-btn\" aria-label=\"画质与线路\" title=\"画质与线路\" aria-haspopup=\"dialog\" :aria-expanded=\"qualityOpen\" @click=\"toggleM"
+    },
+    {
+      "id": "frontend/src/components/OnlinePlayerModal.vue:PlayerIcon:14",
+      "source": "frontend/src/components/OnlinePlayerModal.vue",
+      "line": 29,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "asset",
+      "feature": "播放",
+      "element": "PlayerIcon",
+      "purpose": "设置",
+      "assets": [
+        "settings"
+      ],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-icon",
+        "specification": "AppIcon默认20 / PlayerIcon默认22 / Spinner默认16；调用:size优先；SVG viewBox保持24×24；Spinner沿同一r9/1.7描边用CSS淡轨道承托圆弧，200ms后显现；减少动态效果时静态；在线局部反馈16/20、播放器等待32 CSS px",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/components/AppIcon.vue",
+          "frontend/src/components/PlayerIcon.vue",
+          "frontend/src/components/Spinner.vue"
+        ],
+        "overrides": [],
+        "value": "22"
+      },
+      "target": null,
+      "states": [
+        "normal"
+      ],
+      "accessible_name_owner": "decorative; surrounding control/text owns accessible name",
+      "classification": "shared design component",
+      "source_excerpt": "<PlayerIcon name=\"settings\" />"
+    },
+    {
+      "id": "frontend/src/components/OnlinePlayerModal.vue:JzButton:15",
+      "source": "frontend/src/components/OnlinePlayerModal.vue",
+      "line": 31,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "control",
+      "feature": "播放",
+      "element": "JzButton",
       "purpose": "isFull ? '退出全屏' : '全屏'",
       "assets": [],
       "dynamic_expression": null,
@@ -39251,9 +39674,9 @@
       "source_excerpt": "<JzButton variant=\"ghost\" icon-only class=\"player-icon-btn\" :aria-label=\"isFull ? '退出全屏' : '全屏'\" :title=\"isFull ? '退出全屏（Esc）' : '全屏（双击画面）'\" @click=\"toggleFull\">"
     },
     {
-      "id": "frontend/src/components/OnlinePlayerModal.vue:PlayerIcon:14",
+      "id": "frontend/src/components/OnlinePlayerModal.vue:PlayerIcon:16",
       "source": "frontend/src/components/OnlinePlayerModal.vue",
-      "line": 29,
+      "line": 33,
       "platforms": [
         "web",
         "mobile-web"
@@ -39289,9 +39712,9 @@
       "source_excerpt": "<PlayerIcon :name=\"isFull ? 'exitFullscreen' : 'fullscreen'\" />"
     },
     {
-      "id": "frontend/src/components/OnlinePlayerModal.vue:PlayerIcon:16",
+      "id": "frontend/src/components/OnlinePlayerModal.vue:PlayerIcon:18",
       "source": "frontend/src/components/OnlinePlayerModal.vue",
-      "line": 33,
+      "line": 37,
       "platforms": [
         "web",
         "mobile-web"
@@ -39326,9 +39749,9 @@
       "source_excerpt": "<PlayerIcon name=\"info\" :size=\"30\" />"
     },
     {
-      "id": "frontend/src/components/OnlinePlayerModal.vue:JzButton:19",
+      "id": "frontend/src/components/OnlinePlayerModal.vue:JzButton:21",
       "source": "frontend/src/components/OnlinePlayerModal.vue",
-      "line": 36,
+      "line": 40,
       "platforms": [
         "web",
         "mobile-web"
@@ -39365,9 +39788,9 @@
       "source_excerpt": "<JzButton variant=\"primary\" @click=\"retry\">"
     },
     {
-      "id": "frontend/src/components/OnlinePlayerModal.vue:Spinner:21",
+      "id": "frontend/src/components/OnlinePlayerModal.vue:Spinner:23",
       "source": "frontend/src/components/OnlinePlayerModal.vue",
-      "line": 39,
+      "line": 43,
       "platforms": [
         "web",
         "mobile-web"
@@ -39402,9 +39825,9 @@
       "source_excerpt": "<Spinner :size=\"32\" />"
     },
     {
-      "id": "frontend/src/components/OnlinePlayerModal.vue:JzButton:24",
+      "id": "frontend/src/components/OnlinePlayerModal.vue:JzButton:26",
       "source": "frontend/src/components/OnlinePlayerModal.vue",
-      "line": 43,
+      "line": 47,
       "platforms": [
         "web",
         "mobile-web"
@@ -39462,9 +39885,9 @@
       "source_excerpt": "<JzButton variant=\"ghost\" icon-only class=\"online-center-play\" :aria-label=\"needGesture ? '开始播放' : paused ? '继续播放' : '暂停播放'\" @pointerdown.stop @click.stop=\"centerPlay\">"
     },
     {
-      "id": "frontend/src/components/OnlinePlayerModal.vue:PlayerIcon:25",
+      "id": "frontend/src/components/OnlinePlayerModal.vue:PlayerIcon:27",
       "source": "frontend/src/components/OnlinePlayerModal.vue",
-      "line": 45,
+      "line": 49,
       "platforms": [
         "web",
         "mobile-web"
@@ -39500,9 +39923,9 @@
       "source_excerpt": "<PlayerIcon :name=\"paused ? 'play' : 'pause'\" :size=\"38\" />"
     },
     {
-      "id": "frontend/src/components/OnlinePlayerModal.vue:JzButton:37",
+      "id": "frontend/src/components/OnlinePlayerModal.vue:JzButton:39",
       "source": "frontend/src/components/OnlinePlayerModal.vue",
-      "line": 62,
+      "line": 66,
       "platforms": [
         "web",
         "mobile-web"
@@ -39569,9 +39992,9 @@
       "source_excerpt": "<JzButton variant=\"ghost\" icon-only class=\"player-icon-btn\" :aria-label=\"paused ? '播放' : '暂停'\" :title=\"paused ? '播放（空格）' : '暂停（空格）'\" :disabled=\"booting || !!error\" @click=\"togglePl"
     },
     {
-      "id": "frontend/src/components/OnlinePlayerModal.vue:PlayerIcon:38",
+      "id": "frontend/src/components/OnlinePlayerModal.vue:PlayerIcon:40",
       "source": "frontend/src/components/OnlinePlayerModal.vue",
-      "line": 64,
+      "line": 68,
       "platforms": [
         "web",
         "mobile-web"
@@ -39607,9 +40030,9 @@
       "source_excerpt": "<PlayerIcon :name=\"paused ? 'play' : 'pause'\" :size=\"26\" />"
     },
     {
-      "id": "frontend/src/components/OnlinePlayerModal.vue:JzButton:39",
+      "id": "frontend/src/components/OnlinePlayerModal.vue:JzButton:41",
       "source": "frontend/src/components/OnlinePlayerModal.vue",
-      "line": 66,
+      "line": 70,
       "platforms": [
         "web",
         "mobile-web"
@@ -39676,9 +40099,9 @@
       "source_excerpt": "<JzButton variant=\"ghost\" icon-only class=\"player-icon-btn\" aria-label=\"快退 10 秒\" title=\"快退 10 秒（←）\" :disabled=\"!canSeek || booting || !!error\" @click=\"seekBy(-10)\">"
     },
     {
-      "id": "frontend/src/components/OnlinePlayerModal.vue:PlayerIcon:40",
+      "id": "frontend/src/components/OnlinePlayerModal.vue:PlayerIcon:42",
       "source": "frontend/src/components/OnlinePlayerModal.vue",
-      "line": 67,
+      "line": 71,
       "platforms": [
         "web",
         "mobile-web"
@@ -39713,9 +40136,9 @@
       "source_excerpt": "<PlayerIcon name=\"rewind\" />"
     },
     {
-      "id": "frontend/src/components/OnlinePlayerModal.vue:JzButton:41",
+      "id": "frontend/src/components/OnlinePlayerModal.vue:JzButton:43",
       "source": "frontend/src/components/OnlinePlayerModal.vue",
-      "line": 68,
+      "line": 72,
       "platforms": [
         "web",
         "mobile-web"
@@ -39782,9 +40205,9 @@
       "source_excerpt": "<JzButton variant=\"ghost\" icon-only class=\"player-icon-btn\" aria-label=\"快进 10 秒\" title=\"快进 10 秒（→）\" :disabled=\"!canSeek || booting || !!error\" @click=\"seekBy(10)\">"
     },
     {
-      "id": "frontend/src/components/OnlinePlayerModal.vue:PlayerIcon:42",
+      "id": "frontend/src/components/OnlinePlayerModal.vue:PlayerIcon:44",
       "source": "frontend/src/components/OnlinePlayerModal.vue",
-      "line": 69,
+      "line": 73,
       "platforms": [
         "web",
         "mobile-web"
@@ -39817,6 +40240,45 @@
       "accessible_name_owner": "decorative; surrounding control/text owns accessible name",
       "classification": "shared design component",
       "source_excerpt": "<PlayerIcon name=\"forward\" />"
+    },
+    {
+      "id": "frontend/src/components/OnlinePlayerModal.vue:select:54",
+      "source": "frontend/src/components/OnlinePlayerModal.vue",
+      "line": 92,
+      "platforms": [
+        "web",
+        "mobile-web"
+      ],
+      "category": "native-form",
+      "feature": "播放",
+      "element": "select",
+      "purpose": "{{ label }}",
+      "assets": [],
+      "dynamic_expression": null,
+      "display_size": {
+        "unit": "CSS px",
+        "profile": "web-native",
+        "specification": "HTML原生表单/summary，表单高度与--jz-control-current、base.css及局部几何联动；须按实际呈现测量",
+        "measurement_status": "source specification; browser acceptance records actual geometry",
+        "source": [
+          "frontend/src/styles/base.css",
+          "frontend/src/styles/tokens.css"
+        ],
+        "overrides": [],
+        "value": "intrinsic text/form size; enclosing layout and profile determine geometry"
+      },
+      "target": {
+        "policy_touch_min_css_px": 44,
+        "measurement_status": "not inferred from source"
+      },
+      "states": [
+        "normal",
+        "focus",
+        "disabled"
+      ],
+      "accessible_name_owner": "associated label / native form semantics",
+      "classification": "native control",
+      "source_excerpt": "<select id=\"online-quality\" aria-describedby=\"online-quality-description\" :value=\"quality\" @change=\"chooseQuality($event.target.value)\">"
     },
     {
       "id": "frontend/src/components/OnlineProxyProfiles.vue:JzButton:4",
@@ -65068,9 +65530,9 @@
       "source_excerpt": "<JzButton variant=\"ghost\" :icon=\"current.favorite ? 'heart-filled' : 'heart'\" icon-only :aria-label=\"current.favorite ? '取消收藏' : '收藏频道'\" :loading=\"favoriteBusy\" :aria-pressed=\"curr"
     },
     {
-      "id": "frontend/src/views/Live.vue:JzButton:66",
+      "id": "frontend/src/views/Live.vue:JzButton:67",
       "source": "frontend/src/views/Live.vue",
-      "line": 95,
+      "line": 96,
       "platforms": [
         "web",
         "mobile-web"
@@ -65134,9 +65596,9 @@
       "source_excerpt": "<JzButton class=\"live-choice\" variant=\"ghost\" :aria-pressed=\"!selectedLine\" @click=\"chooseLine('')\">"
     },
     {
-      "id": "frontend/src/views/Live.vue:AppIcon:70",
+      "id": "frontend/src/views/Live.vue:AppIcon:71",
       "source": "frontend/src/views/Live.vue",
-      "line": 97,
+      "line": 98,
       "platforms": [
         "web",
         "mobile-web"
@@ -65171,9 +65633,9 @@
       "source_excerpt": "<AppIcon v-if=\"!selectedLine\" name=\"check\" />"
     },
     {
-      "id": "frontend/src/views/Live.vue:JzButton:71",
+      "id": "frontend/src/views/Live.vue:JzButton:72",
       "source": "frontend/src/views/Live.vue",
-      "line": 99,
+      "line": 100,
       "platforms": [
         "web",
         "mobile-web"
@@ -65181,7 +65643,7 @@
       "category": "control",
       "feature": "通用控件与导航",
       "element": "JzButton",
-      "purpose": "{{ lineQuality(item) || item.name }} {{ item.name }} {{ lineResult(item) }}",
+      "purpose": "{{ lineQuality(item) || item.name }} {{ item.name }} {{ sourceQuality(item, false) }} {{ lineResult(item) }}",
       "assets": [],
       "dynamic_expression": null,
       "display_size": {
@@ -65237,9 +65699,9 @@
       "source_excerpt": "<JzButton v-for=\"item in current.lines\" :key=\"item.id\" class=\"live-choice\" variant=\"ghost\" :aria-pressed=\"selectedLine === item.id\" @click=\"chooseLine(item.id)\">"
     },
     {
-      "id": "frontend/src/views/Live.vue:AppIcon:76",
+      "id": "frontend/src/views/Live.vue:AppIcon:78",
       "source": "frontend/src/views/Live.vue",
-      "line": 106,
+      "line": 108,
       "platforms": [
         "web",
         "mobile-web"
@@ -65274,9 +65736,9 @@
       "source_excerpt": "<AppIcon v-if=\"selectedLine === item.id\" name=\"check\" />"
     },
     {
-      "id": "frontend/src/views/Live.vue:select:78",
+      "id": "frontend/src/views/Live.vue:select:80",
       "source": "frontend/src/views/Live.vue",
-      "line": 110,
+      "line": 112,
       "platforms": [
         "web",
         "mobile-web"
@@ -65284,7 +65746,7 @@
       "category": "native-form",
       "feature": "通用控件与导航",
       "element": "select",
-      "purpose": "自动选线 {{ [lineQuality(item), item.name, !item.available && lineResult(item)].filter(Boolean).join(' · ') }}",
+      "purpose": "自动选线 {{ [lineQuality(item), item.name, sourceQuality(item, false), !item.available && lineResult(item)].filter(Boolean).join(' · ') }}",
       "assets": [],
       "dynamic_expression": null,
       "display_size": {
@@ -65313,9 +65775,9 @@
       "source_excerpt": "<select id=\"live-line\" aria-describedby=\"live-line-description\" :value=\"selectedLine\" @change=\"chooseLine($event.target.value)\">"
     },
     {
-      "id": "frontend/src/views/Live.vue:select:82",
+      "id": "frontend/src/views/Live.vue:select:84",
       "source": "frontend/src/views/Live.vue",
-      "line": 116,
+      "line": 118,
       "platforms": [
         "web",
         "mobile-web"
@@ -65352,9 +65814,9 @@
       "source_excerpt": "<select id=\"live-quality\" aria-describedby=\"live-quality-description\" :value=\"quality\" @change=\"chooseQuality($event.target.value)\">"
     },
     {
-      "id": "frontend/src/views/Live.vue:summary:85",
+      "id": "frontend/src/views/Live.vue:summary:87",
       "source": "frontend/src/views/Live.vue",
-      "line": 121,
+      "line": 123,
       "platforms": [
         "web",
         "mobile-web"
@@ -65391,9 +65853,9 @@
       "source_excerpt": "<summary>"
     },
     {
-      "id": "frontend/src/views/Live.vue:JzButton:92",
+      "id": "frontend/src/views/Live.vue:JzButton:93",
       "source": "frontend/src/views/Live.vue",
-      "line": 132,
+      "line": 134,
       "platforms": [
         "web",
         "mobile-web"
@@ -65431,9 +65893,9 @@
       "source_excerpt": "<JzButton v-if=\"summary.failed || summary.pending || showAll\" :disabled=\"refreshing\" @click=\"updateGuide(!showAll)\">"
     },
     {
-      "id": "frontend/src/views/Live.vue:JzButton:93",
+      "id": "frontend/src/views/Live.vue:JzButton:94",
       "source": "frontend/src/views/Live.vue",
-      "line": 133,
+      "line": 135,
       "platforms": [
         "web",
         "mobile-web"
@@ -65473,9 +65935,9 @@
       "source_excerpt": "<JzButton icon=\"refresh\" :loading=\"refreshing\" @click=\"updateGuide()\">"
     },
     {
-      "id": "frontend/src/views/Live.vue:RouterLink:94",
+      "id": "frontend/src/views/Live.vue:RouterLink:95",
       "source": "frontend/src/views/Live.vue",
-      "line": 134,
+      "line": 136,
       "platforms": [
         "web",
         "mobile-web"
@@ -65508,9 +65970,9 @@
       "source_excerpt": "<router-link to=\"/settings?sec=sec-live\">"
     },
     {
-      "id": "frontend/src/views/Live.vue:AppIcon:95",
+      "id": "frontend/src/views/Live.vue:AppIcon:96",
       "source": "frontend/src/views/Live.vue",
-      "line": 134,
+      "line": 136,
       "platforms": [
         "web",
         "mobile-web"

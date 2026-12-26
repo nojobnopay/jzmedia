@@ -28,11 +28,12 @@ export function guidePages(channels, pages) {
   return [...pages, ...fallback.map(({ name, aliases, href }) => ({ name, aliases, url: href, group: '央视', host: 'tv.cctv.com' }))]
 }
 
-// Servers predating administrator-managed links can only supply the six
-// bundled pages. M3U metadata never participates in browser navigation.
+// Only exact bundled URLs are accepted without an administrator's custom flag.
+// M3U metadata never participates in browser navigation.
 const pageUrls = new Set([
   'https://web.guangdianyun.tv/tv/2747?uin=3568',
   ...['', 'xhmz/', 'hzsh/', 'utv/', 'hzse/'].map(path => 'https://tv.hoolo.tv/' + path),
+  ...[1, 2, 3, 4].map(index => `https://www.csztv.com/zhibo${index}.shtml`),
 ])
 export function websiteHost(value) {
   if (typeof value !== 'string' || value.length > 4096 || !/^https:\/\/[a-z\d.-]+(?::443)?(?:[/?]|$)/i.test(value)

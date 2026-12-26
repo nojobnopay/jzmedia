@@ -1,7 +1,7 @@
 // Formal online gateway + OnlinePlayerModal, temporary DB and generated media only.
 // Run under the repository's bounded validation wrapper. No production service is used.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -85,6 +85,21 @@ async function runGenerator() {
   generator.stderr.on('data', data => { log = (log + data.toString()).slice(-10000) })
   const code = await new Promise((resolve, reject) => { generator.once('error', reject); generator.once('exit', resolve) })
   assert.equal(code, 0, `Synthetic generation failed: ${log}`)
+  if (!demo && ['all', 'matrix'].includes(selectedCase)) {
+    // Keep the movie single-rendition. Add a second, visibly distinct real
+    // video size to the episode before snapshotting the read-only origin.
+    const folder = path.join(work, 'media', 'ep-2', 'hls')
+    const binary = execFileSync(path.join(root, '.venv/bin/python'), ['-c',
+      'from scripts.preview_onboarding import installed_binary; print(installed_binary("ffmpeg"))'], { cwd: root, encoding: 'utf8' }).trim()
+    execFileSync(binary, ['-loglevel', 'error', '-nostdin', '-i', '../movie.mp4', '-vf', 'scale=1440:810',
+      '-c:v', 'libx264', '-threads', '1', '-preset', 'ultrafast', '-crf', '30', '-g', '24', '-sc_threshold', '0',
+      '-c:a', 'copy', '-f', 'hls', '-hls_time', '4', '-hls_playlist_type', 'vod', '-hls_segment_type', 'fmp4',
+      '-hls_fmp4_init_filename', 'hi-init.mp4', '-hls_segment_filename', 'hi-%03d.m4s', 'hi.m3u8'],
+    { cwd: folder, timeout: 30000 })
+    await writeFile(path.join(folder, 'master.m3u8'),
+      '#EXT-X-STREAM-INF:BANDWIDTH=3600000,RESOLUTION=1440x810,FRAME-RATE=12,CODECS="avc1.42c020,mp4a.40.2"\nhi.m3u8\n',
+      { flag: 'a' })
+  }
   report.mediaHashesBefore = await mediaHashes(path.join(work, 'media'))
 }
 function buildFixture() {
@@ -276,6 +291,22 @@ async function matrix() {
       await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '音量调节')
       await page.getByRole('button', { name: '全屏', exact: true }).click()
       await page.waitForFunction(() => !!document.fullscreenElement)
+      await page.getByRole('button', { name: '画质与线路' }).click()
+      const panel = page.getByRole('dialog', { name: '画质与线路' })
+      await panel.getByText(/当前线路只有一档/).waitFor()
+      assert.equal(await panel.locator('select').count(), 0)
+      assert.match(await panel.innerText(), /480 × 270/)
+      if (transport === 'hls') {
+        await panel.getByText('媒体码率（分片估算）').waitFor()
+        assert.notEqual(await panel.getByText(/^[0-9.]+ [kM]bps$/).innerText(), '900 kbps')
+        await panel.getByText('H.264').waitFor()
+      } else {
+        await panel.getByText('媒体码率（文件估算）').waitFor()
+        await panel.getByText(/^[0-9.]+ [kM]bps$/).waitFor()
+      }
+      await page.keyboard.press('Escape')
+      await panel.waitFor({ state: 'hidden' })
+      await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '画质与线路')
       await layout(page, width)
       const fullscreen = [await fullscreenLayout(page, `${width}-${transport}`)]
       if (width <= 700) {
@@ -305,6 +336,41 @@ async function matrix() {
       passed({ case: phase.name, firstFrameMs, progress, initial, paused, seek, savedAt, resumed, fullscreen,
         releaseMs: release.releaseMs, passed: ['decoded frames', 'clock', 'pause', 'absolute seek', 'rate', 'mute',
           'fullscreen', 'menu/focus', 'close release', 'resume', 'Escape', 'layout'] })
+    } finally { await closeContext(context) }
+  }
+  for (const width of [1440, 390]) {
+    phase = { name: 'matrix-hls-quality-' + width, expectedHttp: false }
+    const { page, context } = await newPage(width)
+    try {
+      const key = 'episode-2'
+      const trigger = page.getByRole('button', { name: '画质与线路' })
+      const panel = page.getByRole('dialog', { name: '画质与线路' })
+      const preference = panel.locator('#online-quality')
+      await open(page, key)
+      await trigger.click()
+      assert.equal(await preference.inputValue(), 'auto')
+      await preference.selectOption('highest')
+      await page.keyboard.press('Escape')
+      await closePlayer(page)
+      for (const [quality, resolution, next] of [['highest', '1440 × 810', 'smooth'], ['smooth', '480 × 270', 'hd'],
+        ['hd', '1440 × 810', 'auto']]) {
+        await open(page, key)
+        await trigger.click()
+        assert.equal(await preference.inputValue(), quality)
+        await panel.getByText(resolution).waitFor()
+        await panel.getByText('2 档').waitFor()
+        await layout(page, width)
+        if (quality === 'highest') {
+          await panel.getByText('媒体码率（分片估算）').waitFor()
+          assert.notEqual(await panel.getByText(/^[0-9.]+ [kM]bps$/).innerText(), '3.60 Mbps')
+          await panel.getByText('H.264').waitFor()
+          await page.screenshot({ path: path.join(output, `quality-${width}.png`) })
+        }
+        await preference.selectOption(next)
+        await page.keyboard.press('Escape')
+        await closePlayer(page)
+      }
+      passed({ case: phase.name, checks: ['HLS preference persistence', 'real decoded 270p and 810p variants'] })
     } finally { await closeContext(context) }
   }
   phase = { name: 'matrix-320-short', expectedHttp: false }
@@ -716,6 +782,7 @@ try {
   for (const file of [
     'scripts/smoke_online_player.mjs', 'scripts/fixtures/OnlinePlayerPreview.vue', 'scripts/online_fixture/player.py',
     'scripts/online_fixture/player_origin.py', 'frontend/src/components/OnlinePlayerModal.vue', 'frontend/src/onlinePlayback.js',
+    'frontend/src/mediaQuality.js', 'frontend/src/components/PlaybackQualityStats.vue',
     'frontend/src/onlinePlayer.css', 'frontend/src/playbackLifecycle.js', 'app/online/gateway.py',
     'app/online/service.py', 'app/routers/online_playback.py', 'scripts/online_fixture/browser.mjs',
     'scripts/online_fixture/common.py', 'scripts/online_fixture/media.py'

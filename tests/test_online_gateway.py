@@ -257,6 +257,7 @@ def test_mp4_range_is_bounded_and_validated(bridge, upstream, requested, start, 
     assert int(response.headers["content-length"]) == end - start + 1
     assert upstream["records"][0]["headers"]["Range"] == forwarded
     assert harness.registry.stats()["consumed_bytes"] == len(response.content)
+    assert harness.session.mp4_sample.read() == {"size_bytes": len(DATA)}
 
 
 def test_mp4_browser_follows_short_open_ranges_through_large_file_and_eof(bridge, upstream):

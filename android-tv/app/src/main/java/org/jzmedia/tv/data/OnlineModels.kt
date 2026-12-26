@@ -231,7 +231,8 @@ internal fun checkedRecommendation(token: String) = token.also { require(ALTERNA
 
 internal data class OnlineAlternative(val identity: OnlineIdentity, val externalId: String, val sourceName: String,
                              val lineLabel: String, val throughputKbps: Double?, val title: String,
-                             val entryLabel: String, val recommendation: String) {
+                             val entryLabel: String, val recommendation: String,
+                             val quality: MediaQuality = MediaQuality()) {
     companion object {
         fun parse(item: JSONObject, current: OnlineIdentity): OnlineAlternative {
             val identity = OnlineIdentity.fromJson(item.getJSONObject("identity"))
@@ -240,7 +241,7 @@ internal data class OnlineAlternative(val identity: OnlineIdentity, val external
                 item.string("source_name", 128), item.string("line_label", 512), item.optionalNumber("throughput_kbps"),
                 item.string("title", 512).also { require(it.isNotBlank()) },
                 item.string("entry_label", 512).also { require(it.isNotBlank()) },
-                checkedRecommendation(item.string("recommendation_token", 128)))
+                checkedRecommendation(item.string("recommendation_token", 128)), MediaQuality.parse(item))
         }
     }
 }

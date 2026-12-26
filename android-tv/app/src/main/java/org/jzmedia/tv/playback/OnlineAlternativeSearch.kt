@@ -32,7 +32,7 @@ internal fun alternativeTrigger(state: OnlinePlaybackState, supported: Boolean):
 
 /** Polls one bounded step at a time. A playback error leaves the current job and its results available. */
 internal class OnlineAlternativeSearch(private val online: OnlineApi, private val scope: CoroutineScope,
-                                       private val origin: OnlineIdentity) {
+                                       private val origin: OnlineIdentity, private val quality: Boolean = false) {
     var items by mutableStateOf(emptyList<OnlineAlternative>())
         private set
     var notice by mutableStateOf<String?>(null)
@@ -71,14 +71,19 @@ internal class OnlineAlternativeSearch(private val online: OnlineApi, private va
                     }
                 }
                 val completed = withTimeoutOrNull(45_000) {
-                    var task = awaitSlot { online.startAlternatives(origin) }
+                    var task = awaitSlot { online.startAlternatives(origin, quality) }
                     taskId = task.id
                     while (true) {
                         currentCoroutineContext().ensureActive()
                         if (turn != generation) return@withTimeoutOrNull false
-                        // Stable insertion order and IDs keep an already focused action bound to its original target.
-                        val updated = task.items.associateBy { it.identity }
-                        items = items.map { updated[it.identity] ?: it } + task.items.filter { row -> items.none { it.identity == row.identity } }
+                        if (quality) {
+                            // Publish the final ranked set together so a late result cannot move a focused action.
+                            if (task.finished) items = task.items
+                        } else {
+                            // A stalled viewer can use early results. Preserve their order during the background probe.
+                            val updated = task.items.associateBy { it.identity }
+                            items = items.map { updated[it.identity] ?: it } + task.items.filter { row -> items.none { it.identity == row.identity } }
+                        }
                         notice = when {
                             items.isNotEmpty() && task.status == "partial" -> "部分线路未能测完。切换后使用所选线路自己的观看进度。"
                             items.isNotEmpty() -> "切换后使用所选线路自己的观看进度。"

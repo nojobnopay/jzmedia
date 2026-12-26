@@ -154,10 +154,12 @@ class OnlineApi(val api: JzApi) {
             checkedHostApprovalResponse(it, report, selected)
         }
     }
-    internal suspend fun startAlternatives(identity: OnlineIdentity): OnlineAlternativeTask =
-        read("POST", "/api/online/playback/alternative-tasks", identity.toJson(), retryConnectionFailure = false) {
+    internal suspend fun startAlternatives(identity: OnlineIdentity, quality: Boolean = false): OnlineAlternativeTask {
+        val path = "/api/online/playback/alternative-tasks" + if (quality) "?priority=quality" else ""
+        return read("POST", path, identity.toJson(), retryConnectionFailure = false) {
             OnlineAlternativeTask.parse(it, identity)
         }
+    }
     internal suspend fun advanceAlternatives(id: String, identity: OnlineIdentity): OnlineAlternativeTask =
         read("POST", "/api/online/playback/alternative-tasks/${checkedRecommendation(id)}/advance",
             JSONObject(), retryConnectionFailure = false) { OnlineAlternativeTask.parse(it, identity, id) }

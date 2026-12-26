@@ -441,3 +441,41 @@ def test_cancel_during_sample_aborts_operation_and_releases_background_slot(envi
         assert stopped.wait(2)
         assert pending.result(timeout=5).status_code in {404, 409, 410, 499}
     assert not catalog.admission_stats()["background"]
+
+
+def test_manual_quality_ranks_video_separately_from_transfer_speed(environment, monkeypatch):
+    state = environment
+    current, other = programme(state)
+    second = source("另一来源")
+    state.show.update(vod_play_from="main$$$fast", vod_play_url=state.show["vod_play_url"]
+                      + "$$$第2集$https://cdn.example/low.mp4")
+    upstream(monkeypatch, {state.source["id"]: [state.show], second["id"]: [other]}, [])
+    fake_sessions(monkeypatch)
+
+    def measure(selected, entry, policy, *, compare_quality=False):
+        high = selected["id"] == second["id"]
+        assert policy.purpose == "media"
+        metrics = dict(media_ms=40, sample_bytes=65536, sample_kbps=5000 if high else 80000,
+                       realtime_ratio=.9 if high else 12)
+        if compare_quality:
+            metrics.update(media_kbps=6000 if high else 1100, quality_basis="file", width=1920, height=1080,
+                           codec="H.264", fps=50 if high else 25)
+        return metrics
+
+    monkeypatch.setattr(alternatives.discovery_media, "sample_media", measure)
+    assert state.client.post(TASKS + "?priority=unknown", json=current).status_code == 422
+    task = start_task(state.client, current)
+    advance_task(state.client, task)
+    assert [item["line_label"] for item in advance_task(state.client, task)["items"]] == ["fast"]
+    task = state.client.post(TASKS + "?priority=quality", json=current).json()
+    path = TASKS + "/" + task["task_id"]
+    assert advance_task(state.client, path)["items"][0]["media_kbps"] == 1100
+    done = advance_task(state.client, path)
+    assert done["status"] == "done" and "secret" not in str(done) and "cdn.example" not in str(done)
+    first, last = done["items"]
+    assert first["source_name"] == "另一来源" and first["quality_basis"] == "file"
+    assert (first["fps"], first["height"], first["media_kbps"]) == (50, 1080, 6000)
+    assert first["throughput_kbps"] < last["throughput_kbps"]
+    response = state.client.post("/api/online/sessions", json=first["identity"],
+                                 headers={"x-online-recommendation": first["recommendation_token"]})
+    assert response.status_code == 201 and response.json()["identity"] == first["identity"]

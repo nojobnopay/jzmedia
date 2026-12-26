@@ -12,7 +12,8 @@ internal enum class LiveQuality(val id: String, val label: String) {
     AUTO("auto", "自动"), HD("hd", "高清优先"), SMOOTH("smooth", "流畅优先"),
 }
 
-internal data class LiveLine(val id: String, val name: String, val height: Int?, val available: Boolean)
+internal data class LiveLine(val id: String, val name: String, val height: Int?, val available: Boolean,
+                             val quality: MediaQuality = MediaQuality(height = height))
 
 internal data class LiveChannel(
     val id: String, val number: Int, val name: String, val group: String, val aliases: List<String>,
@@ -37,6 +38,8 @@ private val officialUrls = setOf(
     "https://web.guangdianyun.tv/tv/2747?uin=3568",
     "https://tv.hoolo.tv/", "https://tv.hoolo.tv/xhmz/", "https://tv.hoolo.tv/hzsh/",
     "https://tv.hoolo.tv/utv/", "https://tv.hoolo.tv/hzse/",
+    "https://www.csztv.com/zhibo1.shtml", "https://www.csztv.com/zhibo2.shtml",
+    "https://www.csztv.com/zhibo3.shtml", "https://www.csztv.com/zhibo4.shtml",
 )
 
 private val domainLabel = Regex("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
@@ -97,7 +100,7 @@ internal fun parseLiveCatalog(json: JSONObject): LiveCatalog {
         val aliases = row.optJSONArray("aliases") ?: JSONArray()
         val lines = row.rows("lines").map {
             LiveLine(checkedId(it.getString("id")), it.getString("name"), it.optInt("height").takeIf { h -> h > 0 },
-                it.getBoolean("available"))
+                it.getBoolean("available"), MediaQuality.parse(it, live = true))
         }.filter { it.available }
         require(lines.distinctBy { it.id }.size == lines.size)
         LiveChannel(checkedId(row.getString("id")), row.getInt("number"), row.getString("name"), row.getString("group"),

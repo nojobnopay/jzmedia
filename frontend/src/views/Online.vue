@@ -121,7 +121,7 @@
       <OnlineCacheView v-if="pageView === 'cache'" v-show="cacheVisible" :key="[viewing.mode, viewing.generation, viewing.revision].join(':')" ref="cacheView" :active="cacheVisible && safeMode" :initial-list="lastCacheList" @back="showBrowse" @detail="openCacheItem" @changed="refreshDetailCache" @listed="rememberCacheList" />
     </template>
     <OnlineHostDialog v-if="hostDialog && safeMode && !playing" :key="hostDialog.key" :source-id="hostDialog.source" :external-id="hostDialog.externalId" :title="hostDialog.title" :source-name="hostDialog.sourceName" :posters-only="hostDialog.postersOnly" :from-results="hostDialog.fromResults" :current="hostDialogCurrent" :refresh="refreshHostView" @close="closeHostDialog" />
-    <OnlinePlayerModal v-if="playing" ref="onlinePlayer" :key="playing.key" :online-identity="playing.identity" :title="playing.title" :initial-position="playing.position" :cache-only="playing.local" :prepared-playback="playing.prepared" :prepare-session="playing.prepareSession" :switch-source="playing.switchSource" @close="playing.close" @failure="playing.failure" @progress="playing.progress" @ended="playing.ended" />
+    <OnlinePlayerModal v-if="playing" ref="onlinePlayer" :key="playing.key" :online-identity="playing.identity" :title="playing.title" :line-title="playing.lineTitle" :initial-position="playing.position" :cache-only="playing.local" :prepared-playback="playing.prepared" :prepare-session="playing.prepareSession" :switch-source="playing.switchSource" @close="playing.close" @failure="playing.failure" @progress="playing.progress" @ended="playing.ended" />
     <OnlineCacheDialog v-if="cacheDialog && detail && selectedLine && safeMode" :key="detail.item.id + lineId" :detail="detail" :line="selectedLine" :entries="detailCacheEntries" @close="cacheDialog = false" @created="cacheCreated" />
     <JzDialog v-if="networkPrompt && safeMode" :title="isMovie ? '此线路尚未缓存' : '此集尚未缓存'" :busy="starting" @close="networkPrompt = null"><p>“{{ isMovie ? selectedLine?.label : networkPrompt.label }}”没有完整的本地缓存。是否连接视频源在线播放？</p><p v-if="networkError" class="online-cache-error" role="alert">{{ networkError }}</p><template #footer><JzButton :disabled="starting" @click="networkPrompt = null">暂不播放</JzButton><JzButton variant="primary" :loading="starting" :disabled="starting" data-online-cache-network-confirm @click="playFromNetwork">联网播放</JzButton></template></JzDialog>
   </div>
@@ -1509,6 +1509,8 @@ async function play(entry, { automatic = false, prepared = null } = {}) {
   if (prepared) prepared.claimed = true
   lastPlayerFailure.value = null
   playing.value = { key: run.key, identity, local: run.local, title: data.item.title + (data.item.kind === 'tv' ? ' · ' + entry.label : ''), position,
+    lineTitle: [sources.value.find(source => source.id === identity.source_id)?.name,
+      data.lines.find(line => line.id === identity.line_id)?.label].filter(Boolean).join(' · '),
     prepared,
     switchSource: (candidate, signal) => switchToAlternative(run, candidate, signal),
     failure: (code, cached) => {

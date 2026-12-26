@@ -91,6 +91,7 @@
           :teleport-disabled="fullscreen" @close="panel = ''">
           <strong>{{ current.name }}</strong>
           <p v-if="height" class="live-actual">实际画质 {{ height }}p<template v-if="activeLine"> · {{ activeLine.name }}</template></p>
+          <PlaybackQualityStats :stats="stats" />
           <div v-if="current.lines.length <= 5" role="group" aria-label="播放线路">
             <JzButton class="live-choice" variant="ghost" :aria-pressed="!selectedLine" @click="chooseLine('')">
               <span><strong>自动选线</strong><small>按播放偏好选择线路，播放失败时尝试其他可用线路。</small></span>
@@ -101,6 +102,7 @@
               <span>
                 <strong>{{ lineQuality(item) || item.name }}</strong>
                 <small v-if="item.height">{{ item.name }}</small>
+                <small v-if="sourceQuality(item, false)">{{ sourceQuality(item, false) }}</small>
                 <small v-if="!item.available">{{ lineResult(item) }}</small>
               </span>
               <AppIcon v-if="selectedLine === item.id" name="check" />
@@ -109,17 +111,17 @@
           <JzField v-else id="live-line" label="播放线路" hint="播放失败时会尝试其他可用线路。">
             <select id="live-line" aria-describedby="live-line-description" :value="selectedLine" @change="chooseLine($event.target.value)">
               <option value="">自动选线</option>
-              <option v-for="item in current.lines" :key="item.id" :value="item.id">{{ [lineQuality(item), item.name, !item.available && lineResult(item)].filter(Boolean).join(' · ') }}</option>
+              <option v-for="item in current.lines" :key="item.id" :value="item.id">{{ [lineQuality(item), item.name, sourceQuality(item, false), !item.available && lineResult(item)].filter(Boolean).join(' · ') }}</option>
             </select>
           </JzField>
-          <JzField id="live-quality" label="播放偏好" hint="更改偏好会重新自动选线。线路标注仅供参考，实际画质以播放时显示的分辨率为准。">
+          <JzField id="live-quality" label="播放偏好" hint="更改后会自动选线，并在本浏览器按观看模式记住偏好。线路数据来自抽测，可能与实际播放不同。">
             <select id="live-quality" aria-describedby="live-quality-description" :value="quality" @change="chooseQuality($event.target.value)">
               <option v-for="(name, key) in qualities" :key="key" :value="key">{{ name }}</option>
             </select>
           </JzField>
           <details v-if="stats?.startup != null" class="live-stats">
             <summary>查看播放数据</summary>
-            本次首帧 {{ (stats.startup / 1000).toFixed(1) }} 秒 · 累计缓冲 {{ (stats.buffered / 1000).toFixed(1) }} 秒<template v-if="stats.total > 0"> · 掉帧 {{ stats.dropped }} / {{ stats.total }}</template>
+            本次首帧 {{ (stats.startup / 1000).toFixed(1) }} 秒 · 累计缓冲 {{ (stats.buffered / 1000).toFixed(1) }} 秒
           </details>
         </JzDialog>
       </section>
@@ -145,6 +147,8 @@ import { createPlaybackPageLifecycle } from '../playbackLifecycle.js'
 import { landscapeLockWanted, lockLandscape, orientationEnv, unlockOrientation } from '../screenOrientation.js'
 import { activeFocusTraps } from '../useFocusTrap.js'
 import { adjacentChannel, channelsIn, initialChannel, qualities, useLivePlayback } from '../livePlayback.js'
+import { readQuality, saveQuality, sourceQuality, useQualityStats } from '../mediaQuality.js'
+import PlaybackQualityStats from '../components/PlaybackQualityStats.vue'
 import { guidePages, lineResult, summaryText, useLiveCatalog } from '../liveCatalog.js'
 import LiveChannels from '../components/LiveChannels.vue'
 import AppIcon from '../components/AppIcon.vue'
@@ -168,7 +172,8 @@ const { current, quality, selectedLine, line, status, error, generation, height,
   tune, stop, probe, resume, toggleMute, diagnostics } = useLivePlayback(video)
 const preference = computed(() => selectedLine.value ? '手动' : qualities[quality.value].replace('优先', ''))
 const leftForPage = ref(false)
-const stats = ref(null)
+const stats = useQualityStats(() => panel.value === 'settings' && status.value, diagnostics)
+watch(() => viewing.mode, mode => { quality.value = readQuality('live', mode, qualities) }, { immediate: true })
 const messages = { starting: '正在连接直播…', switching: '正在尝试备用线路…', reconnecting: '正在重新连接…', buffering: '正在缓冲…' }
 const activeLine = computed(() => current.value?.lines.find(item => item.id === line.value))
 const fullscreen = ref(false), idle = ref(false)
@@ -267,6 +272,7 @@ function step(delta) {
 }
 function chooseQuality(value) {
   quality.value = value
+  saveQuality('live', viewing.mode, value)
   play(current.value)
 }
 function lineQuality(item) {
@@ -335,7 +341,6 @@ const lifecycle = createPlaybackPageLifecycle({
 })
 watch([safe, () => viewing.generation], () => { clear(); if (safe.value) load() }, { flush: 'sync' })
 watch([status, fullscreen, panel], reveal)
-watch([panel, status], () => { stats.value = panel.value === 'settings' ? diagnostics() : null })
 onMounted(() => {
   lifecycle.bind(window)
   document.addEventListener('fullscreenchange', onFull)

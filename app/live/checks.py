@@ -28,6 +28,7 @@ class Sample:
     period: int
     fingerprint: bytes
     speed: float | None
+    quality: dict
 
 
 class Superseded(Exception):
@@ -90,7 +91,7 @@ def current(db, line):
         (line["id"], line["revision"], line["requested_at"], line["last_check"], line["last_state"])).fetchone()
 
 
-def read(line):
+def read(line, inspect_video=False):
     def guard():
         with storage.connection() as db:
             if not current(db, line):
@@ -100,13 +101,13 @@ def read(line):
     digest = hashlib.sha256()
     try:
         result = network.sample(line, guard, on_live_edge=lambda seq, period: edge.append((seq, period)),
-                                sample_hash=digest)
+                                sample_hash=digest, inspect_video=inspect_video)
     except Superseded:
         return None
-    return Sample(*edge[0], digest.digest(), result["realtime_ratio"])
+    return Sample(*edge[0], digest.digest(), result["realtime_ratio"], result)
 
 
-def finish(line, started, reason="", speed=None):
+def finish(line, started, reason="", speed=None, quality=None):
     """Ignore late writes after removal, reconfiguration or an explicit recheck."""
     now = int(time.time())
     failures = min(8, (line["attempts"] or 0) + 1) if reason else 0
@@ -114,11 +115,16 @@ def finish(line, started, reason="", speed=None):
     with storage.connection(True) as db:
         if not current(db, line):
             return False
-        db.execute("""INSERT INTO live_checks(line_id,state,reason,checked_at,next_at,failures)
-            VALUES (?,?,?,?,?,?) ON CONFLICT(line_id) DO UPDATE SET state=excluded.state,
+        quality = quality or {}
+        db.execute("""INSERT INTO live_checks(line_id,state,reason,checked_at,next_at,failures,
+            media_kbps,fps,codec,sample_width,sample_height)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(line_id) DO UPDATE SET state=excluded.state,
             reason=excluded.reason, checked_at=excluded.checked_at, next_at=excluded.next_at,
-            failures=excluded.failures""",
-            (line["id"], "failed" if reason else "ready", reason, now, now + delay, failures))
+            failures=excluded.failures,media_kbps=excluded.media_kbps,fps=excluded.fps,codec=excluded.codec,
+            sample_width=excluded.sample_width,sample_height=excluded.sample_height""",
+            (line["id"], "failed" if reason else "ready", reason, now, now + delay, failures,
+             quality.get("media_kbps"), quality.get("fps"), quality.get("codec"),
+             quality.get("width"), quality.get("height")))
         if not reason:
             # In-flight checks must not clear a newer playback failure.
             db.execute("""INSERT INTO live_health(line_id,checked_at,speed) VALUES(?,?,?)
@@ -130,10 +136,10 @@ def finish(line, started, reason="", speed=None):
 async def inspect_line(line, slots, stop, host_lock):
     started = int(time.time())
 
-    async def take():
+    async def take(inspect_video=False):
         async with host_lock, slots:
             if not stop.is_set():
-                return await run_in_threadpool(read, line)
+                return await run_in_threadpool(read, line, inspect_video)
 
     try:
         first = await take()
@@ -145,13 +151,16 @@ async def inspect_line(line, slots, stop, host_lock):
             return
         except asyncio.TimeoutError:
             pass
-        second = await take()
+        second = await take(inspect_video=True)
         if second is None:
             return
         if not advanced(first, second):
             raise network.CheckFailed("两次采样未发现直播更新，可能是冻结的信号")
         speeds = [s.speed for s in (first, second) if s.speed is not None]
-        await run_in_threadpool(finish, line, started, "", min(speeds, default=None))
+        quality = second.quality.copy()
+        rates = [s.quality["media_kbps"] for s in (first, second) if s.quality.get("quality_basis") == "segment"]
+        quality["media_kbps"] = round(sum(rates) / len(rates), 1) if rates else None
+        await run_in_threadpool(finish, line, started, "", min(speeds, default=None), quality)
     except network.CheckFailed as exc:
         await run_in_threadpool(finish, line, started, str(exc))
 

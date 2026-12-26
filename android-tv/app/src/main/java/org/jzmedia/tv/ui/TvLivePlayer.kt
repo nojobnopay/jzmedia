@@ -319,7 +319,8 @@ private fun LiveSettings(state: LivePlaybackState, channel: LiveChannel, modifie
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text(channel.name, style = MaterialTheme.typography.headlineMedium)
-            Text(state.resolution.ifBlank { "等待画面" }, color = Muted)
+            Text(state.video.summary.ifBlank { state.resolution.ifBlank { "等待画面" } }, color = Muted)
+            if (state.video.variants == 1) Text("此线路只有一档可播，可换线比较。", color = Muted)
         }
         item {
             TvAction(when {
@@ -337,9 +338,14 @@ private fun LiveSettings(state: LivePlaybackState, channel: LiveChannel, modifie
         item { Text("播放线路", style = MaterialTheme.typography.titleMedium) }
         item { TvAction("自动选线", { onTune(state.quality, null) }, Modifier.fillMaxWidth(), selected = !state.manual, fillContent = true) }
         items(channel.lines, key = { "line:${it.id}" }) { line ->
-            TvAction(line.name + if (!line.available) " · 暂不可用" else "",
+            val info = line.quality.summary
+            TvAction(line.name + when {
+                !line.available -> " · 暂不可用"
+                info.isNotEmpty() -> "\n$info"
+                else -> ""
+            },
                 { onTune(state.quality, line.id) }, Modifier.fillMaxWidth(),
-                selected = line.id == state.line, enabled = line.available, fillContent = true)
+                selected = line.id == state.line, enabled = line.available, fillContent = true, maxLines = 4)
         }
         item(key = "refresh") {
             TvAction(if (state.refreshing) "正在刷新…" else "刷新频道", onReload, icon = "refresh")

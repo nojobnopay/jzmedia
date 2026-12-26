@@ -16,6 +16,9 @@ import java.util.concurrent.TimeUnit
 import org.jzmedia.tv.data.LiveChannel
 import org.jzmedia.tv.data.LiveLine
 import org.jzmedia.tv.data.LiveOfficialPage
+import org.jzmedia.tv.data.LiveQuality
+import org.jzmedia.tv.data.MediaQuality
+import org.jzmedia.tv.playback.VideoStats
 import org.jzmedia.tv.playback.LivePlaybackState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -163,6 +166,25 @@ class LivePlayerInteractionTest {
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertEquals(listOf(2, 3), tunes)
         assertEquals(0, exits)
+    }
+
+    @Test fun qualityAndLineSelectionStayReachableWithFullVideoMetrics() {
+        val sample = MediaQuality(1920, 1080, "H.264", 50.0, 5100.0, "segment")
+        state.value = state.value.copy(video = VideoStats(sample, 1, 3), channels = channels.map {
+            it.copy(lines = listOf(LiveLine("a", "线路 A", 1080, true, sample)))
+        })
+        mounted {
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            repeat(2) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            assertEquals(LiveQuality.HD, state.value.quality)
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            repeat(5) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            assertEquals("a", state.value.line)
+            assertEquals(LiveQuality.HD, state.value.quality)
+            assertEquals(listOf(1, 1), tunes)
+        }
     }
 
     @Test fun groupsSettingsNumbersAndBackDoNotTuneUntilConfirmed() = mounted {

@@ -1,5 +1,6 @@
 import { nextTick, ref } from 'vue'
 import { api } from './api.js'
+import { monitorQuality } from './mediaQuality.js'
 
 export const qualities = { auto: '自动', hd: '高清优先', smooth: '流畅优先' }
 export const groups = ['全部', '收藏', '最近', '央视', '卫视', '地方台']
@@ -103,10 +104,9 @@ export function useLivePlayback(video, { request = api, loadHls = () => import('
       () => '测速请求失败，请稍后重试。')
   }
   function diagnostics() {
-    const stats = active?.media?.getVideoPlaybackQuality?.()
     const stallsMs = active?.stallStarted == null ? 0 : performance.now() - active.stallStarted
     return { startup: active?.startupMs, buffered: (active?.buffered || 0) + stallsMs,
-      total: stats?.totalVideoFrames, dropped: stats?.droppedVideoFrames }
+      ...active?.quality?.read(active.hls ? 'hls' : 'native-hls') }
   }
   async function start(row, requestedLine) {
     let startup, probeTimer, stallTimer, stallCheck, stableTimer, firstFrame = false, recentStall = -Infinity
@@ -211,6 +211,7 @@ export function useLivePlayback(video, { request = api, loadHls = () => import('
       await nextTick()
       if (!currentAttempt()) return
       const media = attempt.media = video.value
+      attempt.quality = monitorQuality(media, signal)
       media.muted = muted.value
       media.addEventListener('playing', playing, { signal })
       media.addEventListener('resize', () => {
@@ -238,6 +239,7 @@ export function useLivePlayback(video, { request = api, loadHls = () => import('
           lowLatencyMode: false, liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 8,
           maxBufferLength: 30, backBufferLength: 10, maxMaxBufferLength: 60,
         })
+        attempt.quality.attach(engine, Hls.Events)
         engine.on(Hls.Events.ERROR, (_event, data) => {
           if (data.fatal) fail('直播流读取失败，请重试或更换线路。')
         })

@@ -51,7 +51,11 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
     private val http = onlineMediaHttpClient(api)
     private val packets = Channel<Pair<OnlineProgressWriter, OnlineProgressSnapshot>>(Channel.CONFLATED)
     private val saves = writes.launch { for ((writer, snapshot) in packets) writer.save(snapshot) }
-    var state by mutableStateOf(OnlinePlaybackState(position = request.position, localCache = request.localCache))
+    private var monitor: VideoMonitor? = null
+    private val qualityPreference = QualityPreference(appContext, api, live = false)
+    private val initialQuality = qualityPreference.value
+    var state by mutableStateOf(OnlinePlaybackState(position = request.position, localCache = request.localCache,
+        quality = OnlineQuality.entries.find { it.id == initialQuality } ?: OnlineQuality.AUTO))
         private set
     private var disposed = false
     private var generation = 0
@@ -73,6 +77,7 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             setHandleAudioBecomingNoisy(true)
             trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                .withOnlineQuality(state.quality)
             addListener(object : Player.Listener {
                 override fun onRenderedFirstFrame() {
                     if (!disposed && !loadingSource) {
@@ -123,7 +128,8 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
                 delay(250)
                 if (!disposed && !endedHandled) {
                     updatePosition()
-                    if (++tick % 40 == 0) queueSave()
+                    if (++tick % 4 == 0) monitor?.let { state = state.copy(video = it.snapshot(player)) }
+                    if (tick % 40 == 0) queueSave()
                 }
             }
         }
@@ -145,12 +151,14 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
         loadingSource = true; endedHandled = false
         val previous = descriptor
         descriptor = null
+        monitor?.let(player::removeAnalyticsListener)
+        monitor = null
         player.pause(); player.stop(); player.clearMediaItems()
         http.dispatcher.cancelAll()
         if (previous != null) writes.launch { deleteSession(previous.sessionId) }
         state = state.copy(loading = true, playing = false, firstFrame = false, ended = false, error = null,
             position = position, playWhenReady = !paused, seekable = false, networkPlayback = false, awaitingSeek = false,
-            audios = emptyList(), subtitles = emptyList())
+            audios = emptyList(), subtitles = emptyList(), video = VideoStats())
         prepared?.let { sessions.own(it.sessionId) }
         preparation = scope.launch {
             val lease = PlaybackSessionLease({ !disposed && generation == ticket }, ::deleteSession)
@@ -174,8 +182,11 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
                 state = state.copy(transport = result.transport, duration = result.durationSeconds ?: 0.0, seekable = result.seekable)
                 val item = MediaItem.Builder().setMediaId(result.sessionId).setUri(api.absoluteUrl(result.mediaUrl))
                     .setMimeType(if (result.transport == "hls") MimeTypes.APPLICATION_M3U8 else MimeTypes.VIDEO_MP4).build()
-                val factory = DefaultMediaSourceFactory(OnlineMediaDataSourceFactory(api, http, result.transport, result.mediaUrl))
+                val data = OnlineMediaDataSourceFactory(api, http, result.transport, result.mediaUrl)
+                val factory = DefaultMediaSourceFactory(data)
                 loadingSource = false
+                val fileSize = if (result.transport == "mp4") data::fileSize else null
+                monitor = VideoMonitor(result.sessionId, fileSize).also(player::addAnalyticsListener)
                 player.setMediaSource(factory.createMediaSource(item), (position * 1000).toLong())
                 player.prepare(); player.playWhenReady = !paused
             } catch (error: CancellationException) { throw error }
@@ -274,6 +285,12 @@ class OnlinePlaybackController(context: Context, private val api: JzApi, val req
         scope.launch { delay(200); updatePosition(); queueSave() }
     }
     fun skip(amount: Double) { seek(state.position + amount) }
+    fun setQuality(quality: OnlineQuality) {
+        if (disposed || quality == state.quality) return
+        player.trackSelectionParameters = player.trackSelectionParameters.withOnlineQuality(quality)
+        qualityPreference.value = quality.id
+        state = state.copy(quality = quality)
+    }
     fun setRate(rate: Float) {
         if (disposed || rate !in PLAYBACK_RATES) return
         player.setPlaybackSpeed(rate); state = state.copy(rate = rate)

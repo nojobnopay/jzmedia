@@ -1,14 +1,20 @@
 <template>
-  <div v-if="supported !== false && (phase !== 'idle' || failed)" class="online-alternative" @click.stop @dblclick.stop>
-    <span role="status">{{ message }}</span>
+  <div v-if="compare || (supported !== false && (phase !== 'idle' || failed))" class="online-alternative"
+    :class="{ 'compare-quality': compare }" @click.stop @dblclick.stop>
+    <strong v-if="compare">其他来源与线路</strong>
+    <span v-if="message" role="status">{{ message }}</span>
     <div v-for="item in choices" :key="item.recommendation_token" class="online-alternative-choice">
-      <JzButton size="compact" variant="primary" :loading="selected === item.recommendation_token" :disabled="!!selected" @click="choose(item)">
+      <JzButton size="compact" :variant="compare ? 'secondary' : 'primary'" :loading="selected === item.recommendation_token" :disabled="!!selected" @click="choose(item)">
         切换到 {{ item.source_name }} · {{ item.line_label }}
       </JzButton>
-      <span v-if="item.throughput_kbps > 0">抽测 {{ (item.throughput_kbps / 1000).toFixed(1) }} Mbps</span>
+      <span v-if="compare">{{ sourceQuality(item) || '未取得画质数据' }}</span>
+      <span v-if="item.throughput_kbps > 0">下载测速 {{ (item.throughput_kbps / 1000).toFixed(1) }} Mbps</span>
     </div>
     <JzButton v-if="selected" size="compact" @click="cancelChoice">取消切换</JzButton>
-    <JzButton v-if="!choices.length && !checking && !selected" size="compact" @click="probe">
+    <JzButton v-else-if="compare && supported !== false" :loading="checking" @click="probe">
+      {{ phase === 'idle' ? '比较其他线路画质' : checking ? '正在比较' : '重新比较' }}
+    </JzButton>
+    <JzButton v-else-if="!compare && !choices.length && !checking" size="compact" @click="probe">
       {{ phase === 'idle' ? '查找备用线路' : '重新探测' }}
     </JzButton>
   </div>
@@ -17,19 +23,24 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '../api.js'
+import { sourceQuality } from '../mediaQuality.js'
 import JzButton from './JzButton.vue'
 
 const props = defineProps({
   identity: { type: Object, required: true },
   waiting: Boolean,
   failed: Boolean,
+  compare: Boolean,
   switchSource: { type: Function, required: true },
 })
 const tasks = '/api/online/playback/alternative-tasks'
 const supported = ref(null), phase = ref('idle'), choices = ref([]), selected = ref('')
 const checking = computed(() => ['probing', 'queued'].includes(phase.value))
 const message = computed(() => {
+  if (supported.value === false) return '当前服务器不支持线路比较，可返回详情手动换线。'
   if (selected.value) return '正在核对节目并准备所选线路…'
+  if (props.compare && choices.value.length) return (checking.value ? '还在检查其他来源。' : '') +
+    '画质数据仅供参考。切换后使用该线路自己的观看进度。'
   if (choices.value.length) return '已读到备用线路的视频数据。切换后使用该线路自己的观看进度。'
   if (phase.value === 'queued') return '正在等待探测名额…'
   if (phase.value === 'probing') return '正在探测同一节目的备用线路…'
@@ -40,6 +51,7 @@ const message = computed(() => {
   if (phase.value === 'prepare-error') return '暂时无法准备所选线路，仍保留原播放。'
   if (phase.value === 'error') return '备用线路探测未完成。'
   if (phase.value === 'cooldown') return '刚刚已探测过备用线路。'
+  if (props.compare) return '对比同一节目、同一集的可用线路。选定后才会切换。'
   return ''
 })
 let timer, advanceTimer, request, taskId, selection, lastProbe = -Infinity
@@ -86,7 +98,7 @@ async function probe() {
         supported.value = info.features?.includes('online_alternatives_v2') === true
         if (!supported.value) { phase.value = 'idle'; return }
       }
-      const path = first ? tasks : tasks + '/' + taskId + '/advance'
+      const path = first ? tasks + (props.compare ? '?priority=quality' : '') : tasks + '/' + taskId + '/advance'
       const result = await api(path, { method: 'POST', signal, timeout: 30000,
         body: JSON.stringify(first ? props.identity : {}) })
       if (signal.aborted) { if (first) releaseTask(result.task_id); return }
@@ -122,7 +134,7 @@ async function probe() {
 }
 function cancelChoice() {
   selection?.abort()
-  if (!props.waiting && !props.failed) clear()
+  if (!props.compare && !props.waiting && !props.failed) clear()
   else phase.value = 'ready'
 }
 async function choose(item) {
@@ -141,11 +153,12 @@ async function choose(item) {
     if (selection === pending) {
       selection = null
       selected.value = ''
-      if (!props.waiting && !props.failed) clear()
+      if (!props.compare && !props.waiting && !props.failed) clear()
     }
   }
 }
 watch(() => [props.waiting, props.failed], ([waiting, failed]) => {
+  if (props.compare) return
   clearTimeout(timer)
   if (selected.value) return
   if (!waiting && !failed) { clear(); return }

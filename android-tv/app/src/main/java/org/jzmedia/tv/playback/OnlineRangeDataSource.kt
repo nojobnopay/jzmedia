@@ -60,7 +60,8 @@ internal class OnlineRangeReader(private val client: OkHttpClient, private val u
     private var position = 0L
     private var remaining = 0L
     private var chunkRemaining = 0L
-    private var total: Long? = null
+    var total: Long? = null
+        private set
     private var validator: Pair<String, String>? = null
     var responseHeaders: Map<String, List<String>> = emptyMap()
         private set
@@ -211,7 +212,8 @@ internal fun liveMediaDataSourceFactory(api: JzApi, http: OkHttpClient, sessionI
 
 @UnstableApi
 internal class OnlineRangeDataSource(private val api: JzApi, private val http: OkHttpClient,
-                                     private val expectedUrl: String) : BaseDataSource(true) {
+                                     private val expectedUrl: String,
+                                     private val onFileSize: (Long) -> Unit) : BaseDataSource(true) {
     private var reader: OnlineRangeReader? = null
     private var opened = false
     private var uri: Uri? = null
@@ -227,6 +229,7 @@ internal class OnlineRangeDataSource(private val api: JzApi, private val http: O
         reader = next; uri = dataSpec.uri
         try {
             val length = next.open(dataSpec.position, dataSpec.length)
+            next.total?.let(onFileSize)
             opened = true; transferStarted(dataSpec)
             return length
         } catch (error: Exception) { next.close(); reader = null; uri = null; throw error }
@@ -250,7 +253,9 @@ internal class OnlineMediaDataSourceFactory(private val api: JzApi, private val 
                                             private val transport: String, private val mediaUrl: String) : DataSource.Factory {
     private val sessionId = Regex("/api/online/sessions/([A-Za-z0-9_-]{32,128})/media").matchEntire(mediaUrl)
         ?.groupValues?.get(1) ?: throw IOException("在线媒体身份无效")
+    @Volatile var fileSize: Long? = null
+        private set
     override fun createDataSource(): DataSource = if (transport == "mp4")
-        OnlineRangeDataSource(api, http, api.absoluteUrl(mediaUrl))
+        OnlineRangeDataSource(api, http, api.absoluteUrl(mediaUrl)) { fileSize = it }
     else OnlineSessionDataSource(api, sessionId, OkHttpDataSource.Factory(http).createDataSource())
 }

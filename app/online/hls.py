@@ -405,7 +405,7 @@ def _plan(body, base_url, *, cached=False, live=False):
     return result
 
 
-def rewrite_manifest(body: bytes, base_url: str, register, *, on_media=None, on_master=None,
+def rewrite_manifest(body: bytes, base_url: str, register, *, on_media=None, on_master=None, on_variants=None,
                      cached=False, live=False) -> bytes:
     """Rewrite validated references via ``register(url, kind=, byte_range=)``.
 
@@ -430,9 +430,12 @@ def rewrite_manifest(body: bytes, base_url: str, register, *, on_media=None, on_
         raise ManifestError("invalid_hls_media_callback")
     if on_master is not None and not callable(on_master):
         raise ManifestError("invalid_hls_master_callback")
+    if on_variants is not None and not callable(on_variants):
+        raise ManifestError("invalid_hls_variant_callback")
     lines, total = [], 0
     segments = []
     master_paths = []
+    variants = []
     duration, init_path, gap = 0.0, None, False
     collect_media = on_media is not None and "#EXT-X-I-FRAMES-ONLY" not in plan
 
@@ -460,6 +463,8 @@ def rewrite_manifest(body: bytes, base_url: str, register, *, on_media=None, on_
                 gap = False
         else:
             attributes = node.attributes
+            if on_variants is not None and node.tag == "#EXT-X-STREAM-INF":
+                variants.append({item.name: item.value for item in attributes})
             if node.reference is not None:
                 reference_path = path(node.reference)
                 attributes = _replace(attributes, "URI", reference_path)
@@ -480,6 +485,9 @@ def rewrite_manifest(body: bytes, base_url: str, register, *, on_media=None, on_
         on_media(tuple(segments))
     if on_master is not None and master_paths:
         on_master(tuple(master_paths))
+    if on_variants is not None and variants:
+        paths = [path for path, kind in master_paths if kind == "variant"]
+        on_variants(tuple(zip(paths, variants, strict=True)))
     return rewritten
 
 

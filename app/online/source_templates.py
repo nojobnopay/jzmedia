@@ -69,7 +69,7 @@ _TEMPLATES = (
         id="blender-open-example", name="开放样例目录", provider="open_catalog",
         api_base_url=open_catalog.API_BASE_URL, known_api_urls=[open_catalog.API_BASE_URL],
         allowed_hosts=["www.bigbuckbunny.org", open_catalog.MEDIA_HOST],
-        description="Blender Foundation 的 Big Buck Bunny 开放影片，适合验证播放；不包含主流影视片库。",
+        description="Blender 开放影片 Big Buck Bunny 原版与 60 帧版。可用 60 帧版对比 1080p 和 720p 两条线路。",
         homepage="https://peach.blender.org/about/",
         network_note="目录在本地；影片来自 Blender 官方站点，需验证服务器的媒体访问速度。",
         status="unverified",

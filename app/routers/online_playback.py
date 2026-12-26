@@ -4,6 +4,7 @@ import asyncio
 import sqlite3
 import threading
 import time
+from typing import Literal
 
 from fastapi import APIRouter, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -214,8 +215,9 @@ async def playback_alternatives(body: OnlinePlaybackIdentity, request: Request):
 
 
 @router.post("/playback/alternative-tasks", response_model=alternative_tasks.Progress)
-def create_alternative_task(body: OnlinePlaybackIdentity, request: Request):
-    return alternative_tasks.start(service.capture_access(request), body)
+def create_alternative_task(body: OnlinePlaybackIdentity, request: Request,
+                            priority: Literal["speed", "quality"] = "speed"):
+    return alternative_tasks.start(service.capture_access(request), body, compare_quality=priority == "quality")
 
 
 class _AdvanceBody(BaseModel):
@@ -271,6 +273,18 @@ async def create_session(body: OnlinePlaybackIdentity, request: Request):
 def delete_session(session_id: str, request: Request):
     service.delete(session_id, service.capture_access(request))
     return Response(status_code=204, headers=HEADERS)
+
+
+@router.get("/sessions/{session_id}/quality")
+def mp4_quality(session_id: str, request: Request):
+    """An optional, session-bound snapshot. Never starts a download."""
+    access = service.capture_access(request)
+    session = service.authorize(session_id, access)
+    if session.transport != "mp4":
+        return {}
+    result = session.mp4_sample.read()
+    service.authorize(session_id, access)
+    return result
 
 
 async def _stream(request, session_id, resource_id=None):

@@ -47,7 +47,8 @@ data class OnlinePlaybackState(val loading: Boolean = true, val playing: Boolean
                                val subtitles: List<OnlineTrackOption> = emptyList(),
                                val episodeLoading: OnlineEpisodeDirection? = null, val episode: OnlineEpisode? = null,
                                val localCache: Boolean = false, val networkPlayback: Boolean = false,
-                               val awaitingSeek: Boolean = false)
+                               val awaitingSeek: Boolean = false, val quality: OnlineQuality = OnlineQuality.AUTO,
+                               val video: VideoStats = VideoStats())
 
 /** A native ended event plus a decoded frame is needed; high percentages never complete online progress. */
 internal fun onlineCompletion(firstFrame: Boolean, ended: Boolean, position: Double, duration: Double): Boolean =

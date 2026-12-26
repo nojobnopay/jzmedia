@@ -84,8 +84,8 @@ async function check(width) {
     lines: [{ id: 'a', name: '演示线路一', height: 1080, available: true }, { id: 'b', name: '演示线路二', height: 720, available: true }],
   }))
   channels.find(row => row.name === suzhou).lines = [
-    { id: 'a', name: '地方台精选 · 1', height: 720, available: true },
-    { id: 'b', name: '地方台精选 · 2', height: 2160, available: true },
+    { id: 'a', name: '地方台精选 · 1', height: 720, available: true, media_kbps: 2850, fps: 25, codec: 'H.264' },
+    { id: 'b', name: '地方台精选 · 2', height: 2160, available: true, media_kbps: 14650, fps: 50, codec: 'HEVC' },
   ]
   let mode = 'normal', serial = 0, phase = 'regular'
   const settings = { enabled: false, sources: [] }
@@ -93,6 +93,9 @@ async function check(width) {
   const pages = [{ name: '临安综合', url: linan, aliases: ['杭州临安综合'] },
     ...['杭州综合', '杭州西湖明珠', '杭州生活', '杭州影视', '杭州青少·体育'].map((name, i) => ({
       name, url: 'https://tv.hoolo.tv/' + ['', 'xhmz/', 'hzsh/', 'utv/', 'hzse/'][i],
+    })),
+    ...['苏州新闻综合', '苏州社会经济', '苏州文化生活', '苏州生活资讯'].map((name, i) => ({
+      name, url: `https://www.csztv.com/zhibo${i + 1}.shtml`,
     }))]
   const defaults = pages.map((item, i) => ({ ...item, id: 'web_' + i, custom: false }))
   const restoredPage = { name: '备份官网', url: 'https://station.example.com/live', id: 'restored', custom: true }
@@ -122,6 +125,7 @@ async function check(width) {
       src: { get() { return this.dataset.media || '' }, set(value) { this.dataset.media = value } },
       videoWidth: { get() { return 1280 } },
       videoHeight: { get() { return 720 } },
+      getVideoPlaybackQuality: { value: () => ({ totalVideoFrames: 125, droppedVideoFrames: 0 }) },
       paused: { get() { return this._stopped === true } },
       canPlayType: { value: () => 'probably' },
       play: { value() { this._stopped = false; this.dispatchEvent(new Event('playing')); return Promise.resolve() } },
@@ -337,7 +341,7 @@ async function check(width) {
     await click('开启直播')
     await page.getByRole('link', { name: '前往直播' }).click()
     await page.getByText('选择频道前往官网').waitFor()
-    assert.equal(await page.locator('.live-pages a').count(), 8) // Includes two CCTV fallbacks.
+    assert.equal(await page.locator('.live-pages a').count(), defaults.length + 2) // Includes two CCTV fallbacks.
     await openPage()
     await page.getByText('已暂停自动播放').waitFor()
     assert.equal(serial, 0)
@@ -531,7 +535,9 @@ async function check(width) {
     assert.equal(await page.locator('.live-pages a').count(), 0)
     await click('官网直播')
     assert.equal(await page.locator('.live-row').count(), 0)
-    assert.equal(await page.locator('.live-pages a').count(), 7)
+    assert.equal(await page.locator('.live-pages a').count(), defaults.length + 1)
+    assert.equal(await page.getByRole('link', { name: '苏州新闻综合 前往官网' }).getAttribute('href'),
+      'https://www.csztv.com/zhibo1.shtml')
     const custom = page.locator('.live-pages a').filter({ hasText: '备份官网' })
     assert.equal(await custom.getAttribute('href'), restoredPage.url)
     assert.equal(await custom.locator('.live-page-host').textContent(), 'station.example.com')
@@ -568,6 +574,12 @@ async function check(width) {
     await click('画质与线路')
     await page.getByText('4K · 2160p').waitFor()
     await page.getByText(/实际画质 720p/).waitFor()
+    const stats = page.getByRole('region', { name: '当前播放数据' })
+    assert.match(await stats.innerText(), /1280 × 720/)
+    assert.match(await stats.innerText(), /0 \/ 125/)
+    assert.match(await stats.innerText(), /浏览器自动选择/)
+    assert.doesNotMatch(await stats.innerText(), /Mbps/, 'Line samples must not masquerade as native playback telemetry')
+    await page.getByText(/HEVC · 50 fps · 14.65 Mbps/).waitFor()
     await capture('quality')
     await page.getByText('4K · 2160p').click()
     await page.locator('.live-on').waitFor()
@@ -578,6 +590,7 @@ async function check(width) {
     await page.locator('#live-quality').selectOption('smooth')
     await page.locator('.live-on').waitFor()
     assert.equal(calls.filter(c => c.key === '/api/live/sessions').at(-1).data.quality, 'smooth')
+    assert.equal(await page.evaluate(() => localStorage.getItem('jzmedia.live.quality.normal')), 'smooth')
     await click('全屏')
     await click('画质与线路')
     await page.locator('.live-stage.is-full [role="dialog"]').getByText(/实际画质 720p/).waitFor()
@@ -593,7 +606,7 @@ async function check(width) {
     assert.ok(await focused(page.getByRole('button', { name: '频道列表' })))
     await click('频道列表')
     await click('官网直播')
-    assert.equal(await page.getByRole('dialog').locator('.live-pages a').count(), 7)
+    assert.equal(await page.getByRole('dialog').locator('.live-pages a').count(), defaults.length + 1)
     await click('全部')
     await page.keyboard.press('ArrowRight')
     await page.keyboard.press('ArrowUp')

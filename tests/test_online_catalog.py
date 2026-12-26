@@ -418,6 +418,86 @@ def test_open_catalog_is_constant_opt_in_and_has_attribution_without_metadata_ne
     identity = detail.json()["lines"][0]["entries"][0]["identity"]
     resolved = providers.resolve(OnlinePlaybackIdentity.model_validate(identity))
     assert resolved.url == open_catalog.MEDIA_URL and resolved.duration_seconds == 596
+    assert providers.resolve({**identity, "line_id": None}).url == open_catalog.MEDIA_URL
+    assert environment.requests == []
+
+
+def test_open_catalog_high_frame_rate_is_an_independent_edition_with_comparable_lines(environment, monkeypatch):
+    source = online.create_online_source({"name": "开放样例", "provider": "open_catalog",
+        "api_base_url": open_catalog.API_BASE_URL, "allowed_hosts": [open_catalog.MEDIA_HOST], "enabled": True})
+    client = environment.client
+    params = {"source_id": source["id"]}
+    browse = client.get("/api/online/catalog/browse", params=params).json()
+    assert [item["external_id"] for item in browse["items"]] == [open_catalog.EXTERNAL_ID, open_catalog.SUNFLOWER_ID]
+    assert browse["total"] == 2 and browse["page_count"] == 1
+    search = client.get("/api/online/catalog/search", params={**params, "q": "60 帧"}).json()
+    assert search["items"] == browse["items"][1:]
+    assert not client.get("/api/online/catalog/browse", params={**params, "page": 2}).json()["items"]
+    response = client.get("/api/online/catalog/detail", params={**params, "external_id": open_catalog.SUNFLOWER_ID})
+    assert response.is_success and "web_videos" not in response.text
+    assert "Janus B. Kristensen" in response.text and "Creative Commons Attribution 3.0" in response.text
+    detail = response.json()
+    high, low = [line["entries"][0]["identity"] for line in detail["lines"]]
+    assert high["line_id"] != low["line_id"] and high["item_id"] == low["item_id"]
+    for height, identity in ((1080, high), (720, low)):
+        playback = providers.resolve(identity)
+        assert playback.duration_seconds == 634 and playback.url.endswith(f"-{height}.mp4")
+        assert playback.url.startswith(f"https://{open_catalog.MEDIA_HOST}/")
+    with pytest.raises(providers.ProviderError, match="provider_line_required"):
+        providers.resolve({**high, "line_id": None})
+
+    def sample(selected, entry, policy, *, compare_quality=False):
+        assert selected["id"] == source["id"] and entry.url.endswith("-1080.mp4")
+        metrics = {"media_ms": 50, "sample_bytes": 65536, "sample_kbps": 8000}
+        if compare_quality:
+            metrics.update(width=1920, height=1080, fps=60, media_kbps=4000, quality_basis="file")
+        return metrics
+
+    monkeypatch.setattr("app.online.discovery_media.sample_media", sample)
+    response = client.post("/api/online/playback/alternatives", json=low)
+    assert response.is_success and "web_videos" not in response.text
+    result, = response.json()["items"]
+    assert result["identity"] == high and result["entry_label"] == "完整影片"
+    path = "/api/online/playback/alternative-tasks"
+    task = client.post(path + "?priority=quality", json=low).json()
+    task_path = f"{path}/{task['task_id']}"
+    try:
+        result, = client.post(task_path + "/advance", json={}).json()["items"]
+        assert result["identity"] == high and result["height"] == 1080 and result["fps"] == 60
+        assert result["media_kbps"] == 4000 and result["throughput_kbps"] == 8000
+    finally:
+        client.delete(task_path)
+
+
+def test_open_catalog_requires_consent_before_retesting_and_saving_media_host(environment, monkeypatch):
+    source = online.create_online_source({"name": "受限样例", "provider": "open_catalog",
+        "api_base_url": open_catalog.API_BASE_URL, "enabled": True})
+    client = environment.client
+    for film in (open_catalog.EXTERNAL_ID, open_catalog.SUNFLOWER_ID):
+        detail = client.get("/api/online/catalog/detail", params={
+            "source_id": source["id"], "external_id": film}).json()
+        assert not detail["poster_path"]
+        assert all(entry["identity"] is None and entry["reason"] == "target_host_not_allowed"
+                   for line in detail["lines"] for entry in line["entries"])
+    path = f"/api/online/discovery/{source['id']}"
+    samples = []
+
+    def sample(_client, kind, url, *_args, **_kwargs):
+        samples.append((kind, url))
+        return {"sample_bytes": 65536, "sample_kbps": 8000, "realtime_ratio": None}
+
+    monkeypatch.setattr("app.online.discovery_media._timed_prefix", sample)
+    first = client.post(path + "/probe", json={}).json()
+    assert first["missing_hosts"] == [open_catalog.MEDIA_HOST] and not samples
+    second = client.post(path + "/probe", json={
+        "probe_token": first["probe_token"], "hosts": first["missing_hosts"]}).json()
+    assert second["status"] == "measured" and samples == [("mp4", open_catalog.MEDIA_URL)]
+    assert open_catalog.MEDIA_HOST not in online.get_online_source(source["id"])["allowed_hosts"]
+    saved = client.post(path + "/enable", json={"probe_token": second["probe_token"]}).json()
+    assert set(saved["allowed_hosts"]) == set(source["allowed_hosts"]) | {open_catalog.MEDIA_HOST}
+    detail = client.get("/api/online/catalog/detail", params={
+        "source_id": source["id"], "external_id": open_catalog.SUNFLOWER_ID}).json()
+    assert all(line["entries"][0]["supported"] for line in detail["lines"])
     assert environment.requests == []
 
 

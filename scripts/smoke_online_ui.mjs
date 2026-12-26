@@ -393,7 +393,7 @@ async function touchTargets(page, width) {
 async function checkPlaybackAlternatives(page, base) {
   const original = identity(metadata[1], 6), alternate = identity(metadata[4], 6)
   const clip = await readFile(path.join(root, 'docs/assets/videos/organizing.mp4'))
-  const attempts = [], requests = []
+  const attempts = [], requests = [], priorities = []
   const taskPath = '/api/online/playback/alternative-tasks', taskId = 'alt_' + 'c'.repeat(32)
   const token = 'p'.repeat(32), probeStarted = Promise.withResolvers()
   let holdMedia = true, probeResponse = null
@@ -411,7 +411,8 @@ async function checkPlaybackAlternatives(page, base) {
   }
   const result = { identity: alternate, external_id: metadata[4].item.external_id, source_name: sources[0].name,
     title: metadata[1].item.title, entry_label: '第6集',
-    line_label: '高清线路', throughput_kbps: 7200, recommendation_token: token }
+    line_label: '高清线路', throughput_kbps: 7200, recommendation_token: token,
+    width: 1920, height: 1080, fps: 25, codec: 'H.264', media_kbps: 3150, quality_basis: 'segment' }
   const originalTitle = metadata[1].item.title
   await page.route('**/api/stream/client-info', route => route.fulfill({ json: { features: ['online_alternatives_v2'] } }))
   await page.route('**/api/online/**', async route => {
@@ -426,8 +427,12 @@ async function checkPlaybackAlternatives(page, base) {
         time_offset_seconds: 0, expires_at: Math.floor(Date.now() / 1000) + 3600 } })
     }
     if (key === taskPath) {
+      priorities.push(url.searchParams.get('priority'))
       requests.push(req.postDataJSON())
       return route.fulfill({ json: { task_id: taskId, status: 'running', items: [], retry_after_ms: 0, partial: false } })
+    }
+    if (key.startsWith('/api/online/sessions/') && key.endsWith('/quality')) {
+      return route.fulfill({ json: { size_bytes: clip.length, codec: 'H.264', fps: 25 } })
     }
     if (key === taskPath + '/' + taskId && req.method() === 'DELETE') {
       return route.fulfill({ status: 204 })
@@ -492,8 +497,33 @@ async function checkPlaybackAlternatives(page, base) {
     assert.deepEqual(attempts, [original, original, alternate], 'The player adopts the one prepared session for the verified target episode')
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
+
+    // Uninterrupted playback permits a separate, opt-in quality comparison.
+    await go(page, base, `/online?source=${sourceB}&item=fixture-2`)
+    await page.locator('[data-online-primary-play]').click()
+    await page.waitForFunction(() => document.querySelector('.online-player-video')?.currentTime > .2)
+    await dialog.getByRole('button', { name: '画质与线路' }).click()
+    const quality = page.getByRole('dialog', { name: '画质与线路' })
+    await quality.getByText(/当前线路只有一档/).waitFor()
+    await quality.getByText('媒体码率（文件估算）').waitFor()
+    await quality.getByText(/当前线路 · 远方放映室/).waitFor()
+    assert.deepEqual(priorities, [null, null])
+    await quality.getByRole('button', { name: '比较其他线路画质' }).click()
+    await quality.getByText(/1080p · H.264 · 25 fps · 3.15 Mbps（分片估算）/).waitFor()
+    await quality.getByText('下载测速 7.2 Mbps').waitFor()
+    assert.deepEqual(priorities, [null, null, 'quality'])
+    assert.deepEqual(requests.at(-1), original)
+    assert.deepEqual(attempts, [original, original, alternate, original])
+    await capture(page, 'quality-compare', page.viewportSize().width)
+    await quality.getByRole('button', { name: '切换到 光影片库 · 高清线路' }).click()
+    await page.waitForURL(url => url.searchParams.get('source') === sourceA && url.searchParams.get('item') === result.external_id)
+    await page.waitForFunction(() => document.querySelector('.online-player-video')?.currentTime > .2)
+    assert.deepEqual(attempts, [original, original, alternate, original, alternate])
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
     report.checks.push({ width: page.viewportSize().width, checks: ['decoded frames before real MP4 starvation',
-      'recovery cancels pending recommendation', 'explicit alternate choice opens the same episode on another source'] })
+      'recovery cancels pending recommendation', 'explicit alternate choice opens the same episode on another source',
+      'manual quality comparison and confirmed switch during uninterrupted playback'] })
   } finally {
     holdMedia = false; mediaGate.resolve(); probeResponse?.resolve()
     await page.unrouteAll({ behavior: 'wait' })

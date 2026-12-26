@@ -10,6 +10,7 @@ import time
 from fastapi.concurrency import run_in_threadpool
 
 from .. import secrets
+from ..online.media_quality import detail_rank
 from ..store.online_state import OnlineStateError
 from . import LiveError, backup, checks, gateway, sources, storage
 
@@ -23,7 +24,7 @@ _refresh = None
 
 def rank(line, quality, now):
     """A declared resolution alone never outranks healthy, sustainable delivery."""
-    height = line["measured_height"] or line["height"] or 0
+    height = line["measured_height"] or line.get("sample_height") or line["height"] or 0
     fresh = now - (line["checked_at"] or 0) < 1800
     speed = line["speed"] if fresh else None
     slow = speed is not None and speed < 1.25
@@ -31,11 +32,12 @@ def rank(line, quality, now):
     reliability = (line["failures"] or 0) if fresh else 0
     startup = line["startup_ms"] if fresh else None
     cost = (slow, reliability, not fresh, startup or 3000, -(speed or 0))
+    detail = tuple(-value for value in detail_rank(line))
     if quality == "hd":
-        return (cooling, -height, *cost)
+        return (cooling, slow, reliability, -height, *detail, *cost[2:])
     if quality == "smooth":
         return (cooling, *cost, abs(height - 720))
-    return (cooling, slow, reliability, abs(height - 1080) if height else 720, *cost[2:])
+    return (cooling, slow, reliability, abs(height - 1080) if height else 720, *detail, *cost[2:])
 
 
 def create_session(access, channel_id, line_id, quality, excluded):

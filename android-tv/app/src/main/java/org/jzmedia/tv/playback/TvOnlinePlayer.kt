@@ -105,13 +105,16 @@ fun TvOnlinePlayer(api: JzApi, request: OnlinePlaybackRequest, onClose: () -> Un
         OnlinePlayerActions(controller::toggle, controller::setPlaying, controller::skip, controller::seek,
             controller::retry, controller::selectEpisode, controller::cancelEpisode,
             { switchEpisode(it, allowNetwork = true) },
-            controller::setRate, controller::setTrack, ::leave)
+            controller::setRate, controller::setTrack, ::leave, controller::setQuality)
     }
     key(controller) {
         val online = remember { OnlineApi(api) }
         val scope = rememberCoroutineScope()
         val alternatives = remember { OnlineAlternativeSearch(online, scope, request.identity) }
-        val trigger = alternativeTrigger(state, api.supportsAlternativeTasks)
+        val comparison = remember { OnlineAlternativeSearch(online, scope, request.identity, quality = true) }
+        val canCompare = api.supportsAlternativeTasks && state.networkPlayback && !state.ended &&
+            state.episodeLoading == null && state.episode == null && !alternatives.selecting
+        val trigger = alternativeTrigger(state, api.supportsAlternativeTasks && comparison.notice == null)
         var lastAuto by remember { mutableStateOf<Long?>(null) }
         LaunchedEffect(trigger, alternatives.selecting) {
             if (trigger == AlternativeTrigger.Inactive && !alternatives.selecting) alternatives.clear()
@@ -133,6 +136,10 @@ fun TvOnlinePlayer(api: JzApi, request: OnlinePlaybackRequest, onClose: () -> Un
         OnlinePlayerContent(request, state, actions, alternatives.notice, alternatives.items, alternatives.selecting,
             if (alternatives.selecting) alternatives::cancelSelection else if (mayRetry) alternatives::probe else null, { target ->
                 scope.launch { alternatives.choose(target, request) { destination -> next(destination) } }
+            }, comparison = if (!canCompare) null else { dismiss ->
+                QualityComparison(state.video, comparison, dismiss) { target ->
+                    scope.launch { comparison.choose(target, request) { destination -> next(destination) } }
+                }
             }) {
             AndroidView(factory = { PlayerView(it).apply {
                 player = controller.player; useController = false; isFocusable = false
@@ -145,7 +152,7 @@ fun TvOnlinePlayer(api: JzApi, request: OnlinePlaybackRequest, onClose: () -> Un
 }
 
 private fun alternativeLabel(candidate: OnlineAlternative): String {
-    val speed = candidate.throughputKbps?.let { " · %.1f Mbps".format(it / 1000.0) }.orEmpty()
+    val speed = candidate.throughputKbps?.let { " · 下载 %.1f Mbps".format(it / 1000.0) }.orEmpty()
     return "切换到 ${candidate.sourceName} · ${candidate.lineLabel}$speed"
 }
 
@@ -162,6 +169,7 @@ internal data class OnlinePlayerActions(
     val setRate: (Float) -> Unit,
     val setTrack: (Int, OnlineTrackOption?) -> Unit,
     val close: () -> Unit,
+    val setQuality: (OnlineQuality) -> Unit = {},
 )
 
 @Composable
@@ -169,6 +177,7 @@ internal fun OnlinePlayerContent(request: OnlinePlaybackRequest, state: OnlinePl
                                  actions: OnlinePlayerActions, alternativeNotice: String? = null,
                                  alternatives: List<OnlineAlternative> = emptyList(), selecting: Boolean = false,
                                  retryAlternatives: (() -> Unit)? = null, switchSource: (OnlineAlternative) -> Unit = {},
+                                 comparison: @Composable ((() -> Unit) -> Unit)? = null,
                                  video: @Composable () -> Unit = {}) {
     var controls by remember { mutableStateOf(true) }
     var menu by remember { mutableStateOf<String?>(null) }
@@ -197,6 +206,7 @@ internal fun OnlinePlayerContent(request: OnlinePlaybackRequest, state: OnlinePl
         "network-episode" -> networkEpisode == null
         OnlineEpisodeDirection.Previous.name, OnlineEpisodeDirection.Next.name -> selecting
         "probe" -> retryAlternatives == null
+        "compare" -> comparison == null
         else -> lastControl.startsWith("alternative:") && alternatives.none { lastControl == "alternative:" + it.identity }
     }
 
@@ -225,15 +235,19 @@ internal fun OnlinePlayerContent(request: OnlinePlaybackRequest, state: OnlinePl
         withFrameNanos { }
         when {
             state.error != null -> errorFocus.requestFocus()
+            menu == "compare" -> Unit // The comparison owns its own primary action.
             menu != null -> menuFocus.requestFocus()
             controls -> focusPrimaryAction()
             else -> rootFocus.requestFocus()
         }
     }
+    LaunchedEffect(comparison != null) {
+        if (comparison == null && menu == "compare") menu = null
+    }
     LaunchedEffect(alternativeNotice != null) {
         if (alternativeNotice != null && (state.loading || state.awaitingSeek || !state.firstFrame)) controls = true
     }
-    LaunchedEffect(canSeek, state.episodeLoading, networkEpisode, selecting, alternatives.map { it.identity }, retryAlternatives != null, controls, menu, state.error) {
+    LaunchedEffect(canSeek, state.episodeLoading, networkEpisode, selecting, alternatives.map { it.identity }, retryAlternatives != null, comparison != null, controls, menu, state.error) {
         // Only recover a control that disappeared; background next-episode work must not steal focus.
         if (controls && menu == null && state.error == null && focusedControlRemoved()) {
             withFrameNanos { }
@@ -306,7 +320,9 @@ internal fun OnlinePlayerContent(request: OnlinePlaybackRequest, state: OnlinePl
             .fillMaxWidth().background(Color.Black.copy(alpha = .88f)).padding(28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(request.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${if (state.localCache) "本地缓存" else "在线原片"} · ${state.transport.uppercase()} · 由本电视解码", color = Muted)
+            val origin = if (state.localCache) "本地缓存" else "在线原片"
+            Text(listOf(origin, state.transport.uppercase(), "由本电视解码", state.video.summary)
+                .filter { it.isNotEmpty() }.joinToString(" · "), color = Muted)
             Box(Modifier.fillMaxWidth().height(48.dp).onFocusChanged {
                 seekFocused = it.isFocused
                 if (it.isFocused) lastControl = "seek"
@@ -371,6 +387,9 @@ internal fun OnlinePlayerContent(request: OnlinePlaybackRequest, state: OnlinePl
                 item("rewind") { TvAction("后退10秒", { actions.skip(-10.0); interaction++ }, controlFocus("rewind").focusProperties { canFocus = canSeek }, enabled = canSeek, icon = "rewind") }
                 item("forward") { TvAction("前进10秒", { actions.skip(10.0); interaction++ }, controlFocus("forward").focusProperties { canFocus = canSeek }, enabled = canSeek, icon = "forward10") }
                 item("settings") { TvAction("播放设置", { menu = "settings" }, controlFocus("settings"), icon = "settings") }
+                if (comparison != null) item("compare") {
+                    TvAction("比较画质", { menu = "compare" }, controlFocus("compare"), icon = "quality")
+                }
                 if (state.episodeLoading != null) item("cancel-episode") {
                     TvAction(if (state.ended && state.episodeLoading == OnlineEpisodeDirection.Next) "取消连续播放" else "取消切集",
                         actions.cancelEpisode, controlFocus("cancel-episode"))
@@ -400,9 +419,17 @@ internal fun OnlinePlayerContent(request: OnlinePlaybackRequest, state: OnlinePl
                 item("back") { TvAction("返回选集", actions.close, icon = "arrow-left") }
             }
         } }
-        if (menu != null && state.error == null) key(menu) { Column(Modifier.align(Alignment.CenterEnd).fillMaxWidth(.48f)
+        if (menu == "compare" && state.error == null) {
+            Box(Modifier.align(Alignment.CenterEnd)) { comparison?.invoke { menu = null } }
+        } else if (menu != null && state.error == null) key(menu) { Column(Modifier.align(Alignment.CenterEnd).fillMaxWidth(.48f)
             .background(DesignTokens.SurfaceRaised).padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(when (menu) { "rate" -> "播放速度"; "audio" -> "音轨"; "subtitle" -> "字幕"; else -> "播放设置" }, style = MaterialTheme.typography.headlineSmall)
+            Text(when (menu) {
+                "rate" -> "播放速度"
+                "audio" -> "音轨"
+                "subtitle" -> "字幕"
+                "quality" -> "画质"
+                else -> "播放设置"
+            }, style = MaterialTheme.typography.headlineSmall)
             LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { TvAction(if (menu == "settings") "返回播放" else "返回播放设置",
                     { menu = if (menu == "settings") null else "settings" },
@@ -410,12 +437,23 @@ internal fun OnlinePlayerContent(request: OnlinePlaybackRequest, state: OnlinePl
                 when (menu) {
                     "settings" -> {
                         item { TvAction("播放速度 · ${state.rate}×", { menu = "rate" }, Modifier.fillMaxWidth(), fillContent = true) }
+                        item { TvAction("画质 · ${state.quality.label}", { menu = "quality" }, Modifier.fillMaxWidth(), icon = "quality", fillContent = true) }
                         item { TvAction("音轨", { menu = "audio" }, Modifier.fillMaxWidth(), enabled = state.audios.isNotEmpty(), fillContent = true) }
                         item { TvAction("字幕", { menu = "subtitle" }, Modifier.fillMaxWidth(), enabled = state.subtitles.isNotEmpty(), fillContent = true) }
                         item { Text("跳转步长", color = Muted) }
                         items(listOf(10, 60, 300)) { seconds -> TvAction(playbackTime(seconds.toDouble()),
                             { seekUnit = seconds }, Modifier.fillMaxWidth(), selected = seekUnit == seconds, fillContent = true) }
                         item { Text("音量使用遥控器音量键；音轨、字幕能力由本电视播放器决定。", color = Muted) }
+                    }
+                    "quality" -> {
+                        item {
+                            Text(state.video.summary.ifBlank { "等待读取画质信息" }, color = Muted)
+                            if (state.video.variants == 1) Text("本片当前只有一档可播，设置将用于多档片源。", color = Muted)
+                        }
+                        items(OnlineQuality.entries) { quality ->
+                            TvAction(quality.label + "\n" + quality.hint, { actions.setQuality(quality); menu = null },
+                                Modifier.fillMaxWidth(), selected = state.quality == quality, fillContent = true, maxLines = 4)
+                        }
                     }
                     "rate" -> items(PLAYBACK_RATES) { rate -> TvAction("${rate}×", { actions.setRate(rate); menu = null },
                         Modifier.fillMaxWidth(), selected = state.rate == rate, fillContent = true) }

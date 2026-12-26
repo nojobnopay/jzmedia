@@ -16,6 +16,7 @@ import time
 
 from ..network.targets import TargetPolicyError
 from . import hls
+from .media_quality import Mp4Sample
 from .models import OnlinePlaybackDescriptor, OnlinePlaybackIdentity
 from .providers import PlaybackMatch
 
@@ -127,6 +128,7 @@ class OnlineSession:
     playback_configuration: str | None = field(default=None, repr=False)
     _local_files: dict = field(default_factory=dict, repr=False)
     _local_readers: dict = field(default_factory=dict, repr=False)
+    mp4_sample: Mp4Sample = field(default_factory=Mp4Sample, repr=False)
 
     @property
     def source_id(self):
@@ -640,6 +642,7 @@ class SessionRegistry:
         if self._sessions.pop(session.id, None) is None:
             return []
         session.cancelled.set()
+        session.mp4_sample.close()
         callbacks = []
         for lease in session._leases.values():
             callbacks.extend(self._abort_locked(lease, category))

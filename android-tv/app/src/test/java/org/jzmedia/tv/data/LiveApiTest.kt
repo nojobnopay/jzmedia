@@ -110,8 +110,11 @@ class LiveApiTest {
     @Test fun onlyEnabledReviewedOfficialPagesCanOpenOutsideTheApp() {
         val linan = "https://web.guangdianyun.tv/tv/2747?uin=3568"
         val hangzhou = "https://tv.hoolo.tv/"
-        val urls = listOf(linan, hangzhou, hangzhou + "xhmz/", hangzhou + "hzsh/", hangzhou + "utv/", hangzhou + "hzse/")
+        val suzhou = (1..4).map { "https://www.csztv.com/zhibo$it.shtml" }
+        val urls = listOf(linan, hangzhou, hangzhou + "xhmz/", hangzhou + "hzsh/", hangzhou + "utv/", hangzhou + "hzse/") + suzhou
         val others = listOf("http://tv.hoolo.tv/", "https://tv.hoolo.tv@example.org/", "intent://tv.hoolo.tv/",
+            "https://www.csztv.com/zhibo5.shtml", suzhou.first() + "?channel=1", "https://csztv.com/zhibo1.shtml",
+            "https://www.csztv.com.evil/zhibo1.shtml", "http://www.csztv.com/zhibo1.shtml",
             hangzhou + "?target=evil", hangzhou + "live.m3u8", linan + "&token=private", "https://tv.hoolo.tv.evil/")
         val pages = (urls + others + linan).joinToString(",") {
             """{"name":"测试频道","url":"$it","aliases":["测试别名",null]}"""

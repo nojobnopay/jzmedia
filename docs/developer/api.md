@@ -101,6 +101,7 @@ outline: 2
 - `GET /sources` 的每个来源有 `directory`，国内精选为 `domestic`，地方台为 `regional`，社区目录为 `iptv-org`，自定义订阅和文件为 `null`。单频道预览不联网，确认后按静态文件保存。`count` 按获准主机上的频道去重计数。`pending_hosts` 和 `pending_channels` 用于审核新主机。
 - 每个来源的 `summary` 及直播开启时 `GET /channels` 顶层的 `summary` 均按线路统计 `ready`、`pending`、`failed`。后者统计所有已启用来源中获准的线路，在列表过滤前计数。手动复检仍在排队或执行时，顶层 `rechecking` 为真。直播关闭时 `enabled` 和 `rechecking` 为假，列表为空，三项计数为零。
 - `GET /channels?include_unavailable=true` 另列待检和失败线路，不放宽主机审批。线路包含 `state`、`reason`、`checked_at`（Unix 秒，未检测为 0），只有 `state=ready` 时 `available` 为真。旧服务端可能只提供 `available`，客户端需兼容缺少检测字段和汇总的响应。
+- `GET /channels` 的线路可带 `width`、`fps`、`codec` 和 `media_kbps`。画面高度沿用 `height`，优先使用设备反馈，再取检测高度或目录标注。其余字段来自线路抽测，可能为空，不能推断设备正在使用该档。
 - 复检返回 `{"started":true}` 表示已提交请求。30 秒内的重复请求会合并，没有新增待检任务时返回 `{"started":false}`。结果从频道接口读取，判定规则见[直播线路检测](playback.md#直播线路检测)。
 
 ### 直播源备份
@@ -344,6 +345,7 @@ claim 不接收任意播放身份，而是核对 `session_id` 的设备归属。
 | `POST /api/online/sessions` | 请求体直接使用 `OnlinePlaybackIdentity`；完整缓存命中或提供方可用时返回 `201` 和同源播放描述 |
 | `GET /api/online/sessions/{session_id}/media` | 读取已绑定入口；MP4 支持单 Range，HLS 返回完整重写清单，即使收到合法单 Range 探测也返回 `200` |
 | `HEAD /api/online/sessions/{session_id}/media` | 读取入口元信息；远程清单不读取响应体，本地清单读取并重写以返回准确长度，均不发送正文 |
+| `GET /api/online/sessions/{session_id}/quality` | 仅读取本机 MP4 会话已播放的文件信息。返回可空的 `size_bytes` 和可取得的画质字段。HLS 返回空对象 |
 | `GET/HEAD /api/online/sessions/{session_id}/resources/{resource_id}` | 读取当前会话登记的不透明资源 |
 | `DELETE /api/online/sessions/{session_id}` | 关闭本设备当前会话并返回 `204`，中断其上游读取 |
 | `POST /api/online/playback/alternatives` | 兼容旧客户端的单次探测接口，返回 `items` 和 `partial` |
@@ -351,6 +353,8 @@ claim 不接收任意播放身份，而是核对 `session_id` 的设备归属。
 | `POST /api/online/playback/alternative-tasks/{task_id}/advance` | 推进一个步骤。响应包含 `items`、`status`、`retry_after_ms` 和 `partial`。在 `queued`、`running` 时可继续推进，`partial`、`done` 为终态。有结果即可选择 |
 | `DELETE /api/online/playback/alternative-tasks/{task_id}` | 取消任务并释放本轮探测。已返回的短时推荐凭据仍可用于确认 |
 | `POST /api/online/sessions` 带 `X-Online-Recommendation` | 请求体沿用目标播放身份，头部携带候选的 `recommendation_token`。建会话时核对当前节目与来源配置，命中缓存则核对缓存资料。凭据过期或内容变化返回 409 |
+
+创建分步任务可带查询参数 `priority=quality`，请求体仍为当前播放身份。省略或传 `speed` 时沿用卡顿换线逻辑。画质比较返回的候选可含 `width`、`height`、`fps`、`codec`、`media_kbps` 和 `quality_basis`。最后一项区分分片估算 `segment`、整文件估算 `file` 和上游标称 `declared`。媒体码率和下载速度 `throughput_kbps` 均以十进制 kbps 表示。缺失或空值表示未知。旧服务器可能忽略该查询参数或对 MP4 信息接口返回 404，客户端仍能播放和使用已有的换线能力。
 
 身份包含 `source_id`、`item_id`、`kind`；电影的 `kind` 为 `movie`，分集为 `episode` 且必须带 `episode_id`。可选 `line_id` 为 `ln_` 加 32 位小写十六进制字符，未选择时从序列化结果省略，兼容早期单线路身份。多线路电影未选择线路时返回 `provider_line_required`；失效线路或分集明确失败，不自动改播其它线路或集。服务端核对来源、条目种类、分集及线路归属，未知身份返回 `404`。URL、headers、处理方式或其它未知字段均不接受，验证失败返回固定 `422`，不回显请求内容。播放描述固定 `processing:"passthrough"`、`time_offset_seconds:0`，不包含上游 URL、凭据或本地文件路径。
 

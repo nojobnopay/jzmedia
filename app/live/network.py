@@ -98,23 +98,24 @@ class CheckFailed(Exception):
     """A fixed explanation safe to show to a viewer."""
 
 
-def sample(line, guard, *, route=None, on_live_edge=None, sample_hash=None):
+def sample(line, guard, *, route=None, on_live_edge=None, sample_hash=None, inspect_video=False):
     """Use the same HLS and byte checks for route comparisons and periodic probes."""
     stage = "直播清单"
     try:
         with sources.bounded(6 if route else 8), probes.guarded_reads(guard), sources.network_client(
                 line["source_id"], json.loads(line["hosts"]), "media", route=route) as client:
             address = secrets.decrypt_str(line["address"])
+            quality = {} if route is None else None
             for _ in range(2):
                 kind, (address, restriction), init, duration = probes._manifest(
-                    client, address, live=True, on_live_edge=on_live_edge)
+                    client, address, live=True, on_live_edge=on_live_edge, quality=quality)
                 if kind != "segment":
                     continue
                 stage = "视频分片"
-                if init:
-                    probes._sample(client, "init", *init)
+                header = probes._sample(client, "init", *init, limit=32768 if inspect_video else 512) if init else b""
                 return discovery_media._timed_prefix(client, kind, address, restriction, duration,
-                                                     sample_hash=sample_hash)
+                                                     sample_hash=sample_hash, quality=quality, init=header,
+                                                     inspect_video=inspect_video)
             raise probes.ProbeFailure("live_no_variant")
     except secrets.SecretError:
         raise CheckFailed("无法读取线路凭据") from None

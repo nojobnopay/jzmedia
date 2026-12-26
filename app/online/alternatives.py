@@ -3,13 +3,14 @@
 from dataclasses import dataclass, field, replace
 import re
 import time
+from typing import Literal
 
 from pydantic import BaseModel
 
 from ..network.guard import NetworkOperationError, child_operation
 from ..network.policy import NetworkPolicyError
 from ..store import online, online_network
-from . import catalog, diagnostic_probes, discovery_hints, discovery_media, liangzi, maccms, recommendations, related_matching, service
+from . import catalog, diagnostic_probes, discovery_hints, discovery_media, liangzi, maccms, media_quality, recommendations, related_matching, service
 from .models import OnlinePlaybackIdentity
 from .providers import PlaybackMatch, ProviderError
 
@@ -34,6 +35,12 @@ class Alternative(BaseModel):
     latency_ms: int
     sample_bytes: int
     throughput_kbps: float | None
+    media_kbps: float | None = None
+    quality_basis: Literal["segment", "declared", "file"] | None = None
+    width: int | None = None
+    height: int | None = None
+    fps: float | None = None
+    codec: str | None = None
 
 
 class Alternatives(BaseModel):
@@ -143,6 +150,7 @@ class Comparison:
     original_path: bytes | None
     partial: bool
     require_rate: bool = False
+    compare_quality: bool = False
     source_index: int = 0
     state: dict | None = None
     detail: maccms.Detail | None = None
@@ -151,7 +159,7 @@ class Comparison:
     results: tuple = ()
 
     @classmethod
-    def start(cls, access, identity, *, incremental=False):
+    def start(cls, access, identity, *, incremental=False, compare_quality=False):
         origin = _configuration(access, identity.source_id)
         service._identity_ready(identity)
         item = online.get_online_item(identity.item_id)
@@ -163,7 +171,8 @@ class Comparison:
         others = discovery_hints.prioritize_measured([
             source for source in online.list_online_sources() if source["enabled"] and source["id"] != identity.source_id])
         sources = (identity.source_id, *(s["id"] for s in others[:MAX_OTHER_SOURCES]))
-        comparison = cls(identity, origin, item, episode, sources, match, path, len(others) > MAX_OTHER_SOURCES, require_rate=incremental)
+        comparison = cls(identity, origin, item, episode, sources, match, path, len(others) > MAX_OTHER_SOURCES,
+                         require_rate=incremental, compare_quality=compare_quality)
         if path:
             try:
                 policy = diagnostic_probes.snapshot(origin, "media")
@@ -247,11 +256,13 @@ class Comparison:
         if path in self.seen:
             return
         with diagnostic_probes.guarded_reads(lambda: self.guard(access)):
-            metrics = discovery_media.sample_media(source, entry, policy)
+            options = {"compare_quality": True} if self.compare_quality else {}
+            metrics = discovery_media.sample_media(source, entry, policy, **options)
         self.guard(access)
         self.seen.add(path)
         ratio = metrics.get("realtime_ratio")
-        if (self.require_rate and not metrics.get("sample_kbps")) or (ratio is not None and ratio < 1):
+        if not self.compare_quality and ((self.require_rate and not metrics.get("sample_kbps"))
+                                         or (ratio is not None and ratio < 1)):
             return
         saved = catalog._persist(source, self.detail, selected_entry=(sort_order, (line, entry)))
         target = {"source_id": source["id"], "item_id": saved["item"]["id"], "kind": self.identity.kind, "line_id": line.id}
@@ -262,6 +273,9 @@ class Comparison:
                "title": self.detail.title, "line_label": line.name, "entry_label": entry.label,
                "latency_ms": metrics["media_ms"], "sample_bytes": metrics["sample_bytes"],
                "throughput_kbps": metrics["sample_kbps"]}
+        if self.compare_quality:
+            for key in ("media_kbps", "quality_basis", "width", "height", "fps", "codec"):
+                row[key] = metrics.get(key)
         rank = (metrics["sample_kbps"] or 0) * (1.25 if ratio is not None else 1)
         measurement = Measurement(rank, row, PlaybackMatch.from_detail(self.detail, entry.label),
                                   online_network.online_network_fingerprint(self.state))
@@ -307,6 +321,9 @@ class Comparison:
                 results.append(candidate)
             else:
                 self.partial = True
+        if self.compare_quality:
+            return sorted(results, key=lambda item: (item.row.get("height") or 0,
+                          *media_quality.detail_rank(item.row), item.rank), reverse=True)[:3]
         return sorted(results, key=lambda item: (-item.rank, item.row["latency_ms"]))[:3]
 
 

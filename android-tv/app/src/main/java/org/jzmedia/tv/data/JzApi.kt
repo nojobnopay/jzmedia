@@ -283,8 +283,9 @@ class JzApi(address: String, val token: String = "", viewing: ViewingSession? = 
                                 ByteArray(0)
                             }
                         }
-                        if (method == "POST" && path in setOf("/api/online/sessions", "/api/online/playback/alternative-tasks", "/api/live/sessions")) {
-                            continuation.resume(bytes) { _, body, _ -> releaseUndeliveredResult(path, body) }
+                        val resourcePath = path.substringBefore('?')
+                        if (method == "POST" && resourcePath in setOf("/api/online/sessions", "/api/online/playback/alternative-tasks", "/api/live/sessions")) {
+                            continuation.resume(bytes) { _, body, _ -> releaseUndeliveredResult(resourcePath, body) }
                         } else if (continuation.isActive) continuation.resume(bytes)
                     } catch (e: Exception) {
                         if (continuation.isActive) continuation.resumeWithException(

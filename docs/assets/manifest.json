@@ -2285,21 +2285,21 @@
         "device_scale_factor": 2
       },
       "capture_mode": "viewport",
-      "app_version": "0.45.2",
-      "verified_at": "2026-12-12",
-      "source_commit": "ff26b9159b6f739d91873e48d00bda03de0bb21b",
+      "app_version": "0.49.2",
+      "verified_at": "2026-12-26",
+      "source_commit": "949013e9bde04f9943e4108d5f2d9069cfe308bc",
       "source_state": "拍摄时的工作区源码",
-      "source_sha256": "ba3a5c9267f6243e881c169b0877b60ee16eaaf7167c7b68f735ac3a50b65de5",
+      "source_sha256": "da9f42f38a3ca16b7853a9c31c7516a0dd6c25debfe920767eae8a4afa170304",
       "source_digest_scope": [
         "frontend/src/**/*"
       ],
       "source": "真实 Vue 界面，使用隔离的模拟 API、频道列表与播放事件，未连接电视台或真实媒体库。",
       "recording_script": "node scripts/smoke_live_ui.mjs --capture-docs",
       "fixtures": "scripts/smoke_live_ui.mjs + scripts/fixtures/uiReviewData.mjs",
-      "fixture_sha256": "1a8850f3e5e5086f5fb5d31fa5267e41cc9ab98750f427c8080a22ee2e96f070",
+      "fixture_sha256": "2cb6915706e69945178cdae5cf3ed4be0206a67520b0bffe484572de5a0ff83c",
       "format": "WebP q86",
-      "bytes": 170690,
-      "sha256": "db37dd2600173f70f7e7aa953c6110dc23d0a656518d931dd108a68380ba609a"
+      "bytes": 170812,
+      "sha256": "7d2bc65df29265dbb750a6b3e448ea79407691e91534b4935943a9c5f3457903"
     },
     {
       "file": "screenshots/live-quality.webp",
@@ -2311,21 +2311,21 @@
         "device_scale_factor": 2
       },
       "capture_mode": "element",
-      "app_version": "0.45.2",
-      "verified_at": "2026-12-12",
-      "source_commit": "ff26b9159b6f739d91873e48d00bda03de0bb21b",
+      "app_version": "0.49.2",
+      "verified_at": "2026-12-26",
+      "source_commit": "949013e9bde04f9943e4108d5f2d9069cfe308bc",
       "source_state": "拍摄时的工作区源码",
-      "source_sha256": "ba3a5c9267f6243e881c169b0877b60ee16eaaf7167c7b68f735ac3a50b65de5",
+      "source_sha256": "da9f42f38a3ca16b7853a9c31c7516a0dd6c25debfe920767eae8a4afa170304",
       "source_digest_scope": [
         "frontend/src/**/*"
       ],
       "source": "真实 Vue 界面，使用隔离的模拟 API、频道列表与播放事件，未连接电视台或真实媒体库。",
       "recording_script": "node scripts/smoke_live_ui.mjs --capture-docs",
       "fixtures": "scripts/smoke_live_ui.mjs + scripts/fixtures/uiReviewData.mjs",
-      "fixture_sha256": "1a8850f3e5e5086f5fb5d31fa5267e41cc9ab98750f427c8080a22ee2e96f070",
+      "fixture_sha256": "2cb6915706e69945178cdae5cf3ed4be0206a67520b0bffe484572de5a0ff83c",
       "format": "WebP q86",
-      "bytes": 39880,
-      "sha256": "89676cfc56992b72345482def2d602de954737d991e1c1626ef4f1f6df309b01"
+      "bytes": 61496,
+      "sha256": "1dad4f8bb48562fb5788bf4c7ba307315eadad42bdad5cb020f4464710949b29"
     },
     {
       "file": "screenshots/live-settings-mobile.webp",
@@ -2337,18 +2337,18 @@
         "device_scale_factor": 2
       },
       "capture_mode": "viewport",
-      "app_version": "0.45.2",
-      "verified_at": "2026-12-12",
-      "source_commit": "ff26b9159b6f739d91873e48d00bda03de0bb21b",
+      "app_version": "0.49.2",
+      "verified_at": "2026-12-26",
+      "source_commit": "949013e9bde04f9943e4108d5f2d9069cfe308bc",
       "source_state": "拍摄时的工作区源码",
-      "source_sha256": "ba3a5c9267f6243e881c169b0877b60ee16eaaf7167c7b68f735ac3a50b65de5",
+      "source_sha256": "da9f42f38a3ca16b7853a9c31c7516a0dd6c25debfe920767eae8a4afa170304",
       "source_digest_scope": [
         "frontend/src/**/*"
       ],
       "source": "真实 Vue 界面，使用隔离的模拟 API、频道列表与播放事件，未连接电视台或真实媒体库。",
       "recording_script": "node scripts/smoke_live_ui.mjs --capture-docs",
       "fixtures": "scripts/smoke_live_ui.mjs + scripts/fixtures/uiReviewData.mjs",
-      "fixture_sha256": "1a8850f3e5e5086f5fb5d31fa5267e41cc9ab98750f427c8080a22ee2e96f070",
+      "fixture_sha256": "2cb6915706e69945178cdae5cf3ed4be0206a67520b0bffe484572de5a0ff83c",
       "format": "WebP q86",
       "bytes": 94024,
       "sha256": "64cc36e51d7ad744a03542a5a5504158602b85c4b9a90139c8d4edf50784b1f5"
@@ -2363,21 +2363,21 @@
         "device_scale_factor": 2
       },
       "capture_mode": "element",
-      "app_version": "0.45.2",
-      "verified_at": "2026-12-12",
-      "source_commit": "ff26b9159b6f739d91873e48d00bda03de0bb21b",
+      "app_version": "0.49.2",
+      "verified_at": "2026-12-26",
+      "source_commit": "949013e9bde04f9943e4108d5f2d9069cfe308bc",
       "source_state": "拍摄时的工作区源码",
-      "source_sha256": "ba3a5c9267f6243e881c169b0877b60ee16eaaf7167c7b68f735ac3a50b65de5",
+      "source_sha256": "da9f42f38a3ca16b7853a9c31c7516a0dd6c25debfe920767eae8a4afa170304",
       "source_digest_scope": [
         "frontend/src/**/*"
       ],
       "source": "真实 Vue 界面，使用隔离的模拟 API、频道列表与播放事件，未连接电视台或真实媒体库。",
       "recording_script": "node scripts/smoke_live_ui.mjs --capture-docs",
       "fixtures": "scripts/smoke_live_ui.mjs + scripts/fixtures/uiReviewData.mjs",
-      "fixture_sha256": "1a8850f3e5e5086f5fb5d31fa5267e41cc9ab98750f427c8080a22ee2e96f070",
+      "fixture_sha256": "2cb6915706e69945178cdae5cf3ed4be0206a67520b0bffe484572de5a0ff83c",
       "format": "WebP q86",
-      "bytes": 39400,
-      "sha256": "0d94927c62f291435c9415aaff1e587feb56e9b59514276e5fc84cf1122262f3"
+      "bytes": 61810,
+      "sha256": "02e51212eacd56602a32f9903c4edaa629e3dce871e8296c7ac967f6f64d53ff"
     },
     {
       "file": "screenshots/movie-library.webp",

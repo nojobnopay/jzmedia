@@ -50,7 +50,10 @@ internal class LivePlaybackController(context: Context, private val api: JzApi) 
     private var refresh: Job? = null
     private var active: LiveSession? = null
     private var listener: Player.Listener? = null
-    var state by mutableStateOf(LivePlaybackState())
+    private var monitor: VideoMonitor? = null
+    private val qualityPreference = QualityPreference(context.applicationContext, api, live = true)
+    private val initialQuality = qualityPreference.value
+    var state by mutableStateOf(LivePlaybackState(quality = LiveQuality.entries.find { it.id == initialQuality } ?: LiveQuality.AUTO))
         private set
 
     val player = ExoPlayer.Builder(context.applicationContext,
@@ -142,6 +145,7 @@ internal class LivePlaybackController(context: Context, private val api: JzApi) 
 
     fun tune(channel: LiveChannel, quality: LiveQuality = state.quality, line: String? = null) {
         if (disposed) return
+        if (quality != state.quality) qualityPreference.value = quality.id
         budget.reset()
         begin(channel, quality, line)
     }
@@ -151,7 +155,7 @@ internal class LivePlaybackController(context: Context, private val api: JzApi) 
         val ticket = generation
         state = state.copy(selected = channel.id, retained = state.retained?.takeIf { it.id == channel.id },
             line = line, quality = quality, manual = if (retry == LiveRetry.RECONNECT) state.manual else line != null,
-            width = 0, height = 0, playing = false, loading = true, error = null, notice = "", refreshing = false,
+            width = 0, height = 0, video = VideoStats(), playing = false, loading = true, error = null, notice = "", refreshing = false,
             message = when (retry) {
                 LiveRetry.RECONNECT -> "正在重新连接…"
                 LiveRetry.SWITCH -> "正在切换备用线路…"
@@ -163,9 +167,11 @@ internal class LivePlaybackController(context: Context, private val api: JzApi) 
             val start = SystemClock.elapsedRealtime()
             val timer = LiveWatchdog(start)
             launch {
+                var tick = 0
                 while (generation == ticket) {
                     delay(250)
                     if (generation != ticket) break
+                    if (++tick % 4 == 0) monitor?.let { state = state.copy(video = it.snapshot(player)) }
                     when (timer.tick(SystemClock.elapsedRealtime(), player.playbackState == Player.STATE_BUFFERING, player.isPlaying)) {
                         LiveWatchdog.Action.PROBE -> {
                             state = state.copy(message = "起播较慢，正在检查线路…")
@@ -191,6 +197,7 @@ internal class LivePlaybackController(context: Context, private val api: JzApi) 
                 // Media3's default selector may exceed this limit when no lower variant exists.
                 quality.preferredMaxSize?.let { (width, height) -> params.setMaxVideoSize(width, height) }
                 player.trackSelectionParameters = params.build()
+                monitor = VideoMonitor(session.id).also(player::addAnalyticsListener)
                 listener = events(ticket, session, timer, start).also(player::addListener)
                 // Media3 chooses the live position from the current sliding playlist.
                 player.setMediaSource(source)
@@ -272,6 +279,8 @@ internal class LivePlaybackController(context: Context, private val api: JzApi) 
         working = null
         refresh?.cancel()
         refresh = null
+        monitor?.let(player::removeAnalyticsListener)
+        monitor = null
         listener?.let(player::removeListener)
         listener = null
         player.stop()

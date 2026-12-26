@@ -520,12 +520,18 @@ class _Transfer:
                 else:
                     self.ready.set_result((status, headers))
                     total = 0
+                    if self.resource.kind == "mp4":
+                        size = int(headers["Content-Range"].rsplit("/", 1)[1]) if status == 206 else length
+                        offset = (self.selected.start if self.selected and self.selected.start is not None
+                                  else size - length)
                     pending = bytearray()
                     for chunk in response.iter_raw():
                         self.lease.consume(len(chunk))
                         total += len(chunk)
                         if total > length:
                             raise GatewayError("upstream_length_mismatch")
+                        if self.resource.kind == "mp4":
+                            self.session.mp4_sample.observe(offset + total - len(chunk), size, chunk)
                         pending.extend(chunk)
                         while len(pending) >= CHUNK_BYTES:
                             self._emit(bytes(pending[:CHUNK_BYTES]))

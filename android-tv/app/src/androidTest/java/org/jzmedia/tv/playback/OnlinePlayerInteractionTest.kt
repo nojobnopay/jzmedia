@@ -1,7 +1,10 @@
 package org.jzmedia.tv.playback
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -17,6 +20,13 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.tv.material3.MaterialTheme
+import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.json.JSONArray
+import org.json.JSONObject
+import org.jzmedia.tv.data.JzApi
+import org.jzmedia.tv.data.OnlineApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -176,6 +186,65 @@ class OnlinePlayerInteractionTest {
         rule.onNodeWithText("暂停").assertIsFocused()
         press(Key.DirectionRight)
         rule.onNodeWithText("后退10秒").assertIsFocused()
+    }
+
+    @Test fun selectingHighestFromSingleTrackKeepsPlaybackAndRestoresControlFocus() {
+        state.value = ready().copy(video = VideoStats(variants = 1), playing = false)
+        mount()
+        openSettings()
+        repeat(2) { press(Key.DirectionDown) }
+        rule.onNodeWithText("画质 · 自动").assertIsFocused()
+        press(Key.DirectionCenter)
+        rule.onNodeWithText("本片当前只有一档可播", substring = true).assertExists()
+        repeat(3) { press(Key.DirectionDown) }
+        rule.onNodeWithText("最高画质", substring = true).assertIsFocused()
+        press(Key.DirectionCenter)
+        rule.onNodeWithText("暂停").assertIsFocused()
+        rule.runOnIdle {
+            assertEquals(OnlineQuality.HIGHEST, state.value.quality)
+            assertEquals(0, retries)
+            assertTrue(seeks.isEmpty())
+        }
+    }
+
+    @Test fun comparisonShowsMediaRateAndDownloadSpeedAndReturnsWithoutInterruptingPlayback() {
+        MockWebServer().use { server ->
+            repeat(2) {
+                server.enqueue(MockResponse().setBody("""{"protocol_version":1,"features":["online_alternatives_v2","online_vod"]}"""))
+            }
+            val api = JzApi(server.url("/").toString())
+            runBlocking { api.checkConnection() }
+            val origin = OnlineIdentity("src_" + "1".repeat(32), "itm_" + "2".repeat(32), "movie")
+            val target = origin.copy(lineId = "ln_" + "3".repeat(32))
+            val candidate = JSONObject().put("identity", target.toJson()).put("external_id", "fixture")
+                .put("source_name", "来源二").put("line_label", "线路 B").put("title", "测试片").put("entry_label", "正片")
+                .put("media_kbps", 3200).put("quality_basis", "segment").put("throughput_kbps", 12500)
+                .put("recommendation_token", "t".repeat(32))
+            val result = JSONObject().put("task_id", "q".repeat(32)).put("status", "done")
+                .put("items", JSONArray().put(candidate)).put("retry_after_ms", 0)
+            server.enqueue(MockResponse().setBody(result.toString()))
+            server.enqueue(MockResponse().setResponseCode(204))
+            state.value = ready().copy(playing = false)
+            var chosen: OnlineIdentity? = null
+            mount(comparison = { dismiss ->
+                val scope = rememberCoroutineScope()
+                val search = remember { OnlineAlternativeSearch(OnlineApi(api), scope, origin, quality = true) }
+                QualityComparison(state.value.video, search, dismiss) { chosen = it.identity }
+            })
+            repeat(4) { press(Key.DirectionRight) }
+            rule.onNodeWithText("比较画质").assertIsFocused()
+            press(Key.DirectionCenter)
+            rule.waitUntil(timeoutMillis = 5000) { server.requestCount >= 4 }
+            rule.onNodeWithText("返回播放").assertIsFocused()
+            press(Key.DirectionDown)
+            rule.onNodeWithText("分片估算 3.20 Mbps", substring = true).assertIsFocused()
+            rule.onNodeWithText("下载速度 12.50 Mbps", substring = true).assertIsFocused()
+            press(Key.DirectionCenter)
+            rule.runOnIdle { assertEquals(target, chosen) }
+            back()
+            rule.onNodeWithText("暂停").assertIsFocused()
+            rule.runOnIdle { assertEquals(0, retries); assertEquals(0, closes) }
+        }
     }
 
     @Test fun completingNextEpisodeLookupDoesNotStealMenuFocus() {
@@ -343,7 +412,8 @@ class OnlinePlayerInteractionTest {
     }
 
     private fun mount(localCache: Boolean = false, alternatives: () -> List<OnlineAlternative> = { emptyList() },
-                      retryProbe: (() -> Unit)? = null, switch: (OnlineAlternative) -> Unit = {}) {
+                      retryProbe: (() -> Unit)? = null, switch: (OnlineAlternative) -> Unit = {},
+                      comparison: @Composable ((() -> Unit) -> Unit)? = null) {
         val request = OnlinePlaybackRequest(
             OnlineIdentity("src_${"1".repeat(32)}", "itm_${"2".repeat(32)}", "movie"),
             "隔离焦点测试", "focus-fixture", scopeToken = "", localCache = localCache)
@@ -363,10 +433,11 @@ class OnlinePlayerInteractionTest {
             selectEpisode = {},
             setRate = { state.value = state.value.copy(rate = it) },
             setTrack = { _, _ -> },
+            setQuality = { state.value = state.value.copy(quality = it) },
             close = { closes++ },
         )
         rule.setContent { MaterialTheme { OnlinePlayerContent(request, state.value, actions,
-            alternatives = alternatives(), retryAlternatives = retryProbe, switchSource = switch) } }
+            alternatives = alternatives(), retryAlternatives = retryProbe, switchSource = switch, comparison = comparison) } }
         rule.waitForIdle()
     }
 

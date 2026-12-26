@@ -10,7 +10,7 @@ from ..network.client import NetworkRequestError
 from ..network.guard import NetworkOperationError, check_operation
 from ..network.targets import TargetPolicy, TargetPolicyError
 from . import diagnostic_probes as probes
-from . import gateway, hls, liangzi, source_hosts
+from . import gateway, hls, liangzi, media_quality, source_hosts
 from .providers import ProviderError
 from .sessions import SessionLimits
 
@@ -35,7 +35,8 @@ def _realtime_ratio(duration, segment_size, sample_size, elapsed, body_bytes, bo
     return round(duration / elapsed, 3)
 
 
-def _timed_prefix(client, kind, url, restriction, duration, *, sample_hash=None):
+def _timed_prefix(client, kind, url, restriction, duration, *, sample_hash=None,
+                  quality=None, init=b"", inspect_video=True):
     if restriction:
         gateway.requested_range(None, SessionLimits.max_segment_response_bytes, restriction)
     ranged = kind == "mp4" or restriction is not None
@@ -51,6 +52,8 @@ def _timed_prefix(client, kind, url, restriction, duration, *, sample_hash=None)
         _, _, length = gateway._metadata(response, SimpleNamespace(kind=kind), requested, cap, "GET")
         target_size = min(SAMPLE_BYTES, length)
         segment_size = length
+        if kind == "mp4":
+            segment_size = int(response.headers["Content-Range"].rsplit("/", 1)[1])
         if duration and restriction:
             # A validated 206 proves the underlying resource length. The
             # manifest's byte range is the segment, not the entire resource.
@@ -58,6 +61,7 @@ def _timed_prefix(client, kind, url, restriction, duration, *, sample_hash=None)
             segment_size = end - start + 1 if end < file_size else None
         received = 0
         prefix = bytearray()
+        keep = target_size if quality is not None and inspect_video else 512
         first_at, first_bytes = started, 0
         for part in response.iter_raw(chunk_size=min(8192, max(1, target_size))):
             check_operation()
@@ -65,8 +69,8 @@ def _timed_prefix(client, kind, url, restriction, duration, *, sample_hash=None)
                 sample_hash.update(part[:target_size - received])
             if not received:
                 first_at, first_bytes = monotonic(), len(part)
-            if len(prefix) < 512:
-                prefix.extend(part[:512 - len(prefix)])
+            if len(prefix) < keep:
+                prefix.extend(part[:keep - len(prefix)])
             received += len(part)
             if received >= target_size:
                 break
@@ -77,7 +81,11 @@ def _timed_prefix(client, kind, url, restriction, duration, *, sample_hash=None)
     kbps = round(target_size * 8 / seconds / 1000, 1) if target_size >= MIN_RATE_BYTES else None
     ratio = _realtime_ratio(duration, segment_size, target_size, seconds,
                             target_size - first_bytes, finished - first_at)
-    return {"sample_bytes": target_size, "sample_kbps": kbps, "realtime_ratio": ratio}
+    result = {"sample_bytes": target_size, "sample_kbps": kbps, "realtime_ratio": ratio}
+    if quality is not None:
+        result.update(media_quality.describe(bytes(prefix), size=segment_size, duration=duration, init=init,
+                                             variant=quality, mp4=kind == "mp4", inspect=inspect_video))
+    return result
 
 
 class SampleHosts:
@@ -111,7 +119,7 @@ class SampleHosts:
         return sorted(self.existing | self.observed)
 
 
-def sample_media(source, entry, media_policy, *, host_review=None):
+def sample_media(source, entry, media_policy, *, host_review=None, compare_quality=False):
     """Sample one selected URL on its configured route, under the caller's deadline."""
     if entry.reason or not entry.url or entry.transport not in {"hls", "mp4"}:
         raise probes.ProbeFailure(entry.reason or "unsupported_media", stage="entry")
@@ -132,13 +140,14 @@ def sample_media(source, entry, media_policy, *, host_review=None):
         with ExitStack() as clients:
             client = clients.enter_context(probes.client_for(media_policy, hosts))
             kind = "mp4" if entry.transport == "mp4" else "manifest"
+            quality = {} if compare_quality else None
             url, restriction, init, duration = entry.url, None, None, None
             for _ in range(2):
                 if kind != "manifest":
                     break
                 stage = "manifest"
                 kind, (url, restriction), init, duration = probes._manifest(
-                    client, url, reference_url=host_review.reference if host_review else None)
+                    client, url, reference_url=host_review.reference if host_review else None, quality=quality)
                 if host_review:
                     next_hosts = host_review.allowed()
                     if set(next_hosts) != set(hosts):
@@ -147,9 +156,8 @@ def sample_media(source, entry, media_policy, *, host_review=None):
             if kind == "manifest":
                 raise probes.ProbeFailure("manifest_depth")
             stage = "media"
-            if init:
-                probes._sample(client, "map", *init)
-            sample = _timed_prefix(client, kind, url, restriction, duration)
+            header = probes._sample(client, "map", *init, limit=32768 if compare_quality else 512) if init else b""
+            sample = _timed_prefix(client, kind, url, restriction, duration, quality=quality, init=header)
     except NetworkOperationError as error:
         if str(error) != "operation_timeout":
             raise
