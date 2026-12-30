@@ -7,7 +7,7 @@ import stat
 import threading
 from urllib.parse import unquote, urlsplit
 
-import anyio
+import anyio.to_thread
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response, StreamingResponse
 
@@ -144,7 +144,9 @@ async def stream_response(request, registry, session, resource):
             **HEADERS, "Content-Type": "application/vnd.apple.mpegurl", "Content-Length": str(len(body))})
     attempt = _OpenAttempt(registry, session, resource)
     try:
-        source, size, release = await run_in_threadpool(attempt.run)
+        # Let a cancelled request notify the attempt even when the open is
+        # still blocked. The attempt owns cleanup of any late worker result.
+        source, size, release = await anyio.to_thread.run_sync(attempt.run, abandon_on_cancel=True)
     except BaseException:
         attempt.cancel()
         raise
