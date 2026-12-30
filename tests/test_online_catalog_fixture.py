@@ -70,6 +70,28 @@ def detail_calls(client, external_id="movie-1"):
             if call["kind"] == "api" and call["external_id"] == external_id]
 
 
+def test_recommendations_with_real_paginated_json_and_current_favorites(client):
+    source = add_source(client)
+    assert client.post("/api/fixture/scenario", json={"gallery": True, "recommendations": True}).status_code == 200
+    params = {"source_id": source["id"]}
+    path = "/api/online/catalog/recommendations"
+    first = client.get(path, params=params)
+    assert first.status_code == 200, first.text
+    result = first.json()
+    assert result["sampled"] == 40 and not result["personalized"]
+    assert result["trending"][0]["external_id"] == "gallery-40"
+    assert len(result["top_rated"]) == 6
+    assert client.get(result["trending"][0]["poster_path"]).status_code == 200
+    item_id = detail(client, source, "gallery-40")["item"]["id"]
+    item = "/api/online/state/items/" + item_id
+    token = client.get(item).json()["scope_token"]
+    assert client.put(item + "/favorite", headers={"X-Online-State-Scope": token},
+                      json={"favorite": True}).status_code == 200
+    updated = client.get(path, params=params).json()
+    assert [card["external_id"] for card in updated["personalized"]] == [f"gallery-{i}" for i in range(2, 21, 2)]
+    assert not client.get("/api/fixture/metrics").json()["created_sessions"]
+
+
 @pytest.mark.parametrize("status", [502, 503, 504])
 def test_foreground_detail_recovers_one_transient_status_without_discovery_consuming_it(client, status):
     source = add_source(client)

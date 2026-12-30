@@ -19,6 +19,7 @@ class CatalogCapabilities(_Public):
     year_filter: bool = False
     search_filters: bool = False
     related: bool = False
+    recommendations: bool = False
 
 
 class CatalogSource(_Public):
@@ -50,6 +51,10 @@ class CatalogMetadata(_Public):
     area: str = ""
     language: str = ""
     subtitle: str = ""
+    douban_score: float | None = Field(default=None, gt=0, le=10)
+    source_score: float | None = Field(default=None, gt=0, le=10)
+    weekly_clicks: int | None = Field(default=None, gt=0, le=999_999_999_999)
+    total_clicks: int | None = Field(default=None, gt=0, le=999_999_999_999)
 
 
 class CatalogSearchItem(CatalogMetadata):
@@ -60,6 +65,21 @@ class CatalogSearchItem(CatalogMetadata):
     description: str = ""
     poster_path: str = ""
     poster_host_blocked: bool = False
+
+
+class RecommendedItem(CatalogSearchItem):
+    reason_label: str = Field(min_length=1, max_length=48)
+
+
+class CatalogRecommendations(_Public):
+    source: CatalogSource
+    configuration_token: str = Field(pattern=r"^[0-9a-f]{64}$")
+    status: Literal["ready", "deferred", "unsupported"]
+    partial: bool = False
+    sampled: int = Field(default=0, ge=0, le=300)
+    trending: list[RecommendedItem] = Field(default_factory=list, max_length=10)
+    personalized: list[RecommendedItem] = Field(default_factory=list, max_length=10)
+    top_rated: list[RecommendedItem] = Field(default_factory=list, max_length=10)
 
 
 class CatalogRelatedItem(CatalogSearchItem):

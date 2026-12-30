@@ -245,14 +245,16 @@ def test_list_and_detail_share_bounded_plain_metadata_without_changing_identitie
     row.update(type_id=31, type_id_1=30, vod_remarks="<b>更新至第2集</b>",
                vod_class="剧情/都市，剧情", vod_actor="<b>张三</b>,李四,张三,<script>secret</script>",
                vod_director="导演甲、导演乙", vod_area="中国大陆", vod_lang="国语",
-               vod_sub="<i>别名</i>", vod_total=999, vod_isend=1)
+               vod_sub="<i>别名</i>", vod_total=999, vod_isend=1,
+               vod_score="7.2", vod_douban_score=8.6, vod_hits=" 999999999999 ", vod_hits_week=9034)
     searched = environment.client.get("/api/online/catalog/search", params={
         "source_id": environment.source["id"], "q": "合成"})
     assert searched.status_code == 200
     item = searched.json()["items"][1]
     expected = {"category": "国产剧", "category_id": "31", "parent_category_id": "30",
                 "remarks": "更新至第2集", "genres": ["剧情", "都市"], "actors": ["张三", "李四"],
-                "directors": ["导演甲", "导演乙"], "area": "中国大陆", "language": "国语", "subtitle": "别名"}
+                "directors": ["导演甲", "导演乙"], "area": "中国大陆", "language": "国语", "subtitle": "别名",
+                "douban_score": 8.6, "source_score": 7.2, "weekly_clicks": 9034, "total_clicks": 999999999999}
     assert {key: item[key] for key in expected} == expected
     params = {"source_id": environment.source["id"], "external_id": "show-1"}
     first = environment.client.get("/api/online/catalog/detail", params=params).json()
@@ -263,6 +265,34 @@ def test_list_and_detail_share_bounded_plain_metadata_without_changing_identitie
     assert second["item"] == first["item"]
     assert second["lines"] == first["lines"]
     assert "cdn.example" not in str(second) and "vod_play_url" not in str(second)
+
+
+@pytest.mark.parametrize("invalid", [
+    None, False, True, "", "0", "-4", 0, -2, "NaN", "1e9", "12,000", "5分", [], {}, "9000000000000",
+    1000000000000, "13.1", "<b>7</b>", float("inf"), float("nan"),
+])
+def test_audience_metrics_reject_placeholders_malformed_and_out_of_range_fields(invalid):
+    metadata = maccms.metadata(dict(vod_douban_score=invalid, vod_score=invalid,
+                                    vod_hits=invalid, vod_hits_week=invalid, vod_total=500))
+    assert not {"douban_score", "source_score", "weekly_clicks", "total_clicks"}.intersection(metadata)
+
+
+def test_scores_keep_valid_values_without_rounding_for_ranking():
+    metadata = maccms.metadata(dict(vod_douban_score=" 6.99 ", vod_score="0.04"))
+    assert metadata["douban_score"] == 6.99
+    assert metadata["source_score"] == 0.04
+
+
+@pytest.mark.parametrize(("day", "week", "month", "total", "expected_week"), [
+    (8, 7, 30, 100, None), (1, 101, 12, 100, None), (1, 12, 8, 100, 12), (0, 12, 0, None, 12),
+    (1, "3.8", 10, 15, None), (None, 0, 0, 3, None),
+])
+def test_weekly_clicks_are_optional_and_independent_of_total_clicks(day, week, month, total, expected_week):
+    metadata = maccms.metadata(dict(vod_hits_day=day, vod_hits_week=week, vod_hits_month=month,
+                                    vod_hits=total, vod_score=" 6.0 "))
+    assert metadata.get("weekly_clicks") == expected_week
+    assert metadata.get("total_clicks") == total
+    assert metadata["source_score"] == 6.0 and "douban_score" not in metadata
 
 
 def test_bad_optional_metadata_does_not_hide_playable_entries(environment):

@@ -29,13 +29,16 @@
         <EmptyState v-else-if="!group.result.items.length" state="no-results" :text="group.result.empty" />
         <div v-else class="grid">
           <router-link v-for="item in group.result.items" :key="item.kind + ':' + (item.id || item.external_id)"
-            :to="detailTarget(item, group.id)" class="card" :aria-label="'查看 ' + item.title + ' 详情'">
+            :to="detailTarget(item, group.id)" class="card" :aria-label="'查看 ' + item.title + ' 详情'"
+            :aria-description="group.id === 'online' ? item.metrics.description : undefined">
             <div class="poster-wrap">
-              <OnlineArtwork v-if="group.id === 'online'" :path="item.poster_path" :title="item.title" />
+              <OnlineArtwork v-if="group.id === 'online'" :path="item.poster_path" :title="item.title" :hide-note="!!item.metrics.label" />
               <WallPoster v-else :src="posterUrl(item.poster_path)" :title="item.title" />
+              <OnlineMetrics v-if="group.id === 'online'" :metrics="item.metrics" part="badge" />
             </div>
             <div class="t">
               <span class="card-title" :title="item.title">{{ item.title }}</span>
+              <OnlineMetrics v-if="group.id === 'online'" :metrics="item.metrics" />
               <span class="card-meta">{{ [item.year, kindLabel(item)].filter(Boolean).join(' · ') }}</span>
             </div>
           </router-link>
@@ -63,6 +66,8 @@ import EmptyState from '../components/EmptyState.vue'
 import JzButton from '../components/JzButton.vue'
 import JzField from '../components/JzField.vue'
 import OnlineArtwork from '../components/OnlineArtwork.vue'
+import OnlineMetrics from '../components/OnlineMetrics.vue'
+import { onlineMetrics } from '../onlineMetrics.js'
 import WallPoster from '../components/WallPoster.vue'
 
 const LOCAL_PAGE_SIZE = 12
@@ -191,8 +196,10 @@ watch([query, sourceId, onlinePage, canReadOnline, viewingScope, sourcesReady, s
     online.value = result({ loading: true })
     try {
       const data = await onlineClient.search(id, q, page)
-      if (data) online.value = data.source.id === id ? result({ items: data.items, more: page < data.page_count && page < MAX_ONLINE_PAGE })
-        : result({ error: '视频源已变化，请重新搜索。' })
+      if (data) online.value = data.source.id === id ? result({
+        items: data.items.map(item => ({ ...item, metrics: onlineMetrics(item) })),
+        more: page < data.page_count && page < MAX_ONLINE_PAGE,
+      }) : result({ error: '视频源已变化，请重新搜索。' })
     } catch (error) { online.value = result({ error: onlineCatalogError(error) }) }
   }, { immediate: true })
 
@@ -220,7 +227,7 @@ onUnmounted(() => {
 .unified-search-groups .grid { grid-template-columns: repeat(auto-fill, minmax(min(var(--poster-min, 150px), 100%), 1fr)); }
 .unified-search-groups .card { color: inherit; text-decoration: none; }
 .unified-search-groups .poster-wrap { aspect-ratio: 2/3; }
-.unified-search-groups .poster-wrap > * { width: 100%; height: 100%; }
+.unified-search-groups .poster-wrap > :first-child { width: 100%; height: 100%; }
 .unified-search-groups .poster-wrap :deep(.online-poster > .artwork-placeholder) { height: 100%; }
 .unified-search-pagination { display: flex; justify-content: center; align-items: center; gap: var(--jz-gap-s); margin-top: var(--jz-gap-l); }
 @media (max-width: 700px) {

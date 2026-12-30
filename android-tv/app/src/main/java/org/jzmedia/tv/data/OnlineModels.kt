@@ -89,18 +89,21 @@ data class OnlineIdentity(val sourceId: String, val itemId: String, val kind: St
 data class OnlineSource(val id: String, val name: String, val provider: String,
                         val priority: Int = 100, val enabled: Boolean = true,
                         val browseSupported: Boolean = false, val yearFilterSupported: Boolean = false,
-                        val configurationToken: String = "", val searchFiltersSupported: Boolean = false) {
+                        val configurationToken: String = "", val searchFiltersSupported: Boolean = false,
+                        val recommendationsSupported: Boolean = false) {
     companion object {
         fun fromJson(value: JSONObject): OnlineSource {
             val capabilities = value.optionalObject("capabilities")
+            val configuration = value.catalogToken("configuration_token")
             return OnlineSource(checkedOnlineSource(value.string("id")), value.string("name", 128),
             value.string("provider").also { require(it in setOf("maccms", "open_catalog")) },
             if (value.has("priority")) value.integer("priority").also { require(it <= 1000) }.toInt() else 100,
             if (value.has("enabled")) value.boolean("enabled") else true,
             if (capabilities?.has("browse") == true) capabilities.boolean("browse") else false,
             if (capabilities?.has("year_filter") == true) capabilities.boolean("year_filter") else false,
-            value.catalogToken("configuration_token"),
-            if (capabilities?.has("search_filters") == true) capabilities.boolean("search_filters") else false)
+            configuration,
+            if (capabilities?.has("search_filters") == true) capabilities.boolean("search_filters") else false,
+            capabilities?.opt("recommendations") == true && configuration.isNotEmpty())
         }
     }
 }
@@ -108,15 +111,52 @@ data class OnlineSources(val enabled: Boolean, val items: List<OnlineSource>, va
     companion object { fun fromJson(value: JSONObject) = OnlineSources(value.boolean("enabled"), value.list("items", 1000).map(OnlineSource::fromJson),
         value.catalogToken("scope_token")) }
 }
+
+/** Source figures are optional. A bad field must not hide the rest of the catalogue. */
+data class OnlineMetrics(val doubanScore: Double? = null, val sourceScore: Double? = null,
+                         val weeklyClicks: Long? = null, val totalClicks: Long? = null) {
+    companion object {
+        fun fromJson(value: JSONObject): OnlineMetrics {
+            fun score(key: String) = (value.opt(key) as? Number)?.toDouble()?.takeIf { it > 0 && it <= 10 }
+            fun clicks(key: String): Long? {
+                val raw = value.opt(key)
+                if (raw !is Int && raw !is Long) return null
+                return (raw as Number).toLong().takeIf { it in 1L..999_999_999_999L }
+            }
+            val total = clicks("total_clicks")
+            return OnlineMetrics(score("douban_score"), score("source_score"),
+                clicks("weekly_clicks")?.takeIf { total == null || it <= total }, total)
+        }
+    }
+}
+
 data class OnlineSearchItem(val externalId: String, val title: String, val year: String,
                             val kind: String, val description: String, val posterPath: String? = null,
                             val category: String = "", val categoryId: String = "", val parentCategoryId: String = "",
-                            val remarks: String = "") {
+                            val remarks: String = "", val reasonLabel: String = "", val metrics: OnlineMetrics = OnlineMetrics()) {
     companion object { fun fromJson(value: JSONObject, sourceId: String? = null) = OnlineSearchItem(checkedOnlineCatalogExternal(value.string("external_id")),
         value.string("title", 512), value.string("year", 32), value.string("kind").also { require(it in setOf("movie", "tv", "unknown")) },
         value.string("description", 8192), value.artwork(sourceId),
         if (value.has("category")) value.string("category", 128) else "", value.catalogId("category_id"), value.catalogId("parent_category_id"),
-        if (value.has("remarks")) value.string("remarks", 512) else "") }
+        if (value.has("remarks")) value.string("remarks", 512) else "", metrics = OnlineMetrics.fromJson(value)) }
+}
+data class OnlineRecommendations(val source: OnlineSource, val configurationToken: String, val status: String,
+                                 val partial: Boolean, val sampled: Int, val trending: List<OnlineSearchItem>,
+                                 val personalized: List<OnlineSearchItem>, val topRated: List<OnlineSearchItem>) {
+    companion object {
+        fun fromJson(value: JSONObject): OnlineRecommendations {
+            val source = OnlineSource.fromJson(value.getJSONObject("source"))
+            val status = value.string("status", 16).also { require(it in setOf("ready", "deferred", "unsupported")) }
+            fun shelf(key: String) = value.list(key, if (status == "ready") 10 else 0).map {
+                OnlineSearchItem.fromJson(it, source.id).copy(reasonLabel = it.string("reason_label", 96).also { text ->
+                    require(text.isNotBlank())
+                })
+            }.also { rows -> require(rows.distinctBy { it.externalId }.size == rows.size) }
+            return OnlineRecommendations(source, checkedOnlineScope(value.string("configuration_token", 64)), status,
+                value.boolean("partial"), value.integer("sampled").also { require(it <= 300) }.toInt(),
+                shelf("trending"), shelf("personalized"), shelf("top_rated"))
+        }
+    }
 }
 data class OnlineCategory(val id: String, val name: String, val parentId: String = "") {
     companion object { fun fromJson(value: JSONObject) = OnlineCategory(checkedOnlineCatalogExternal(value.string("id")),
@@ -198,7 +238,7 @@ enum class OnlineEpisodeDirection(val offset: Int, val label: String) {
 }
 data class OnlineDetail(val source: OnlineSource, val item: OnlineCatalogItem, val description: String,
                        val year: String, val lines: List<OnlineLine>, val attribution: List<OnlineAttribution> = emptyList(),
-                       val posterPath: String? = null) {
+                       val posterPath: String? = null, val metrics: OnlineMetrics = OnlineMetrics()) {
     fun findEntry(identity: OnlineIdentity): OnlineEntry? = lines.firstOrNull { it.id == identity.lineId }
         ?.entries?.firstOrNull { it.supported && it.identity == identity }
     fun episodeDirections(identity: OnlineIdentity): Set<OnlineEpisodeDirection> =
@@ -222,7 +262,7 @@ data class OnlineDetail(val source: OnlineSource, val item: OnlineCatalogItem, v
         require(lines.flatMap { it.entries }.all { it.identity == null || it.identity.sourceId == source.id && it.identity.itemId == item.id })
         require(lines.all { line -> line.entries.all { it.identity == null || it.identity.lineId == line.id } })
         return OnlineDetail(source, item, value.string("description", 8192), value.string("year", 32), lines,
-            value.list("attribution", 32).map(OnlineAttribution::fromJson), value.artwork(source.id, item.id))
+            value.list("attribution", 32).map(OnlineAttribution::fromJson), value.artwork(source.id, item.id), OnlineMetrics.fromJson(value))
     } }
 }
 

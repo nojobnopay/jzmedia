@@ -113,6 +113,10 @@ test('online posters use only queued opaque leases and distinguish loading, deco
   assert.equal(ui.text().includes('合成海报'), true)
   assert.equal(ui.text().includes('暂无海报'), true)
   assert.match(ui.find(node => node.props['data-online-artwork-state'] === 'error').props['aria-label'], /海报暂时无法加载/)
+  props.hideNote = true
+  await flush()
+  assert.doesNotMatch(ui.text(), /暂无海报/)
+  assert.match(ui.find(node => node.props['data-online-artwork-state'] === 'error').props['aria-label'], /海报暂时无法加载/)
   assert.equal(calls.length, 1)
 })
 

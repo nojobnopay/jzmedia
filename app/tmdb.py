@@ -12,14 +12,21 @@ API_BASE = "https://api.themoviedb.org/3"
 logger = get_logger("tmdb")
 
 
-def _client() -> httpx.Client:
+def _client_options() -> dict:
     headers = {"accept": "application/json"}
     read_token = config.effective_tmdb_read_token()
     if read_token:
         headers["Authorization"] = f"Bearer {read_token}"
     proxy = config.effective_tmdb_proxy() or None
-    return httpx.Client(base_url=API_BASE, headers=headers, timeout=20.0,
-                        proxy=proxy)
+    return {"base_url": API_BASE, "headers": headers, "timeout": 20.0, "proxy": proxy}
+
+
+def _client() -> httpx.Client:
+    return httpx.Client(**_client_options())
+
+
+def _async_client() -> httpx.AsyncClient:
+    return httpx.AsyncClient(**_client_options())
 
 
 _RETRY_STATUS = {429, 500, 502, 503, 504}

@@ -29,7 +29,8 @@ export function onlineBrowseScope(token, viewing = {}) {
 
 function displayed(response) {
   const fields = ['external_id', 'title', 'kind', 'year', 'description', 'poster_path', 'poster_host_blocked', 'category', 'category_id',
-    'parent_category_id', 'remarks', 'genres', 'actors', 'directors', 'area', 'language', 'subtitle']
+    'parent_category_id', 'remarks', 'genres', 'actors', 'directors', 'area', 'language', 'subtitle',
+    'douban_score', 'source_score', 'weekly_clicks', 'total_clicks']
   return JSON.stringify({ items: response.items.map(item => Object.fromEntries(fields
     .filter(field => item[field] !== undefined).map(field => [field, item[field]]))),
     page: response.page, page_count: response.page_count, total: response.total,

@@ -177,6 +177,13 @@ async def browse(request: Request, source_id: SourceId,
                        deadline_seconds=catalog.BACKGROUND_REFRESH_SECONDS if priority else 30)
 
 
+@router.get("/recommendations", response_model=catalog_models.CatalogRecommendations)
+async def recommendations(request: Request, source_id: SourceId):
+    from ..online import picks
+    _query(request, {"source_id"})
+    return await _read(request, picks.read, source_id, deadline_seconds=catalog.BACKGROUND_REFRESH_SECONDS)
+
+
 @router.get("/related", response_model=catalog_models.CatalogRelated)
 async def related(request: Request, source_id: SourceId,
                   external_id: str = Query(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")):

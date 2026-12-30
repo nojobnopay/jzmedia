@@ -2612,12 +2612,12 @@
     {
       "file": "screenshots/online-browse.webp",
       "page": "user-guide/watch-online.md",
-      "scene": "在线视频源、分类、年份和海报墙",
-      "verified_at": "2026-12-18",
-      "app_version": "0.46.2",
-      "source_commit": "3bd056bd7c1ce60211f02b74e2b937a00ed934e8",
+      "scene": "在线浏览与推荐片单的评分和点击量",
+      "verified_at": "2026-12-30",
+      "app_version": "0.51.0",
+      "source_commit": "61acd63f9c693d6f5f2a8bf9363c4c8135ebc851",
       "source_state": "当前工作区；前端源码及演示数据摘要见下",
-      "source_sha256": "935f532101ee7da4299590eab827ede09638f4314871a729796f9ce20fcc9ecc",
+      "source_sha256": "f6bb374636b395c281b9f66e0d87ef4857ba44adabff5d94f91847c11be42c03",
       "source_digest_scope": [
         "frontend/src/**/*"
       ],
@@ -2629,20 +2629,20 @@
       },
       "recording_script": "node scripts/smoke_online_ui.mjs --capture-docs",
       "fixtures": "scripts/smoke_online_ui.mjs + scripts/fixtures/uiReviewData.mjs + design/demo-artwork/",
-      "fixture_sha256": "e181efccfad01c99c4bef34c014b19e7a87e781ebc5575f525da3ecae4d096ce",
+      "fixture_sha256": "8f85826ff82b4bf605d3b340870d02586b856cd7835f6fecaad960796f09151f",
       "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
-      "bytes": 195456,
-      "sha256": "89eabfe92ecdb5420ef8d5639d4e34f9f62f26ab3ed7c173880d75e4b5b44771"
+      "bytes": 172750,
+      "sha256": "4fff9411eb0877c80795e0dbec3010b91db25d9bb6f1de8bd0a17659f8ed6cd5"
     },
     {
       "file": "screenshots/online-mobile.webp",
       "page": "user-guide/watch-online.md",
-      "scene": "手机宽度下的在线视频浏览",
-      "verified_at": "2026-12-18",
-      "app_version": "0.46.2",
-      "source_commit": "3bd056bd7c1ce60211f02b74e2b937a00ed934e8",
+      "scene": "手机浏览在线推荐片单的评分、点击量和周榜名次",
+      "verified_at": "2026-12-30",
+      "app_version": "0.51.0",
+      "source_commit": "61acd63f9c693d6f5f2a8bf9363c4c8135ebc851",
       "source_state": "当前工作区；前端源码及演示数据摘要见下",
-      "source_sha256": "935f532101ee7da4299590eab827ede09638f4314871a729796f9ce20fcc9ecc",
+      "source_sha256": "f6bb374636b395c281b9f66e0d87ef4857ba44adabff5d94f91847c11be42c03",
       "source_digest_scope": [
         "frontend/src/**/*"
       ],
@@ -2654,10 +2654,10 @@
       },
       "recording_script": "node scripts/smoke_online_ui.mjs --capture-docs",
       "fixtures": "scripts/smoke_online_ui.mjs + scripts/fixtures/uiReviewData.mjs + design/demo-artwork/",
-      "fixture_sha256": "e181efccfad01c99c4bef34c014b19e7a87e781ebc5575f525da3ecae4d096ce",
+      "fixture_sha256": "8f85826ff82b4bf605d3b340870d02586b856cd7835f6fecaad960796f09151f",
       "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
-      "bytes": 54492,
-      "sha256": "6db91325f959b463f73bf082f692bb2d895ead3ca3bed2ea1dcd0f5683281512"
+      "bytes": 56658,
+      "sha256": "d8dffb3650d3d7f07044c85949f29c43a4a475b1a84e98730714f515cc589008"
     },
     {
       "file": "screenshots/online-records.webp",
@@ -2687,12 +2687,12 @@
     {
       "file": "screenshots/online-detail.webp",
       "page": "user-guide/watch-online.md",
-      "scene": "在线详情的续播、线路与分集",
-      "verified_at": "2026-12-18",
-      "app_version": "0.46.2",
-      "source_commit": "3bd056bd7c1ce60211f02b74e2b937a00ed934e8",
+      "scene": "在线详情的评分、点击量、续播、线路与分集",
+      "verified_at": "2026-12-30",
+      "app_version": "0.51.0",
+      "source_commit": "61acd63f9c693d6f5f2a8bf9363c4c8135ebc851",
       "source_state": "当前工作区；前端源码及演示数据摘要见下",
-      "source_sha256": "935f532101ee7da4299590eab827ede09638f4314871a729796f9ce20fcc9ecc",
+      "source_sha256": "f6bb374636b395c281b9f66e0d87ef4857ba44adabff5d94f91847c11be42c03",
       "source_digest_scope": [
         "frontend/src/**/*"
       ],
@@ -2704,20 +2704,20 @@
       },
       "recording_script": "node scripts/smoke_online_ui.mjs --capture-docs",
       "fixtures": "scripts/smoke_online_ui.mjs + scripts/fixtures/uiReviewData.mjs + design/demo-artwork/",
-      "fixture_sha256": "e181efccfad01c99c4bef34c014b19e7a87e781ebc5575f525da3ecae4d096ce",
+      "fixture_sha256": "8f85826ff82b4bf605d3b340870d02586b856cd7835f6fecaad960796f09151f",
       "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
-      "bytes": 80550,
-      "sha256": "bff66acdf34cd6523bfd1f50723cd0696eb709c86d83f74465f2a80e735b8401"
+      "bytes": 81206,
+      "sha256": "558801d9c15d399baf70b55c5b6d230f1165e6da60926712145e9685701cdebc"
     },
     {
       "file": "screenshots/online-episodes.webp",
       "page": "user-guide/watch-online.md",
       "scene": "长剧集范围、排序与上次观看定位",
-      "verified_at": "2026-12-18",
-      "app_version": "0.46.2",
-      "source_commit": "3bd056bd7c1ce60211f02b74e2b937a00ed934e8",
+      "verified_at": "2026-12-30",
+      "app_version": "0.51.0",
+      "source_commit": "61acd63f9c693d6f5f2a8bf9363c4c8135ebc851",
       "source_state": "当前工作区；前端源码及演示数据摘要见下",
-      "source_sha256": "935f532101ee7da4299590eab827ede09638f4314871a729796f9ce20fcc9ecc",
+      "source_sha256": "f6bb374636b395c281b9f66e0d87ef4857ba44adabff5d94f91847c11be42c03",
       "source_digest_scope": [
         "frontend/src/**/*"
       ],
@@ -2729,20 +2729,20 @@
       },
       "recording_script": "node scripts/smoke_online_ui.mjs --capture-docs",
       "fixtures": "scripts/smoke_online_ui.mjs + scripts/fixtures/uiReviewData.mjs + design/demo-artwork/",
-      "fixture_sha256": "e181efccfad01c99c4bef34c014b19e7a87e781ebc5575f525da3ecae4d096ce",
+      "fixture_sha256": "8f85826ff82b4bf605d3b340870d02586b856cd7835f6fecaad960796f09151f",
       "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
-      "bytes": 74230,
-      "sha256": "8e4a5116e9698289849aef2b7bd4274a1ee2f2c123bf68bcd9d42e52586267cc"
+      "bytes": 84340,
+      "sha256": "477dfda7ca1c735dfc37bfba8ee56e615a93daef63a8270b3dd900e614377349"
     },
     {
       "file": "screenshots/online-hosts.webp",
       "page": "user-guide/watch-online.md",
       "scene": "媒体主机检查与确认对话框",
-      "verified_at": "2026-12-18",
-      "app_version": "0.46.2",
-      "source_commit": "3bd056bd7c1ce60211f02b74e2b937a00ed934e8",
+      "verified_at": "2026-12-30",
+      "app_version": "0.51.0",
+      "source_commit": "61acd63f9c693d6f5f2a8bf9363c4c8135ebc851",
       "source_state": "当前工作区；前端源码及演示数据摘要见下",
-      "source_sha256": "935f532101ee7da4299590eab827ede09638f4314871a729796f9ce20fcc9ecc",
+      "source_sha256": "f6bb374636b395c281b9f66e0d87ef4857ba44adabff5d94f91847c11be42c03",
       "source_digest_scope": [
         "frontend/src/**/*"
       ],
@@ -2754,10 +2754,10 @@
       },
       "recording_script": "node scripts/smoke_online_ui.mjs --capture-docs",
       "fixtures": "scripts/smoke_online_ui.mjs + scripts/fixtures/uiReviewData.mjs + design/demo-artwork/",
-      "fixture_sha256": "e181efccfad01c99c4bef34c014b19e7a87e781ebc5575f525da3ecae4d096ce",
+      "fixture_sha256": "8f85826ff82b4bf605d3b340870d02586b856cd7835f6fecaad960796f09151f",
       "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
-      "bytes": 77136,
-      "sha256": "f2df3e5a890044ec720780c480200b20a7c9f0483c3c00c8ffaa173bf64bb914"
+      "bytes": 77156,
+      "sha256": "5865ae551e3a958d375da14c96eed7cbdda07b7e7e4dc6d3ef0b5197c5a33c8d"
     },
     {
       "file": "screenshots/online-sources.webp",

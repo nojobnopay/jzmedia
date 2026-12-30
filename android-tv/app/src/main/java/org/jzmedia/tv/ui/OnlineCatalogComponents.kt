@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,16 +22,62 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import org.jzmedia.tv.data.JzApi
 import org.jzmedia.tv.data.OnlineLibraryEntry
+import org.jzmedia.tv.data.OnlineMetrics
 import org.jzmedia.tv.data.OnlineSearchItem
 import org.jzmedia.tv.playback.playbackTime
 import org.jzmedia.tv.ui.generated.DesignTokens
+import java.util.Locale
+
+private fun clickCount(count: Long, compact: Boolean): String {
+    if (!compact || count < 1_000_000L) return String.format(Locale.ROOT, "%,d", count)
+    val (unit, divisor) = if (count >= 100_000_000L) "亿" to 100_000_000.0 else "万" to 10_000.0
+    return String.format(Locale.ROOT, "%.1f", count / divisor).removeSuffix(".0") + unit
+}
+
+internal fun onlineMetricLabels(metrics: OnlineMetrics, compact: Boolean): List<String> = buildList {
+    (metrics.doubanScore ?: metrics.sourceScore)?.let { score ->
+        val label = if (metrics.doubanScore != null) "豆瓣" else "站评"
+        val number = if (score < .05) "<0.1" else String.format(Locale.ROOT, "%.1f", score)
+        add("$label $number")
+    }
+    metrics.weeklyClicks?.let { add("周点击 ${clickCount(it, compact)}") }
+    metrics.totalClicks?.let { add("总点击 ${clickCount(it, compact)}") }
+}
+
+internal fun onlineMetricSummary(metrics: OnlineMetrics, cached: Boolean): String {
+    val labels = onlineMetricLabels(metrics, compact = false)
+    if (labels.isEmpty()) return ""
+    return labels.joinToString(" · ", prefix = if (cached) "缓存时的片源数据 · " else "片源数据 · ")
+}
+
+internal fun onlineCatalogCaption(item: OnlineSearchItem): String {
+    val reason = item.reasonLabel
+    val repeated = reason == "片源周点击靠前" && item.metrics.weeklyClicks != null ||
+        reason == "片源总点击靠前" && item.metrics.totalClicks != null ||
+        reason.startsWith("片源标注豆瓣 ") && item.metrics.doubanScore != null
+    if (reason.isNotBlank() && !repeated) return reason
+    return listOf(item.year, item.category).filter(String::isNotBlank).joinToString(" · ")
+}
 
 @Composable
 internal fun OnlineCatalogCard(api: JzApi, item: OnlineSearchItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val caption = listOf(item.year, item.category).filter(String::isNotBlank).joinToString(" · ")
-    PosterWallCard(item.title, caption, onClick, modifier) {
+    val labels = remember(item.metrics) { onlineMetricLabels(item.metrics, compact = true) }
+    PosterWallCard(item.title, onlineCatalogCaption(item), onClick, modifier) {
         Poster(api, item.posterPath.orEmpty(), item.title, Modifier.fillMaxSize(), showPlaceholderLabel = false)
-        PosterBottomLabel(item.remarks)
+        if (labels.isEmpty()) PosterBottomLabel(item.remarks)
+        else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.End) {
+            // Reserve the bottom label first, including when the TV uses a larger font.
+            Box(Modifier.weight(1f)) {
+                Column(Modifier.padding(4.dp).background(DesignTokens.Background.copy(alpha = .90f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 5.dp, vertical = 3.dp), horizontalAlignment = Alignment.End) {
+                    labels.forEach { label ->
+                        Text(label, color = DesignTokens.TextStrong, style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            Box { PosterBottomLabel(item.remarks) }
+        }
     }
 }
 

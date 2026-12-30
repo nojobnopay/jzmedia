@@ -337,6 +337,52 @@ async function discovery() {
       passed({ case: phase.name, geometry, images, actualSourceCategoryApplied: true })
     } finally { await closeContext(context) }
   }
+  phase = { name: 'discovery-recommendations', expectedHttp: false }
+  const { context, page } = await newPage(390)
+  try {
+    await scenario(page, { gallery: true, recommendations: true })
+    const before = await metrics()
+    await selectSource(page)
+    const shelf = page.locator('[data-online-recommendations]')
+    const personal = shelf.locator('[data-online-recommendation-group="personalized"]')
+    const hot = shelf.locator('[data-online-recommendation="gallery-40"]')
+    await hot.waitFor()
+    async function checkMetrics(root, scoreType, score, weekly, total) {
+      assert.equal(await root.locator('[data-online-score="' + scoreType + '"]').innerText(), score)
+      assert.equal(await root.locator('[data-online-weekly-clicks]').innerText(), weekly)
+      assert.equal(await root.locator('[data-online-total-clicks]').innerText(), total)
+    }
+    const featured = shelf.locator('.online-result:has([data-online-recommendation="gallery-40"])')
+    await checkMetrics(featured, 'source', '站评 7.4', '周点击 400', '总点击 4,000')
+    const regular = page.locator('.online-result').filter({ has: page.locator('[data-online-result="gallery-18"]') })
+    await checkMetrics(regular, 'douban', '豆瓣 8.6', '周点击 180', '总点击 1,800')
+    assert.equal(await personal.count(), 0)
+    assert.equal(await page.locator('[data-online-result="gallery-40"]').count(), 0,
+      'Discovery can recommend a film outside the current browse page')
+    const listed = await metrics()
+    assert.equal(listed.catalog_rows.online_items, before.catalog_rows.online_items)
+    assert.equal(listed.origin_calls.slice(before.origin_calls.length).some(call => call.kind === 'api' && call.external_id),
+      false, 'Visible metrics come from lists without fetching individual details')
+    await hot.click()
+    await checkMetrics(page.locator('[data-online-detail-heading]'), 'source', '站评 7.4', '周点击 400', '总点击 4,000')
+    const favorite = page.locator('[data-online-detail] [data-online-favorite]:enabled')
+    await favorite.click()
+    await favorite.filter({ hasText: '取消收藏' }).waitFor()
+    await returned(page)
+    await personal.click()
+    await shelf.locator('[data-online-recommendation="gallery-2"]').waitFor()
+    assert.equal(await hot.count(), 0, 'A favorite is not a new suggestion')
+    assert.equal(await shelf.locator('[data-online-recommendation]').count(), 10)
+    await shelf.locator('[data-online-recommendation-group="top_rated"]').click()
+    await shelf.getByText('豆瓣 8.6', { exact: true }).first().waitFor()
+    assert.equal(await shelf.getByText('片源标注豆瓣 8.6').count(), 0, 'Score only appears once on a card')
+    assert.equal(await shelf.locator('[data-online-recommendation]').count(), 6)
+    assert.equal((await metrics()).created_sessions.length, before.created_sessions.length)
+    passed({ case: phase.name, crossPage: true, favoriteChangesPicks: true, numericCardMetrics: true, noPlayback: true })
+  } finally {
+    await scenario(page, { gallery: false, recommendations: false })
+    await closeContext(context)
+  }
   await backendChildren('after-discovery')
 }
 async function yearControl(page) {

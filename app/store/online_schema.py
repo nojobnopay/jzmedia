@@ -1,4 +1,10 @@
-"""Independent online catalogue DDL, shared by fresh databases and migration 32."""
+"""Online catalogue identities and their locally matched recommendation traits."""
+
+
+ITEM_TRAITS_DDL = """CREATE TABLE IF NOT EXISTS online_item_traits (
+  item_id TEXT PRIMARY KEY REFERENCES online_items(id) ON DELETE CASCADE,
+  traits TEXT NOT NULL CHECK(json_valid(traits) AND json_type(traits)='object' AND length(traits)<=8192)
+)"""
 
 
 ONLINE_SCHEMA_STATEMENTS = (

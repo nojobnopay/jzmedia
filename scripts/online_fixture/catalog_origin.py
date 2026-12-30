@@ -126,6 +126,7 @@ class FixtureOrigin:
         self.reverse_lines = False
         self.media_alias = False
         self.gallery = False
+        self.recommendations = False
         self.taxonomy = False
         self.taxonomy_unavailable = False
         self.catalogue_version = 0
@@ -537,6 +538,9 @@ class FixtureOrigin:
         if gallery:
             return [{"vod_id": f"gallery-{number}", "vod_name": f"合成海报 {number:02d}",
                      "type_id": "1", "type_name": "电影", "vod_year": "2026",
+                     "vod_class": "冒险" if number % 2 else "悬疑", "vod_hits": str(number * 100),
+                     "vod_hits_week": number * 10, "vod_score": "7.4",
+                     "vod_douban_score": "8.6" if number % 6 == 0 else "0.0",
                      "vod_pic": f"{self.base_url}/files/poster.png?gallery={number}",
                      "vod_content": "有界加载与返回位置隔离用例。",
                      "vod_play_from": movie_from, "vod_play_url": movie_url} for number in range(1, 41)]

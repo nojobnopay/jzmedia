@@ -52,6 +52,26 @@ function sourceId(value) {
   return value
 }
 
+function recommendationsResponse(value, source) {
+  const validGroup = items => Array.isArray(items) && items.length <= 10
+    && items.every(item => exactMatch(/^[A-Za-z0-9_-]{1,128}$/, item?.external_id)
+      && typeof item.title === 'string' && item.title.trim()
+      && typeof item.reason_label === 'string' && item.reason_label.trim() && [...item.reason_label].length <= 48)
+    && new Set(items.map(item => item.external_id)).size === items.length
+  if (value?.source?.id !== source || !exactMatch(/^[0-9a-f]{64}$/, value.configuration_token)
+    || !['ready', 'deferred', 'unsupported'].includes(value.status)
+    || value.status === 'ready' && (!Number.isSafeInteger(value.sampled) || value.sampled < 0 || value.sampled > 300
+      || typeof value.partial !== 'boolean' || ![value.trending, value.personalized, value.top_rated].every(validGroup))) {
+    throw Object.assign(new Error('在线推荐响应无效'), { code: 'invalid_provider_response' })
+  }
+  return value
+}
+
+export function catalogScopeChanged(problem) {
+  return ['online_source_changed', 'online_source_disabled', 'online_source_not_found', 'online_access_revoked',
+    'online_children_unavailable', 'viewing_session_invalid', 'viewing_session_required', 'viewing_locked'].includes(problem?.code)
+}
+
 export function onlineCatalogError(problem) {
   return ({
     online_cache_not_ready: '本地缓存已删除或尚未完成，请返回本地缓存核对后重试。',
@@ -119,6 +139,11 @@ export function createOnlineCatalogClient({ request = api } = {}) {
   function cancel() { generation++; pending?.abort(); pending = null }
   return {
     sources: () => run('/api/online/catalog/sources'),
+    recommendations(source) {
+      const expected = sourceId(source)
+      return run('/api/online/catalog/recommendations?' + new URLSearchParams({ source_id: expected }), { timeout: 15000 })
+        .then(value => value && recommendationsResponse(value, expected))
+    },
     browse(source, page = 1, category = '', year = '') {
       if (!Number.isInteger(page) || page < 1 || page > 1000
         || category && (typeof category !== 'string' || /^[A-Za-z0-9_-]{1,128}$/.exec(category)?.[0] !== category)

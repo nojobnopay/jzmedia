@@ -39,7 +39,7 @@ import org.jzmedia.tv.data.OnlineSource
 import org.jzmedia.tv.ui.generated.DesignTokens
 
 @Composable
-private fun OnlineActionRow(content: @Composable RowScope.() -> Unit) {
+internal fun OnlineActionRow(content: @Composable RowScope.() -> Unit) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(6.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
@@ -48,20 +48,22 @@ private fun OnlineActionRow(content: @Composable RowScope.() -> Unit) {
 }
 
 // Keep left/right within each centered row, even when posters span the full width below.
-private fun Modifier.rowEdge(first: Boolean = false, last: Boolean = false) = focusProperties {
+internal fun Modifier.rowEdge(first: Boolean = false, last: Boolean = false) = focusProperties {
     if (first) left = FocusRequester.Cancel
     if (last) right = FocusRequester.Cancel
 }
 
 /** The catalogue only mounts buttons. Editing starts in a separate window after explicit confirmation. */
 @Composable
-internal fun OnlineBrowseToolbar(section: String, searchingTitle: Boolean, sourceEnabled: Boolean,
+internal fun OnlineBrowseToolbar(section: String, searchingTitle: Boolean, sourceEnabled: Boolean, recommendations: Boolean,
                                  onSection: (String) -> Unit, onSearch: () -> Unit, onMore: () -> Unit,
                                  focus: (String) -> Modifier) {
     OnlineActionRow {
         TvAction("搜索", onSearch, focus("online:search").rowEdge(first = true), enabled = sourceEnabled, icon = "search",
             selected = section == "search" && searchingTitle)
         TvAction("浏览", { onSection("search") }, focus("online:tab:search"), selected = section == "search" && !searchingTitle)
+        if (recommendations) TvAction("推荐", { onSection("recommendations") }, focus("online:tab:recommendations"),
+            selected = section == "recommendations")
         TvAction("本地缓存", { onSection("cache") }, focus("online:tab:cache"), selected = section == "cache")
         TvAction("继续观看", { onSection("continue") }, focus("online:tab:continue"), selected = section == "continue")
         val current = onlineLibrarySections.firstOrNull { it.first == section }

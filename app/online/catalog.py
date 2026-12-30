@@ -196,6 +196,7 @@ def _public_source(source):
 
 
 def sources(access):
+    from .picks import supports_recommendations
     from .related import supports_related
 
     service._current_access(access)
@@ -225,6 +226,7 @@ def sources(access):
                        "capabilities": {"search": True, "episodes": source["provider"] == "maccms", "refresh": True,
                                         "year_filter": maccms.supports_year_filter(source),
                                         "search_filters": maccms.supports_search_filters(source),
+                                        "recommendations": supports_recommendations(source),
                                         "related": supports_related(source)}})
     service._current_access(access)
     if not online_store.get_online_settings()["enabled"]:
@@ -396,7 +398,8 @@ def _persist(source, detail, *, selected_entry=None):
             episodes.append({"external_id": maccms.episode_external_id(line.name, entry.label),
                              "title": entry.label, "season": None, "episode": None,
                              "sort_order": sort_order})
-    return online_store.save_online_catalog(source["id"], detail.external_id, detail.kind, detail.title, episodes)
+    return online_store.save_online_catalog(source["id"], detail.external_id, detail.kind, detail.title, episodes,
+                                            metadata=detail.metadata)
 
 
 def _public_detail(source, detail, saved, configuration=None):

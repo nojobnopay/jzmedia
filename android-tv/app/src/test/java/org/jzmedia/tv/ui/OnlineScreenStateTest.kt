@@ -8,6 +8,7 @@ import org.jzmedia.tv.data.OnlineIdentity
 import org.jzmedia.tv.data.OnlineItemState
 import org.jzmedia.tv.data.OnlineLine
 import org.jzmedia.tv.data.OnlineProgress
+import org.jzmedia.tv.data.OnlineRecommendations
 import org.jzmedia.tv.data.OnlineSearchItem
 import org.jzmedia.tv.data.OnlineSearchPage
 import org.jzmedia.tv.data.OnlineSearchSession
@@ -39,6 +40,234 @@ class OnlineScreenStateTest {
         assertNull(page.takeTitleSearch())
         page.acceptSources(OnlineSources(true, listOf(source)))
         assertNull(page.takeTitleSearch())
+    }
+
+    @Test fun onlyAutomaticSelectionFallsBackToTheFirstNonemptyShelf() {
+        val rows = listOf(OnlineSearchItem("top", "合成影片", "", "movie", ""))
+        val rated = OnlineRecommendations(source, "a".repeat(64), "ready", false, 50,
+            emptyList(), emptyList(), rows)
+        val page = OnlineScreenState()
+        page.acceptRecommendations(rated)
+        assertEquals(OnlineShelf.TopRated, page.shelf)
+        page.resetRecommendations()
+        page.acceptRecommendations(rated.copy(personalized = rows))
+        assertEquals(OnlineShelf.Personalized, page.shelf)
+        page.resetRecommendations(keepShelf = true)
+        page.acceptRecommendations(rated)
+        assertEquals(OnlineShelf.TopRated, page.shelf)
+        page.chooseShelf(OnlineShelf.Trending)
+        page.resetRecommendations(keepShelf = true)
+        page.acceptRecommendations(rated)
+        assertEquals(OnlineShelf.Trending, page.shelf)
+        assertTrue(page.shelf.summary(rated).contains("暂无热度"))
+        page.resetRecommendations()
+        page.chooseShelf(OnlineShelf.Personalized)
+        page.acceptRecommendations(rated)
+        assertEquals(OnlineShelf.Personalized, page.shelf)
+        page.resetRecommendations()
+        page.acceptRecommendations(rated.copy(topRated = emptyList()))
+        assertEquals(OnlineShelf.Trending, page.shelf)
+    }
+
+    @Test fun recommendationsKeepSeparateShelfPositionsAndRestoreTheRightPosterAfterDetail() {
+        val active = source.copy(browseSupported = true, recommendationsSupported = true, configurationToken = "a".repeat(64))
+        val rows = List(10) { OnlineSearchItem("pick$it", "合成影片$it", "", "movie", "") }
+        val page = OnlineScreenState().apply {
+            acceptSources(OnlineSources(true, listOf(active), "b".repeat(64)))
+            loadedSelection = OnlineCatalogSelection(active.id, "上次搜索", categoryId = "drama")
+            results = OnlineSearchPage(active, rows.take(1), 1, 1, 1)
+            section = "recommendations"
+            resultColumns = 4
+            acceptRecommendations(OnlineRecommendations(active, active.configurationToken, "ready", false, 88,
+                rows, emptyList(), rows.reversed()))
+        }
+        val focus = "online:pick:pick8"
+        assertEquals(4, onlineFocusItemIndex(page, focus))
+        assertEquals(1, onlineFocusItemIndex(page, "online:source-button"))
+        assertEquals(1, onlineFocusItemIndex(page, "online:shelf:Trending"))
+        val saved = OnlinePagePosition(2, 5, focus)
+        page.savePosition(page.contentKey, saved)
+        page.detailExternalId = "pick8"
+        page.detailExternalId = ""
+        assertEquals(saved, page.position(page.contentKey))
+        page.chooseShelf(OnlineShelf.TopRated)
+        assertEquals("", page.position(page.contentKey).focus)
+        assertEquals(2, onlineFocusItemIndex(page, focus))
+        page.detailExternalId = "pick8"
+        page.detailExternalId = ""
+        assertEquals(OnlineShelf.TopRated, page.shelf)
+        page.chooseShelf(OnlineShelf.Personalized)
+        assertNull(onlineFocusItemIndex(page, focus))
+        assertTrue(page.shelf.summary(page.recommendations!!).contains("收藏"))
+        assertTrue(page.shelf.summary(page.recommendations!!.copy(status = "deferred")).contains("稍后"))
+        assertTrue(page.shelf.summary(page.recommendations!!.copy(status = "unsupported")).contains("不支持"))
+        assertTrue(page.shelf.summary(page.recommendations!!.copy(partial = true)).contains("部分"))
+        page.resetRecommendations()
+        assertNull(page.recommendations)
+        assertEquals("上次搜索", page.loadedSelection!!.query)
+        assertEquals("pick0", page.results!!.items.single().externalId)
+    }
+
+    @Test fun favoriteChangesKeepTheShelfAndRestoreANearbyPosterWhenTheOldOneDisappears() {
+        val rows = List(5) { OnlineSearchItem("pick$it", "合成影片$it", "", "movie", "") }
+        val picks = OnlineRecommendations(source, "a".repeat(64), "ready", false, 5, emptyList(), rows, emptyList())
+        val focus = "online:pick:pick3"
+        val page = OnlineScreenState().apply {
+            section = "recommendations"
+            acceptRecommendations(picks)
+            savePosition(contentKey, OnlinePagePosition(focus = focus))
+            detailExternalId = "pick3"
+        }
+        val request = page.recommendationRequest
+        page.recommendationInputsChanged()
+        assertNull(page.recommendations)
+        assertNotEquals(request, page.recommendationRequest)
+        assertTrue(page.showingDetail)
+        page.detailExternalId = ""
+        page.acceptRecommendations(picks.copy(personalized = rows.filterNot { it.externalId == "pick3" }))
+        assertEquals(OnlineShelf.Personalized, page.shelf)
+        assertEquals("online:pick:pick4", page.recommendationFocusTarget(focus))
+        page.acceptRecommendations(picks.copy(personalized = rows.take(2)))
+        assertEquals("online:pick:pick1", page.recommendationFocusTarget(focus))
+        page.acceptRecommendations(picks.copy(personalized = rows.reversed()))
+        assertEquals(focus, page.recommendationFocusTarget(focus))
+        page.recommendationInputsChanged()
+        page.acceptRecommendations(picks.copy(trending = rows, personalized = emptyList()))
+        assertEquals(OnlineShelf.Personalized, page.shelf)
+        assertEquals("online:shelf:Personalized", page.recommendationFocusTarget(focus))
+        page.recommendationInputsChanged()
+        page.recommendationFailed(ApiException(503, "", "provider_timeout"))
+        assertEquals("online:refresh-recommendations", page.recommendationFocusTarget(focus))
+        assertEquals("online:source-button", page.recommendationFocusTarget("online:source-button"))
+        page.sourcesError = "读取失败"
+        assertEquals("online:retry-sources", page.recommendationFocusTarget(focus))
+    }
+
+    @Test fun playbackReturnRefreshesSuggestionsOnceWhilePlainDetailReturnKeepsTheSnapshot() {
+        val rows = listOf(OnlineSearchItem("pick", "合成影片", "", "movie", ""))
+        val picks = OnlineRecommendations(source, "a".repeat(64), "ready", false, 1, rows, rows, emptyList())
+        val page = OnlineScreenState().apply {
+            section = "recommendations"
+            observeRefresh(7)
+            chooseShelf(OnlineShelf.Personalized)
+            acceptRecommendations(picks)
+        }
+        val request = page.recommendationRequest
+        page.detailExternalId = "pick"
+        page.detailExternalId = ""
+        page.observeRefresh(7)
+        assertSame(picks, page.recommendations)
+        assertEquals(request, page.recommendationRequest)
+        page.detailExternalId = "pick"
+        page.detach(page.attach())
+        page.attach()
+        page.observeRefresh(8)
+        assertTrue(page.showingDetail)
+        assertEquals(OnlineShelf.Personalized, page.shelf)
+        assertNull(page.recommendations)
+        assertEquals(request + 1, page.recommendationRequest)
+        page.detailExternalId = ""
+        page.acceptRecommendations(picks)
+        page.observeRefresh(8)
+        assertSame(picks, page.recommendations)
+        assertEquals(request + 1, page.recommendationRequest)
+    }
+
+    @Test fun recommendationsAreDroppedAfterAnySourceScopeOrCapabilityChange() {
+        val active = source.copy(recommendationsSupported = true, configurationToken = "a".repeat(64))
+        val initial = OnlineSources(true, listOf(active), "b".repeat(64))
+        listOf(initial.copy(scopeToken = "c".repeat(64)), initial.copy(enabled = false),
+            initial.copy(items = listOf(active.copy(configurationToken = "d".repeat(64)))),
+            initial.copy(items = listOf(active.copy(recommendationsSupported = false)))).forEach { changed ->
+            val state = OnlineScreenState()
+            state.acceptSources(initial)
+            state.section = "recommendations"
+            state.acceptRecommendations(OnlineRecommendations(active, active.configurationToken, "ready", false, 1,
+                emptyList(), listOf(OnlineSearchItem("1", "合成影片", "", "movie", "")), emptyList()))
+            val request = state.recommendationRequest
+            assertFalse(state.acceptSources(initial))
+            assertNotNull(state.recommendations)
+            assertTrue(state.acceptSources(changed))
+            assertNull(state.recommendations)
+            assertNotEquals(request, state.recommendationRequest)
+            if (!changed.enabled || !changed.items.single().recommendationsSupported) assertEquals("search", state.section)
+        }
+    }
+
+    @Test fun renewedHostAccessKeepsTheDetailAndShelfButDropsOldLeasesAndSearchWindows() {
+        val active = source.copy(recommendationsSupported = true, configurationToken = "a".repeat(64))
+        val before = OnlineSources(true, listOf(active), "b".repeat(64))
+        val after = before.copy(items = listOf(active.copy(configurationToken = "c".repeat(64))))
+        val row = OnlineSearchItem("entry", "合成作品", "", "tv", "")
+        val page = OnlineScreenState().apply {
+            acceptSources(before)
+            section = "recommendations"
+            chooseShelf(OnlineShelf.TopRated)
+            acceptRecommendations(OnlineRecommendations(active, active.configurationToken, "ready", false, 1,
+                emptyList(), emptyList(), listOf(row)))
+            detailSourceId = active.id; detailExternalId = row.externalId
+            categoryId = "drama"; searchSession = searchWindow(listOf(row))
+            results = OnlineSearchPage(active, listOf(row), 1, 1, 1)
+            cataloguePending = false
+        }
+        val request = page.recommendationRequest
+        val focus = "online:pick:entry"
+        val key = "recommendations:${active.id}:${OnlineShelf.TopRated}"
+        page.savePosition(key, OnlinePagePosition(focus = focus))
+        page.beginHostRefresh()
+        assertNull(page.recommendations)
+        assertNull(page.results)
+        assertNull(page.searchSession)
+        assertNotEquals(request, page.recommendationRequest)
+        listOf(after.copy(scopeToken = "d".repeat(64)), after.copy(enabled = false), after.copy(items = emptyList())).forEach {
+            assertThrows(ApiException::class.java) { page.acceptHostSources(it) }
+            assertEquals(before, page.sources)
+            assertNull(page.recommendations)
+        }
+        page.acceptHostSources(after)
+        assertEquals(after, page.sources)
+        assertTrue(page.showingDetail)
+        assertEquals("drama", page.categoryId)
+        assertTrue(page.cataloguePending)
+        page.detailExternalId = ""
+        assertEquals(key, page.contentKey)
+        assertEquals(focus, page.position(key).focus)
+        page.acceptHostSources(after.copy(items = listOf(active.copy(recommendationsSupported = false))))
+        assertEquals("search", page.section)
+    }
+
+    @Test fun disabledOrRemovedSourcesRecoverOnlyOncePerActionAndCanReturnToBrowse() {
+        val active = source.copy(recommendationsSupported = true, configurationToken = "a".repeat(64))
+        val replacement = active.copy(id = "src_" + "2".repeat(32))
+        val before = OnlineSources(true, listOf(active), "b".repeat(64))
+        val disabled = ApiException(503, "", "online_source_disabled")
+        val missing = ApiException(404, "", "online_source_not_found")
+        val page = OnlineScreenState().apply { acceptSources(before); section = "recommendations" }
+        assertFalse(page.recommendationFailed(ApiException(503, "", "provider_timeout")))
+        assertTrue(page.recommendationFailed(disabled))
+        assertTrue(page.acceptSources(before.copy(items = listOf(replacement))))
+        assertEquals(replacement.id, page.sourceId)
+        assertEquals("recommendations", page.section)
+        assertEquals("", page.recommendationError)
+        assertFalse(page.recommendationFailed(missing))
+        assertTrue(page.recommendationError.isNotEmpty())
+        page.resetRecommendations(keepShelf = true)
+        assertTrue(page.recommendationFailed(missing))
+        assertFalse(page.acceptSources(page.sources!!))
+        assertTrue(page.recommendationError.isNotEmpty())
+        assertFalse(page.recommendationFailed(disabled))
+        for (enabled in listOf(false, true)) {
+            page.section = "recommendations"
+            page.resetRecommendations()
+            assertTrue(page.recommendationFailed(disabled))
+            assertTrue(page.acceptSources(before.copy(enabled = enabled, items = emptyList())))
+            assertEquals("search", page.section)
+            assertEquals("", page.sourceId)
+            assertEquals(1, onlineFocusItemIndex(page, "online:retry-sources"))
+            assertTrue(page.acceptSources(before))
+            assertEquals(active.id, page.sourceId)
+            assertTrue(page.cataloguePending)
+        }
     }
 
     @Test fun editingWhileSourcesLoadCancelsTheDiscoveryHandoff() {

@@ -255,3 +255,22 @@ test('progressive search rejects partial totals and stale completions after a ne
   await assert.rejects(malformed.createSearchSession(SOURCE, '词'), error => error.code === 'invalid_provider_response')
   client.close(); malformed.close()
 })
+
+test('online recommendation cards are limited to the requested source and valid provider identities', async () => {
+  const card = { external_id: 'title-A', title: '模拟推荐', reason_label: '片源总点击靠前' }
+  const response = { source: { id: SOURCE }, configuration_token: 'a'.repeat(64), status: 'ready',
+    partial: false, sampled: 60, trending: [card], top_rated: [], personalized: [] }
+  let body = response
+  const client = createOnlineCatalogClient({ request: async () => body })
+  assert.deepEqual(await client.recommendations(SOURCE), response)
+  assert.throws(() => client.recommendations('invalid'), /身份无效/)
+  for (const replacement of [
+    { source: { id: 'src_' + '2'.repeat(32) } }, { configuration_token: 'invalid' }, { status: 'other' },
+    { sampled: -1 }, { trending: [card, card] }, { top_rated: [{ ...card, external_id: 'bad/id' }] },
+    { personalized: [{ ...card, reason_label: '' }] },
+    { trending: Array.from({ length: 11 }, (_, index) => ({ ...card, external_id: String(index) })) },
+  ]) {
+    body = { ...response, ...replacement }
+    await assert.rejects(client.recommendations(SOURCE), { code: 'invalid_provider_response' })
+  }
+})

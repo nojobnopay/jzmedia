@@ -17,7 +17,7 @@ from ..config import settings
 from ..db import DB_PATH, ensure_dirs, mount_point
 from ..log import get_logger
 from .live_schema import CHECK_SCHEMA, LIVE_SCHEMA
-from .online_schema import ONLINE_SCHEMA_STATEMENTS
+from .online_schema import ITEM_TRAITS_DDL, ONLINE_SCHEMA_STATEMENTS
 from .network_schema import NETWORK_SCHEMA_STATEMENTS
 from .online_state_schema import ONLINE_STATE_SCHEMA_STATEMENTS
 from .online_artwork_schema import ONLINE_ARTWORK_SCHEMA_STATEMENTS
@@ -543,6 +543,7 @@ SCHEMA = "".join([_MEDIA_LIBRARIES_DDL, _LIBRARIES_DDL, _SCAN_ROOTS_DDL, _MOVIES
                   _COLLECTION_MEMBERS_DDL, _TMDB_CACHE_DDL, _TMDB_CACHE_INDEX_DDL,
                   _EXTERNAL_META_DDL, _REST_DDL,
                   ";\n".join(ONLINE_SCHEMA_STATEMENTS) + ";\n",
+                  ITEM_TRAITS_DDL + ";\n",
                   ";\n".join(NETWORK_SCHEMA_STATEMENTS) + ";\n",
                   ";\n".join(ONLINE_STATE_SCHEMA_STATEMENTS) + ";\n",
                   ";\n".join(ONLINE_ARTWORK_SCHEMA_STATEMENTS) + ";\n",
@@ -604,7 +605,7 @@ APP_SETTING_KEYS = {"tmdb_read_token", "tmdb_api_key", "tmdb_proxy",
                     "online_network_default"}
 
 
-SCHEMA_VERSION = 44
+SCHEMA_VERSION = 45
 
 
 def _columns(c, table: str) -> set:
@@ -678,7 +679,7 @@ def _migrate(c) -> bool:
         if version < v:
             fn(c)
             version = v
-            if v not in (40, 41, 42, 43, 44):  # Audit fields, watchlist and live TV do not change searchable movie data.
+            if v not in (40, 41, 42, 43, 44, 45):  # No changes to searchable movie data.
                 refresh_movie_fts = True
     try:
         c.execute(f"PRAGMA user_version = {int(version)}")
@@ -1513,6 +1514,11 @@ def _m44(c) -> None:
     ])
 
 
+def _m45(c) -> None:
+    """Metadata for online recommendations. Existing viewing records stay intact."""
+    c.execute(ITEM_TRAITS_DDL)
+
+
 _MIGRATION_STEPS = [(1, _m1), (2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6),
                     (7, _m7), (8, _m8), (9, _m9), (10, _m10), (11, _m11),
                     (12, _m12), (13, _m13), (14, _m14), (15, _m15), (16, _m16),
@@ -1521,7 +1527,7 @@ _MIGRATION_STEPS = [(1, _m1), (2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6),
                     (26, _m26), (27, _m27), (28, _m28), (29, _m29), (30, _m30),
                     (31, _m31), (32, _m32), (33, _m33), (34, _m34), (35, _m35), (36, _m36),
                     (37, _m37), (38, _m38), (39, _m39), (40, _m40), (41, _m41), (42, _m42), (43, _m43),
-                    (44, _m44)]
+                    (44, _m44), (45, _m45)]
 
 
 def init_db() -> None:

@@ -431,7 +431,8 @@ def management_path(path, method):
             or re.fullmatch(r"/api/online/cache/(?:items|artwork)/itm_[0-9a-f]{32}", path)
             or re.fullmatch(r"/api/online/cache/items/itm_[0-9a-f]{32}/progress", path)))
     if path in {"/api/online/catalog/sources", "/api/online/catalog/search", "/api/online/catalog/detail",
-                "/api/online/catalog/health", "/api/online/catalog/browse", "/api/online/catalog/related"}:
+                "/api/online/catalog/health", "/api/online/catalog/browse", "/api/online/catalog/related",
+                "/api/online/catalog/recommendations"}:
         return method != "GET"
     if method == "POST" and path in {"/api/online/catalog/search-sessions", "/api/online/playback/alternatives",
                                      "/api/online/playback/alternative-tasks"}:

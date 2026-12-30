@@ -60,6 +60,7 @@
 .online-poster-remark { position: absolute; top: var(--jz-gap-s); right: var(--jz-gap-s); max-width: calc(100% - 16px); box-sizing: border-box; padding: 4px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--jz-radius-s); background: var(--jz-overlay); color: var(--jz-text); font-size: var(--jz-font-s); line-height: 1.5; }
 .online-poster-action { position: absolute; right: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 2px; padding: 4px 6px 4px 9px; border-radius: var(--jz-radius-s); color: var(--jz-on-accent); background: rgba(8, 10, 14, .84); font-size: var(--jz-font-s); opacity: 0; transition: opacity var(--jz-motion-fast); }
 .online-poster-button:focus-visible .online-poster-action { opacity: 1; }
+.online-score-badge + .online-poster-action { padding: 3px; border-radius: 50%; }
 @media (hover: hover) and (pointer: fine) { .online-poster-button:hover .online-poster-action { opacity: 1; } }
 .online-result h3 { margin: 0; font-size: var(--jz-font-m); }
 .online-result p { margin: var(--jz-gap-xs) 0 0; }

@@ -266,7 +266,8 @@ def upsert_online_episode(item_id: str, external_id, title: str = "", season: in
     return candidate
 
 
-def save_online_catalog(source_id: str, external_id, kind: str, title: str, episodes: list[dict]) -> dict:
+def save_online_catalog(source_id: str, external_id, kind: str, title: str, episodes: list[dict],
+                        *, metadata=None) -> dict:
     """Save one already-validated detail in one bounded identity transaction.
 
     URLs are never accepted here. Old episode identities remain available for
@@ -309,6 +310,16 @@ def save_online_catalog(source_id: str, external_id, kind: str, title: str, epis
                 tuple(candidate[key] for key in ("id", "source_id", "external_id", "kind", "title", "created_at", "updated_at")),
             )
         item_id = candidate["id"]
+        if metadata:
+            # Keep just the bounded public facets of an opened title. Neither a
+            # viewer profile nor poster/stream addresses belong in this table.
+            traits = {key: metadata[key] for key in ("category", "genres", "actors", "directors")
+                      if metadata.get(key)}
+            body = json.dumps(traits, ensure_ascii=False, separators=(",", ":"))
+            if traits and len(body) <= 8192:
+                connection.execute(
+                    "INSERT INTO online_item_traits(item_id,traits) VALUES(?,?)"
+                    " ON CONFLICT(item_id) DO UPDATE SET traits=excluded.traits", (item_id, body))
         # Read only the bounded requested identities. Repeated refreshes may
         # retain more historical rows, which must not turn into an unbounded
         # all-episodes read on each subsequent detail request.

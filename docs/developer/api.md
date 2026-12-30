@@ -210,6 +210,7 @@ outline: 2
 | `GET /api/online/catalog/sources` | `{enabled,scope_token,items:[{id,name,provider,priority,capabilities,configuration_token}]}`；总开关关闭时列表为空，不访问上游 |
 | `GET /api/online/catalog/search?source_id=src_...&q=片名&page=1` | 单源搜索；返回来源、元数据条目、`page/page_count/total` |
 | `GET /api/online/catalog/browse?source_id=src_...&page=1&category_id=...&year=2026` | 浏览来源最近更新或实际分类；返回搜索结果同型结构，并包含 `categories:[{id,name,parent_id}]` |
+| `GET /api/online/catalog/recommendations?source_id=src_...` | 读取当前来源的[推荐片单](#在线推荐片单)，只接受来源 ID |
 | `POST /api/online/catalog/search-sessions` | 创建或复用渐进搜索会话；请求包含 `source_id/q`、可选 `refresh` 和筛选窗口条件 |
 | `GET /api/online/catalog/search-sessions/{session_id}` | 按筛选窗口条件读取已收集结果与进度，不访问上游 |
 | `POST /api/online/catalog/search-sessions/{session_id}/more` | 按请求体中的筛选窗口条件补充检索；已读结果足够时直接返回 |
@@ -217,7 +218,7 @@ outline: 2
 | `GET /api/online/catalog/related?source_id=src_...&external_id=123` | 可选的同源其他季、同类内容与名称相关候选；只接受稳定身份，不接受标题或上游地址 |
 | `GET /api/online/catalog/artwork/{source_id}/{token}` | 读取此前目录或详情登记的海报；不接受上游 URL 参数 |
 
-`q` 最多 100 字符，MacCMS 搜索要求非空；开放样例可空词搜索，通用目录浏览使用 `/browse`。`page` 为 1–1000；`external_id` 为 1–128 个 ASCII 字母、数字、下划线或连字符；`category_id` 可省略或为空，否则同样最多 128 个上述 ASCII 字符。分类来自上游真实分类，浏览不生成个性化推荐或热度。来源管理页的“测试来源”读取 `/browse` 第一页，只验证目录响应。
+`q` 最多 100 字符，MacCMS 搜索要求非空；开放样例可空词搜索，通用目录浏览使用 `/browse`。`page` 为 1–1000；`external_id` 为 1–128 个 ASCII 字母、数字、下划线或连字符；`category_id` 可省略或为空，否则同样最多 128 个上述 ASCII 字符。分类来自上游真实分类，浏览保留来源顺序，推荐由独立接口提供。来源管理页的“测试来源”读取 `/browse` 第一页，只验证目录响应。
 
 `/browse` 和 `/search` 可选 `priority=background`，仅接受该字面值；省略时保留原前台响应。后台成功返回原目录结构并附 `status:"ready"` 与 `configuration_token`，后者是本次完整来源及网络快照的不透明摘要，与来源列表中的同名字段对应。名额忙或被前台抢占时返回 `200 {status:"deferred"}`；真实断连、总期限耗尽、权限或配置变化仍返回固定错误，不降级成暂缓。
 
@@ -243,6 +244,10 @@ outline: 2
 
 列表和详情还提供可选的 `category/category_id/parent_category_id/remarks/genres/actors/directors/area/language/subtitle`。文本去除 HTML；题材最多 16 项、演员 24 项、导演 12 项，缺失或格式不合适的可选资料返回空值。更新备注直接来自来源，不用 `vod_total` 等不可靠字段生成分集。展示类别与现有播放 `kind` 分开，补资料不会重建在线身份、收藏或进度。
 
+浏览、搜索（含渐进搜索）、推荐、相关推荐和详情共用四个可空字段。MacCMS 的 `vod_douban_score` 和 `vod_score` 分别映射为 `douban_score` 和 `source_score`，取值大于 0 且不超过 10。`vod_hits_week` 和 `vod_hits` 分别映射为 `weekly_clicks` 和 `total_clicks`，只接受最多 12 位的正整数。日点击超过周或月点击、分期点击超过总点击时，省略周点击。周和月可能跨期，不互相比大小。
+
+指标只取自本次来源响应，列表不会逐项请求详情。客户端兼容字段缺失和 `null`，优先展示片源标注的豆瓣分，缺少时才展示站评。两类点击数各自标明时间范围，不能用作播放量。缓存详情保留保存时的数值。
+
 来源列表的 `scope_token` 仅用于区分服务进程、设备观看身份、generation 与保护 revision 下的目录缓存，不是状态 API 的写入意图 token。`configuration_token` 是来源及完整网络配置快照的不透明摘要。客户端复用目录前须重新读取来源列表，两者均匹配且来源仍启用才能恢复；摘要不包含可读配置、上游地址或凭据。
 
 详情的每条线路为 `{id,label,entries}`，播放项为 `{label,identity,transport,supported,reason}`。支持项携带稳定播放身份；不支持的封装、未适配的播放器网页或不在允许主机中的目标返回 `supported:false`、`identity:null`，不泄露上游地址。同一线路内只有集名及原始地址均完全相同的重复播放项会合并，并保留首次出现的位置；同名但地址不同仍返回 `provider_ambiguous_identity`，不靠序号或签名地址生成新的分集身份。数量预算按合并前的原始项计数。简介按纯文本显示；海报只经上述登记路径和图片用途策略读取，缺失时 `poster_path` 为空。只有开放样例归因中的官方项目和许可链接可作为外部超链接返回，不能当作媒体入口。
@@ -262,6 +267,22 @@ MacCMS 的前台浏览、搜索和详情 GET 的主请求，在网络连接／�
 前台浏览成功校验的非空分类树可在进程内缓存 300 秒，最多 32 条、512 KiB，每棵最多 256 个分类。缓存按观看身份、代次、保护修订、完整来源及网络快照隔离，命中和交付仍复核访问权与配置。主目录请求始终读取来源；仅当它成功但未返回分类时才复用树，未命中则沿用最多 3 秒的可选分类发现。错误、空树和校验失败不写入缓存，缓存不能代替失败的主请求。
 
 读取前后复核观看权限、总开关、来源启用及影响解析的来源配置指纹；变化返回 `online_source_changed`，不把旧结果交付成新配置的结果。错误使用固定 `code`：例如 `provider_catalog_busy` 为 `429`，`provider_timeout` 为 `504`，上游限流为 `provider_rate_limited`；播放项数量超限为 `provider_entry_limit`，响应字节超限为 `provider_response_limit`（均为 `502`），不会静默截断分集；不把上游认证错误当成 jzmedia 登录失败，也不返回上游响应正文。
+
+### 在线推荐片单
+
+`capabilities.recommendations` 仅在 MacCMS 来源上启用。缺少该字段时客户端沿用普通目录。响应为 `{source,configuration_token,status,partial,sampled,trending,personalized,top_rated}`。三组分别对应正在热播、猜你喜欢、近期高分，各最多 10 项，沿用目录卡片并增加 `reason_label`。客户端校验来源和配置摘要后按组显示，点击海报再请求普通详情。
+
+`sampled` 是本轮按来源条目编号去重后的候选数。后台按需取最近更新的前三页，优先请求每页 50 项，单页仍限 100 项和 2 MiB。第一页过大时可改用默认页大小从头读取，计入最多 3 次目录请求。共用 8 秒后台额度，单次最多 3 秒。忙或被抢占返回 `deferred`，未支持的来源返回 `unsupported`。成功为 `ready`，后续页暂时失败时可保留已读候选并标记 `partial:true`。断开、总超时、权限或配置变化不会作为部分成功交付。
+
+完整候选在进程内最多缓存 5 分钟、32 份、合计 2 MiB，按设备、观看代次、保护修订、来源和网络配置隔离。首页为空却报告非零总数或多页时返回 `invalid_provider_response`，后续页意外为空时标记部分结果。这两种情况都不写入缓存。每次读取重新登记海报并按当前范围重新排序。
+
+推荐请求不会创建条目、播放会话或进度。打开详情时，数据库版本 45 的 `online_item_traits` 随条目保存分类、题材和演职员。旧记录优先使用当前候选中可匹配的资料，不会逐条回源补读。
+
+热度优先采用本地唯一匹配的 TMDB 周榜名次，再参考同源周点击和累计点击。缺失、零值、无区分度的点击指标不用于排序，矛盾的周数据降级。高分片单按片源的 `vod_douban_score` 原值筛选和排序，显示时才四舍五入到一位小数。
+
+已配置 TMDB 时，服务端通过现有 TMDB 网络设置异步读取综合周榜首页，整次读取限 8 秒，缓存 1 小时，失败后 5 分钟内不重试。请求不包含片名、片源或观看记录。匹配前会跳过分类或备注中明确标出的预告、花絮与解说条目。
+
+个性化只使用当前设备、模式和来源下最近 40 部有偏好信号的作品。收藏、完播、进度达到 60 秒或已知片长的 20% 分别计 3、2、1 分，同一作品跨集和线路取最高分。按共同题材与导演、演员、细分类分别乘以 3、2、1，再累加匹配分数。已收藏或已有正进度、完播的条目不再作为个性化候选。
 
 ### 其他季与相关推荐
 

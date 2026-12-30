@@ -74,11 +74,16 @@ def read(state, identity, **selection):
 
 def test_first_search_reads_one_page_and_exposes_only_a_display_window(search_environment):
     state = search_environment
+    state.rows[0].update(vod_score="8.4", vod_hits=12003, vod_hits_week="405")
     response = create(state)
     assert response.status_code == 200, response.text
     data = response.json()
     assert data["status"] == "partial" and data["scanned"] == data["found"] == 100
     assert len(data["items"]) == 20 and data["total"] is None
+    first = data["items"][0]
+    assert first["source_score"] == 8.4 and first["douban_score"] is None
+    assert first["weekly_clicks"] == 405 and first["total_clicks"] == 12003
+    assert read(state, data["session_id"]).json()["items"][0] == first
     assert data["has_more"] and data["can_continue"]
     assert len(state.calls) == 1 and state.calls[0]["pg"] == "1"
     assert not any(field in response.text for field in ("api_base_url", "_poster_url", "vod_play_url"))

@@ -365,12 +365,22 @@ test('category and year drafts send a single request on apply and no requests on
 test('provider remarks and available metadata render as text without requiring local metadata services', async t => {
   const { ui } = await setup(t, async path => {
     if (path.endsWith('/sources')) return taxonomySources()
-    if (path.includes('/browse?')) return { ...categoryRows(path), items: [{ ...rows.items[0], remarks: '更新至第7集' }] }
+    if (path.includes('/browse?')) return { ...categoryRows(path), items: [{ ...rows.items[0], remarks: '更新至第7集',
+      douban_score: 8.86, source_score: 7, weekly_clicks: 12345, total_clicks: 123456789012 }] }
     return { ...show(), category: '泰国剧', year: '2026', remarks: '更新至第7集', area: '泰国', language: '泰语',
+      source_score: 7.21, weekly_clicks: 4567, total_clicks: 68000,
       genres: ['剧情', '悬疑'], directors: ['导演甲'], actors: ['演员甲', '演员乙'], subtitle: '来源别名' }
   })
   assert.equal(nodeText(ui.find(node => node.props['data-online-item-status'] !== undefined)), '更新至第7集')
-  ui.find(node => node.props['data-online-result'] === 'movie-1').props.onClick(); await flush()
+  const card = ui.find(node => node.props['data-online-result'] === 'movie-1')
+  assert.equal(card.props['aria-description'], '片源提供，豆瓣 8.9，周点击 12,345，总点击 123,456,789,012')
+  assert.doesNotMatch(nodeText(card), /暂无海报/)
+  assert.ok(ui.find(node => node.props['aria-label'] === '合成电影，暂无海报'))
+  assert.equal(nodeText(ui.find(node => node.props['data-online-score'] === 'douban')), '豆瓣 8.9')
+  assert.doesNotMatch(ui.text(), /站评/)
+  card.props.onClick(); await flush()
+  const heading = nodeText(ui.find(node => node.props['data-online-detail-heading'] !== undefined))
+  assert.match(heading, /站评 7\.2.*周点击 4,567.*总点击 68,000/)
   assert.equal(nodeText(ui.find(node => node.props['data-online-detail-status'] !== undefined)), '更新至第7集')
   for (const text of ['泰国', '泰语', '剧情', '悬疑', '导演甲', '演员甲', '来源别名']) assert.ok(ui.text().includes(text))
   assert.ok(ui.find(node => node.props['data-online-metadata'] !== undefined))
@@ -730,9 +740,11 @@ test('related content loads after the detail and renders season, category and un
   assert.ok(ui.find(node => node.props['data-online-related-loading'] !== undefined))
   assert.equal(ui.text().includes('正在加载详情'), false)
   const response = relatedRows(); response.series.reverse()
+  Object.assign(response.series[0], { source_score: 8.1, weekly_clicks: 2356, total_clicks: 95634 })
   pending.resolve(response); await flush()
   const groups = ui.all().filter(node => node.props['data-online-related-group'] !== undefined)
   assert.deepEqual(groups.map(node => node.props['data-online-related-group']), ['series', 'related', 'name_related'])
+  assert.match(nodeText(groups[0]), /站评 8\.1.*周点击 2,356.*总点击 95,634/)
   assert.deepEqual(ui.all().filter(node => node.props['data-online-related-id'] !== undefined).map(node => node.props['data-online-related-id']), ['season-1', 'season-3', 'same-type', 'possible'])
   assert.ok(nodeText(ui.find(node => node.props['data-online-current-season'] !== undefined)).includes('第 2 季'))
   assert.ok(ui.text().includes('根据片名与季号整理'))
@@ -2496,22 +2508,28 @@ test('leaving cache detail cancels the progress read and keeps late data off the
 test('a fully cached weekly series can explicitly reload its episodes without starting playback or losing the offline list on failure', async t => {
   const snapshot = cacheSnapshot()
   snapshot.detail.lines[0].entries.pop()
+  snapshot.detail.weekly_clicks = 1245
   let detailReads = 0
   const { ui, players } = await setup(t, async path => {
     if (path.endsWith('/sources')) return sources
     if (path.includes('/detail?')) {
       if (++detailReads === 1) throw { code: 'provider_timeout' }
-      return show()
+      return { ...show(), weekly_clicks: 4367 }
     }
     return rows
   }, { cacheRequest: async () => snapshot })
   await openShow(ui)
   const live = () => ui.find(node => node.props['data-online-live-episodes'] !== undefined)
   assert.equal(detailReads, 0); assert.equal(selectedEntry(ui, '第2集'), undefined)
+  const detail = () => nodeText(ui.find(node => node.props['data-online-detail'] !== undefined))
+  assert.match(detail(), /周点击 1,245.*来自保存时的快照/)
   await live().props.onClick(); await flush()
   assert.ok(ui.text().includes('仍显示缓存分集')); assert.ok(selectedEntry(ui))
+  assert.match(detail(), /周点击 1,245.*来自保存时的快照/)
   await live().props.onClick(); await flush()
   assert.ok(selectedEntry(ui, '第2集')); assert.equal(players.length, 0)
+  assert.match(detail(), /周点击 4,367/)
+  assert.doesNotMatch(detail(), /1,245|来自保存时的快照/)
   assert.equal(detailReads, 2)
 })
 
@@ -2806,4 +2824,191 @@ test('browser Forward to an expired library handoff cannot restore or search its
   assert.equal(second.ui.find(node => node.props.id === 'online-query').props.value, '')
   assert.equal(calls.some(path => path.includes('/search?')), false)
   assert.doesNotMatch(second.ui.text(), /返回片单/)
+})
+
+function recommendationSources() {
+  const list = taxonomySources()
+  list.items[0].capabilities.recommendations = true
+  list.items.push({ ...sources.items[1], configuration_token: 'c'.repeat(64), capabilities: { browse: true } })
+  return list
+}
+
+const recommendations = {
+  source: sources.items[0], configuration_token: 'b'.repeat(64), status: 'ready', sampled: 76, partial: false,
+  trending: [{ external_id: 'hot', title: '热门样片', reason_label: 'TMDB 周榜第 2 名', weekly_clicks: 1569 }],
+  personalized: [], top_rated: [{ external_id: 'rating', title: '高分样片', reason_label: '片源标注豆瓣 8.2', douban_score: 8.2 }],
+}
+
+test('discovery loads after browse, skips empty groups and reuses recommendations across detail navigation', async t => {
+  const first = deferred(), calls = []
+  const { ui, route, players } = await setup(t, async path => {
+    calls.push(path)
+    if (path.endsWith('/sources')) return recommendationSources()
+    if (path.includes('/recommendations?')) return recommendations
+    if (path.includes('/detail?')) return show()
+    return first.promise
+  })
+  const reads = () => calls.filter(path => path.includes('/recommendations?'))
+  assert.equal(reads().length, 0)
+  first.resolve(categoryRows('')); await flush()
+  assert.deepEqual(reads(), ['/api/online/catalog/recommendations?source_id=' + SOURCE_A])
+  assert.match(ui.text(), /TMDB 周榜第 2 名/)
+  assert.match(ui.text(), /周点击 1,569/)
+  assert.doesNotMatch(ui.text(), /猜你喜欢|高分样片/)
+  ui.find(node => node.props['data-online-recommendation-group'] === 'top_rated').props.onClick(); await flush()
+  assert.match(ui.text(), /高分样片/)
+  assert.match(ui.text(), /豆瓣 8\.2/)
+  assert.doesNotMatch(ui.text(), /片源标注/)
+  ui.find(node => node.props['data-online-recommendation'] === 'rating').props.onClick(); await flush()
+  assert.equal(route.query.item, 'rating')
+  assert.equal(players.length, 0)
+  ui.find(node => node.type === 'button' && nodeText(node) === '返回搜索结果').props.onClick(); await flush()
+  assert.equal(ui.find(node => node.props['data-online-recommendation-group'] === 'top_rated').props['aria-pressed'], true)
+  assert.equal(reads().length, 1)
+  ui.find(node => node.props['data-online-channel'] === '20').props.onClick(); await flush()
+  assert.equal(ui.find(node => node.props['data-online-recommendations'] !== undefined), undefined)
+  search(ui, '合成电影'); await flush()
+  assert.equal(reads().length, 1)
+})
+
+test('leaving discovery hides recommendations while loading and after a failed filter, search or page change', async t => {
+  const actions = {
+    category: ui => ui.find(node => node.props['data-online-channel'] === '20').props.onClick(),
+    year: ui => ui.find(node => node.props['data-online-year'] !== undefined).props.onChange({ target: { value: '2025' } }),
+    search: ui => search(ui, '查找样片'),
+    page: ui => ui.find(node => node.props['data-online-page-next'] !== undefined).props.onClick(),
+  }
+  for (const [name, change] of Object.entries(actions)) {
+    clearOnlineBrowse()
+    const pending = deferred(), next = deferred(), signals = []
+    const { ui } = await setup(t, async (path, options) => {
+      if (path.endsWith('/sources')) return recommendationSources()
+      if (path.includes('/recommendations?')) {
+        signals.push(options.signal)
+        return name === 'category' && signals.length === 1 ? pending.promise : recommendations
+      }
+      return signals.length ? next.promise : categoryRows(path)
+    })
+    const shelf = () => ui.find(node => node.props['data-online-recommendations'] !== undefined)
+    assert.ok(shelf(), name)
+    change(ui); await flush()
+    assert.equal(shelf(), undefined, name)
+    if (name === 'category') assert.equal(signals[0].aborted, true)
+    next.reject({ code: 'provider_timeout' }); pending.resolve(recommendations); await flush()
+    assert.match(ui.text(), /以下仍为上次结果/, name)
+    assert.equal(shelf(), undefined, name)
+    assert.equal(signals.length, 1, name)
+    ui.find(node => node.props['data-online-channel'] === '').props.onClick(); await flush()
+    assert.match(ui.text(), /热门样片/, name)
+    assert.equal(signals.length, 2, name)
+    ui.app.unmount()
+  }
+})
+
+test('recommendation errors, deferral, partial data and mismatched configuration never replace recent updates', async t => {
+  let calls = 0
+  const { ui } = await setup(t, async path => {
+    if (path.endsWith('/sources')) return recommendationSources()
+    if (!path.includes('/recommendations?')) return categoryRows(path)
+    if (++calls === 1) throw { code: 'provider_timeout', message: 'PRIVATE-UPSTREAM' }
+    if (calls === 2) return { ...recommendations, status: 'deferred' }
+    if (calls === 3) return { ...recommendations, partial: true }
+    return { ...recommendations, configuration_token: 'd'.repeat(64) }
+  })
+  const retry = async () => {
+    ui.find(node => node.props['data-online-recommendation-retry'] !== undefined).props.onClick()
+    await flush()
+  }
+  assert.match(ui.text(), /暂时无法读取推荐/)
+  assert.doesNotMatch(ui.text(), /PRIVATE-UPSTREAM/)
+  await retry()
+  assert.match(ui.text(), /推荐暂缓/)
+  assert.doesNotMatch(ui.text(), /热门样片/)
+  await retry()
+  assert.match(ui.text(), /部分推荐/)
+  assert.match(ui.text(), /热门样片/)
+  await retry()
+  assert.match(ui.text(), /视频源配置已变化/)
+  assert.doesNotMatch(ui.text(), /热门样片/)
+  assert.ok(ui.find(node => node.props['data-online-result'] === 'movie-1'))
+})
+
+test('a removed or disabled recommendation source reloads available sources instead of retrying its old ID', async t => {
+  for (const code of ['online_source_not_found', 'online_source_disabled']) {
+    clearOnlineBrowse()
+    let sourcesRead = 0, attempts = 0
+    const browsed = []
+    const { ui } = await setup(t, async path => {
+      if (path.endsWith('/sources')) {
+        const list = recommendationSources()
+        if (++sourcesRead > 1) list.items.shift()
+        return list
+      }
+      if (path.includes('/recommendations?')) {
+        attempts++
+        if (attempts === 1) return { ...recommendations, partial: true }
+        throw { code }
+      }
+      if (path.includes('/browse?')) browsed.push(new URLSearchParams(path.split('?')[1]).get('source_id'))
+      return categoryRows(path)
+    })
+    const retry = () => ui.find(node => node.props['data-online-recommendation-retry'] !== undefined).props.onClick()
+    assert.match(ui.text(), /热门样片/)
+    retry(); await flush()
+    assert.doesNotMatch(ui.text(), /热门样片/)
+    assert.match(ui.text(), /重新加载来源/)
+    retry(); await flush()
+    assert.equal(sourcesRead, 2)
+    assert.equal(attempts, 2)
+    assert.deepEqual(browsed, [SOURCE_A, SOURCE_B])
+    ui.app.unmount()
+  }
+})
+
+test('source and viewing changes cancel late recommendation payloads, including requests that ignore abort', async t => {
+  for (const change of ['source', 'lock']) {
+    clearOnlineBrowse()
+    const pending = deferred(), signals = []
+    const { ui, viewing } = await setup(t, async (path, options) => {
+      if (path.endsWith('/sources')) return recommendationSources()
+      if (path.includes('/recommendations?')) { signals.push(options.signal); return pending.promise }
+      return categoryRows(path)
+    })
+    assert.match(ui.text(), /正在读取推荐/)
+    if (change === 'source') {
+      const source = ui.find(node => node.props.id === 'online-source')
+      source.props['onUpdate:modelValue'](SOURCE_B); source.props.onChange()
+    } else viewing.locallyLocked = true
+    await flush()
+    assert.equal(signals[0].aborted, true)
+    pending.resolve(recommendations); await flush()
+    assert.doesNotMatch(ui.text(), /热门样片|正在读取推荐/)
+    assert.equal(signals.length, 1)
+    ui.app.unmount()
+  }
+})
+
+test('new favorites refresh suggestions on return and a failed refresh retires obsolete personalization', async t => {
+  let reads = 0
+  const { ui } = await setup(t, async path => {
+    if (path.endsWith('/sources')) return recommendationSources()
+    if (path.includes('/detail?')) return show()
+    if (!path.includes('/recommendations?')) return categoryRows(path)
+    if (++reads === 1) return { ...recommendations, personalized: [{ external_id: 'pick', title: '旧偏好', reason_label: '同分类 · 冒险' }] }
+    throw { code: 'provider_timeout' }
+  })
+  ui.find(node => node.props['data-online-recommendation-group'] === 'personalized').props.onClick()
+  await flush()
+  assert.match(ui.text(), /旧偏好/)
+  ui.find(node => node.props['data-online-recommendation'] === 'pick').props.onClick()
+  await flush()
+  ui.find(node => node.props['data-online-favorite'] === ITEM).props.onClick()
+  await flush()
+  assert.equal(reads, 1)
+  ui.find(node => node.type === 'button' && nodeText(node) === '返回搜索结果').props.onClick()
+  await flush()
+  assert.equal(reads, 2)
+  assert.doesNotMatch(ui.text(), /旧偏好|猜你喜欢/)
+  assert.match(ui.text(), /热门样片/)
+  assert.match(ui.text(), /暂时无法读取推荐/)
 })

@@ -99,6 +99,49 @@ class OnlineApiTest {
         }
     }
 
+    @Test fun recommendationsRequireAnAdvertisedSourceAndValidateAllShelves() = runBlocking {
+        val old = OnlineSource.fromJson(sourceJson())
+        assertFalse(old.recommendationsSupported)
+        val configured = OnlineSource.fromJson(sourceJson().put("configuration_token", scope)
+            .put("capabilities", JSONObject().put("recommendations", true)))
+        assertTrue(configured.recommendationsSupported)
+        fun response() = JSONObject().put("source", sourceJson()).put("configuration_token", scope)
+            .put("status", "ready").put("sampled", 70).put("partial", true)
+            .put("trending", JSONArray()).put("personalized", JSONArray()).put("top_rated", JSONArray())
+        val card = JSONObject().put("external_id", "a1").put("title", "合成作品").put("year", "2026")
+            .put("kind", "tv").put("description", "").put("reason_label", "豆瓣 8.2")
+        MockWebServer().use { server ->
+            val online = OnlineApi(api(server))
+            try { online.recommendations(old); fail("Missing capability") } catch (_: IllegalArgumentException) {}
+            assertEquals(0, server.requestCount)
+            server.enqueue(reply(response().put("top_rated", JSONArray().put(card))))
+            val result = online.recommendations(configured)
+            val request = server.takeRequest(1, TimeUnit.SECONDS)!!
+            assertEquals("/prefix/api/online/catalog/recommendations?source_id=$source", request.path)
+            assertEquals("device-token", request.getHeader("X-Viewing-Session"))
+            assertEquals("tv", request.getHeader("X-Viewing-Client"))
+            assertEquals("豆瓣 8.2", result.topRated.single().reasonLabel)
+            assertEquals(70, result.sampled)
+            assertTrue(result.partial)
+            assertTrue(result.personalized.isEmpty())
+            server.enqueue(reply(response().put("status", "deferred")))
+            assertEquals("deferred", online.recommendations(configured).status)
+            server.enqueue(reply(response().put("configuration_token", "b".repeat(64))))
+            try { online.recommendations(configured); fail("Expected stale source") }
+            catch (e: ApiException) { assertEquals("online_source_changed", e.code) }
+            val other = "src_" + "2".repeat(32)
+            val foreignPoster = JSONObject(card.toString()).put("poster_path", "/api/online/catalog/artwork/$other/${"3".repeat(32)}")
+            listOf(response().put("source", sourceJson().put("id", other)),
+                response().put("trending", JSONArray().put(card).put(card)),
+                response().put("personalized", JSONArray().put(foreignPoster)),
+                response().put("status", "unsupported").put("top_rated", JSONArray().put(card))).forEach {
+                server.enqueue(reply(it))
+                try { online.recommendations(configured); fail("Expected invalid recommendation data") }
+                catch (e: ApiException) { assertEquals("invalid_online_response", e.code) }
+            }
+        }
+    }
+
     @Test fun progressiveSearchCreatesReadsAndContinuesTheSameFilteredWindow() = runBlocking {
         MockWebServer().use { server ->
             val online = OnlineApi(api(server))

@@ -1,6 +1,7 @@
 package org.jzmedia.tv.ui
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.jzmedia.tv.data.OnlineDetail
@@ -9,6 +10,7 @@ import org.jzmedia.tv.data.OnlineHealth
 import org.jzmedia.tv.data.OnlineIdentity
 import org.jzmedia.tv.data.OnlineItemState
 import org.jzmedia.tv.data.OnlineLibrary
+import org.jzmedia.tv.data.OnlineRecommendations
 import org.jzmedia.tv.data.OnlineSearchPage
 import org.jzmedia.tv.data.OnlineSearchSession
 import org.jzmedia.tv.data.OnlineSources
@@ -30,6 +32,76 @@ class OnlineScreenState(initialSearchTitle: String = "") {
     var sourcesLoading by mutableStateOf(true)
     var sourcesError by mutableStateOf("")
     var results by mutableStateOf<OnlineSearchPage?>(null)
+    internal var shelf by mutableStateOf(OnlineShelf.Trending)
+        private set
+    private var shelfChosen = false
+    internal var recommendations by mutableStateOf<OnlineRecommendations?>(null)
+        private set
+    internal var recommendationError by mutableStateOf("")
+    internal var recommendationRequest by mutableIntStateOf(0)
+        private set
+    private var sourcesRechecked = false
+    private var lastRefresh: Int? = null
+    private var previousPickIndex = 0
+    internal fun chooseShelf(value: OnlineShelf) {
+        shelfChosen = true
+        shelf = value
+    }
+    internal fun acceptRecommendations(value: OnlineRecommendations) {
+        sourcesRechecked = false
+        recommendations = value
+        // A viewer may have chosen a shelf while the response was still pending.
+        if (!shelfChosen && value.status == "ready" && shelf.items(value).isEmpty())
+            shelf = OnlineShelf.entries.firstOrNull { it.items(value).isNotEmpty() } ?: OnlineShelf.Trending
+    }
+    /** Recheck the source directory at most once per viewer action, even if its token keeps changing. */
+    internal fun recommendationFailed(error: Exception): Boolean {
+        recommendationError = onlineErrorMessage(error)
+        if (sourcesRechecked || error !is ApiException || error.code !in setOf(
+                "online_source_changed", "online_source_disabled", "online_source_not_found",
+                "online_disabled", "online_state_scope_changed")) return false
+        sourcesRechecked = true
+        return true
+    }
+    internal fun resetRecommendations(keepShelf: Boolean = false) {
+        sourcesRechecked = false
+        invalidateRecommendations(keepShelf)
+    }
+    /** TvApp advances this counter on playback exit. A plain detail round trip keeps its snapshot. */
+    internal fun observeRefresh(refresh: Int) {
+        if (lastRefresh != null && lastRefresh != refresh) recommendationInputsChanged()
+        lastRefresh = refresh
+    }
+    internal fun recommendationInputsChanged() {
+        if (section != "recommendations") return
+        if (recommendations != null) {
+            val focused = position(shelfKey).focus
+            previousPickIndex = shelf.items(recommendations).indexOfFirst { "online:pick:${it.externalId}" == focused }
+                .coerceAtLeast(0)
+            if (focused.startsWith("online:pick:")) shelfChosen = true
+        }
+        resetRecommendations(keepShelf = true)
+    }
+    /** A newly saved or watched title can disappear from personalized suggestions. */
+    internal fun recommendationFocusTarget(wanted: String): String {
+        if (section != "recommendations" || !wanted.startsWith("online:pick:")) return wanted
+        if (sourcesError.isNotBlank()) return "online:retry-sources"
+        if (recommendationError.isNotBlank()) return "online:refresh-recommendations"
+        val rows = shelf.items(recommendations)
+        if (rows.isEmpty()) return "online:shelf:$shelf"
+        if (rows.any { "online:pick:${it.externalId}" == wanted }) return wanted
+        return "online:pick:${rows[previousPickIndex.coerceAtMost(rows.lastIndex)].externalId}"
+    }
+    private fun invalidateRecommendations(keepShelf: Boolean = false) {
+        if (!keepShelf) {
+            shelf = OnlineShelf.Trending
+            shelfChosen = false
+            previousPickIndex = 0
+        }
+        recommendations = null
+        recommendationError = ""
+        recommendationRequest++
+    }
     var loadedQuery by mutableStateOf("")
     var searchSession by mutableStateOf<OnlineSearchSession?>(null)
     var searching by mutableStateOf(false)
@@ -91,13 +163,15 @@ class OnlineScreenState(initialSearchTitle: String = "") {
     private val positions = linkedMapOf<String, OnlinePagePosition>()
     internal var pendingFocus: String? = null
     val showingDetail: Boolean get() = detailExternalId.isNotBlank() || cacheItemId.isNotBlank()
+    private val shelfKey get() = "recommendations:$sourceId:$shelf"
     val contentKey: String get() = if (showingDetail) "detail:$detailSourceId:${cacheItemId.ifBlank { detailExternalId }}"
+        else if (section == "recommendations") shelfKey
         else if (section == "search") "catalogue:$sourceId:$loadedSelection:$searchPage" else "section:$section"
 
     internal fun attach(): Long = (++lifetime).also {
         pendingFocus = null
         sourcesLoading = true; searching = false; detailLoading = false
-        libraryLoading = section != "search" && section != "cache"; healthLoading = false; starting = false; mutating = emptySet()
+        libraryLoading = section in onlineRecordSections; healthLoading = false; starting = false; mutating = emptySet()
     }
     internal fun current(ticket: Long): Boolean = lifetime == ticket
     internal fun detach(ticket: Long) {
@@ -129,6 +203,21 @@ class OnlineScreenState(initialSearchTitle: String = "") {
         return OnlineCatalogSelection(sourceId, title)
     }
 
+    /** The host update may already be saved even if the following sources read fails. */
+    internal fun beginHostRefresh() {
+        results = null; searchSession = null; searchError = ""; cataloguePending = true
+        recommendationInputsChanged()
+    }
+    internal fun acceptHostSources(value: OnlineSources) {
+        if (value.scopeToken != sources?.scopeToken)
+            throw ApiException(409, "观看身份已变化", "online_state_scope_changed")
+        if (!value.enabled) throw ApiException(409, "在线点播已停用", "online_disabled")
+        val selected = value.items.firstOrNull { it.id == sourceId && it.enabled }
+            ?: throw ApiException(409, "视频源已停用", "online_source_disabled")
+        sources = value; sourcesError = ""; sourcesLoading = false
+        if (section == "recommendations" && !selected.recommendationsSupported) section = "search"
+    }
+
     /** Recheck bindings after returning from playback or explicitly refreshing sources. */
     internal fun acceptSources(value: OnlineSources): Boolean {
         val old = sources
@@ -139,6 +228,7 @@ class OnlineScreenState(initialSearchTitle: String = "") {
             old.scopeToken != value.scopeToken || old.enabled != value.enabled ||
             previous?.configurationToken != selected?.configurationToken ||
             previous?.browseSupported != selected?.browseSupported ||
+            previous?.recommendationsSupported != selected?.recommendationsSupported ||
             previous?.yearFilterSupported != selected?.yearFilterSupported ||
             previous?.searchFiltersSupported != selected?.searchFiltersSupported)
         if (old == null || old.scopeToken != value.scopeToken || !value.enabled) categoryMemory.clear()
@@ -149,6 +239,8 @@ class OnlineScreenState(initialSearchTitle: String = "") {
         sources = value
         sourceId = selected?.id.orEmpty()
         if (invalidated) {
+            invalidateRecommendations()
+            if (section == "recommendations" && (!value.enabled || selected?.recommendationsSupported != true)) section = "search"
             results = null; searchSession = null; categories = emptyList(); categoryId = ""
             year = ""; yearInput = ""; query = pendingSearchTitle.orEmpty(); loadedQuery = ""
             loadedSelection = null; searchPage = 1; searching = false; searchError = ""; cataloguePending = true
@@ -324,6 +416,7 @@ internal fun onlineAvailabilityReason(reason: String): String = when (reason) {
 }
 
 internal val onlineLibrarySections = listOf("favorites" to "收藏", "history" to "观看历史")
+internal val onlineRecordSections = onlineLibrarySections.map { it.first } + "continue"
 
 internal fun onlineSectionFocus(section: String) =
     if (onlineLibrarySections.any { it.first == section }) "online:tab:more" else "online:tab:$section"
@@ -342,6 +435,12 @@ internal fun onlineFocusItemIndex(state: OnlineScreenState, key: String): Int? {
         if (key == "online:retry-detail") return body
         return null
     }
+    if (key == "online:retry-sources") return body
+    if (state.section == "recommendations") {
+        if (key.startsWith("online:shelf:") || key == "online:source-button" || key == "online:refresh-recommendations") return body
+        return state.shelf.items(state.recommendations).indexOfFirst { "online:pick:${it.externalId}" == key }
+            .takeIf { it >= 0 }?.let { body + 1 + it / state.resultColumns.coerceAtLeast(1) }
+    }
     if (state.section != "search") {
         if (state.section == "cache") {
             if (key == "online:refresh-cache") return body
@@ -354,7 +453,6 @@ internal fun onlineFocusItemIndex(state: OnlineScreenState, key: String): Int? {
         if (key == "online:previous-library" || key == "online:next-library") return body + rows.size
         return rows.indexOfFirst { key.startsWith("online:record:${it.item.id}:") }.takeIf { it >= 0 }?.let { body + it }
     }
-    if (key == "online:retry-sources") return body
     val source = state.sources?.items?.firstOrNull { it.id == state.sourceId }
     if (key == "online:source-button") return body.takeIf { source != null }
     if (key == "online:root") return body.takeIf { source?.browseSupported == true &&

@@ -52,7 +52,10 @@ const metadata = Array.from({ length: 24 }, (_, index) => {
   const asset = catalogue[(tv ? 'show-' : 'movie-') + (tv ? Math.floor(index / 3) % 6 : index % 12)]
   const poster = index === 7 || index === 20 ? '' : artworkPath(index, source.id)
   if (poster) assets.set(poster, asset)
+  const douban = { 0: 8.2, 1: 8.6, 2: 8.5, 4: 8.8, 9: 9.1, 10: 8.3 }
   return { index, source, item: { id: itemId(index), source_id: source.id, external_id: `fixture-${index + 1}`, kind: tv ? 'tv' : 'movie', title: asset.title },
+    douban_score: douban[index] || null, source_score: 7 + (index % 7) / 10,
+    weekly_clicks: index === 2 ? null : 12345 + index * 193, total_clicks: index === 16 ? 999999999999 : 135790 + index * 3419,
     year: String(media.year), poster_path: poster, category: tv ? '国产剧' : '剧情片', remarks: tv ? (captureDocs ? '更新至第 76 集' : '更新至第 28 集') : '高清',
     description: '最后一班渡轮即将离开海边小城。在旧车站、雨后的街巷与熟悉的放映室之间，人们重新发现被日常掩藏的温柔。这是一段关于相遇、告别与重新出发的故事。',
     genres: tv ? ['剧情', '悬疑'] : ['剧情', '冒险'], actors: ['陈予安', '林知夏', '周远山'], directors: ['程望'], area: '中国大陆', language: '国语' }
@@ -76,7 +79,7 @@ resetSettings()
 
 const scope = () => (16 + state.epoch).toString(16).padStart(64, '0')
 function reset() {
-  state.epoch = 0; state.delay = ''; state.failNextBrowse = false
+  state.epoch = 0; state.delay = ''; state.failNextBrowse = false; state.recommendationScene = false
   state.rows = metadata.map((entry, index) => ({ item: entry.item, source: entry.source, poster_path: entry.poster_path,
     episode_label: entry.item.kind === 'tv' ? '第 6 集 · 雨落在旧码头' : '', favorite: index < 8 || index > 20,
     progress: index <= 20 ? { identity: identity(entry), position: [2180, 820, 1536][index % 3], duration: index === 5 ? null : entry.item.kind === 'tv' ? 2700 : 6900,
@@ -163,7 +166,22 @@ function api(url, method, body) {
   if (captureDocs && key === '/api/online/source-templates') return { items: [] }
   if (captureDocs && key.endsWith('/host-check')) return { source_id: sourceB, external_id: 'fixture-2', configuration_fingerprint: 'd'.repeat(64), missing_hosts: ['media.example.com', 'images.example.com'], rejected_count: 0 }
   const browseSources = settingsOnly ? settingsData.sources : sources
-  if (key === '/api/online/catalog/sources') return { enabled: true, items: browseSources, scope_token: 'a'.repeat(64) }
+  if (key === '/api/online/catalog/sources') return { enabled: true, scope_token: 'a'.repeat(64),
+    items: browseSources.map(source => state.recommendationScene && source.id === sourceA
+      ? { ...source, capabilities: { ...source.capabilities, recommendations: true } } : source) }
+  if (key === '/api/online/catalog/recommendations') {
+    assert.equal(query.get('source_id'), sourceA)
+    const cards = (indexes, reason) => indexes.map((index, i) => {
+      const entry = metadata[index]
+      return { ...entry, ...entry.item, reason_label: reason(i, entry) }
+    })
+    return { source: sources[0], configuration_token: sources[0].configuration_token,
+      status: 'ready', sampled: 36, partial: false,
+      trending: cards([10, 8, 11, 9, 6, 5, 4, 3, 0, 2], (i, entry) => i < 2 ? `TMDB 周榜第 ${i + 1} 名`
+        : entry.weekly_clicks ? '片源周点击靠前' : '片源总点击靠前'),
+      personalized: cards([22, 23, 21], i => ['相似题材 · 悬疑', '同导演 · 程望', '同演员 · 陈予安'][i]),
+      top_rated: cards([9, 4, 2, 10, 0], (_, entry) => '片源标注豆瓣 ' + entry.douban_score.toFixed(1)) }
+  }
   if (key === '/api/online/catalog/health') return { purposes: { api: { state: 'success', mode: 'direct' }, media: { state: 'unknown', mode: 'direct' } } }
   if (key === '/api/online/catalog/browse' || key === '/api/online/catalog/search') {
     const page = Number(query.get('page') || 1), source = browseSources.find(source => source.id === query.get('source_id')) || sources[0]
@@ -241,6 +259,13 @@ async function capture(page, name, width) {
       const image = element.querySelector('img')
       return element.dataset.onlineArtworkState === 'ready' && image?.complete && image.naturalWidth > 0
     }))
+    // An async-decoding poster may have fired load before its pixels are ready
+    // for Chromium's next screenshot. Only wait for visible, successful images.
+    await page.locator('[data-online-artwork-state="ready"] img').evaluateAll(images =>
+      Promise.all(images.filter(image => {
+        const rect = image.getBoundingClientRect()
+        return rect.width && rect.height && rect.bottom > 0 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth
+      }).map(image => image.decode())))
   }
   await paint(page)
   const file = `${name}-${width}.png`
@@ -252,9 +277,9 @@ async function capture(page, name, width) {
       return rect.width && rect.height && rect.bottom > 0 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth
     }).map(element => ({ state: element.dataset.onlineArtworkState, label: element.getAttribute('aria-label') || element.querySelector('img')?.alt })),
     brokenImages: [...document.images].filter(image => image.complete && !image.naturalWidth).map(image => image.alt) }))
-  if (name === 'home') {
-    const card = page.locator('.online-results .card').first()
-    const poster = await card.locator('[data-online-result]').boundingBox()
+  if (name === 'home' || name === 'discovery') {
+    const card = page.locator(name === 'home' ? '.online-results .card' : '[data-online-recommendations] .card').first()
+    const poster = await card.locator('.online-poster-button').boundingBox()
     const title = await card.locator('.card-title').boundingBox()
     Object.assign(metrics, { firstPosterTop: poster.y, firstTitleTop: title.y, firstTitleBottom: title.y + title.height })
     if (!baseline && width <= 700) assert.ok(metrics.firstTitleBottom <= page.viewportSize().height, 'First result title fits in the phone viewport')
@@ -266,6 +291,82 @@ async function capture(page, name, width) {
   console.log(`CAPTURE ${label} ${name} ${width}px`)
 }
 async function settle(page) { await page.waitForLoadState('networkidle') }
+async function checkRecommendations(page, base, width) {
+  state.recommendationScene = true
+  await go(page, base)
+  const shelf = page.locator('[data-online-recommendations]')
+  const group = key => shelf.locator(`[data-online-recommendation-group="${key}"]`)
+  const card = shelf.locator('[data-online-recommendation]')
+  await group('trending').waitFor()
+  assert.equal(await card.count(), 10)
+  if (captureDocs && width <= 700) {
+    // Frame the title and the full row of numbers above the floating assistant.
+    await page.locator('.online-page').evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }))
+    const assistant = await page.getByRole('button', { name: '打开小映', exact: true }).boundingBox()
+    const rank = await shelf.getByText('TMDB 周榜第 1 名', { exact: true }).boundingBox()
+    assert.ok(rank.y + rank.height <= assistant.y)
+  }
+  await capture(page, 'discovery', width)
+  await touchTargets(page, width)
+  const first = shelf.locator('.online-result').first()
+  assert.equal(await first.locator('[data-online-score="douban"]').textContent(), '豆瓣 8.3')
+  assert.equal(await first.locator('[data-online-weekly-clicks]').textContent(), '周点击 14,275')
+  assert.equal(await first.locator('[data-online-total-clicks]').textContent(), '总点击 169,980')
+  assert.equal(await card.first().getAttribute('aria-description'), '片源提供，豆瓣 8.3，周点击 14,275，总点击 169,980')
+  assert.match(await card.first().getAttribute('aria-label'), /TMDB 周榜第 1 名/)
+  assert.equal(await shelf.locator('[data-online-score="source"]').first().textContent(), '站评 7.1')
+  assert.equal(await shelf.getByText(/片源[周总]点击靠前/).count(), 0)
+  assert.equal(await shelf.locator('[data-online-weekly-clicks]').count(), 9)
+  assert.equal(await shelf.locator('[data-online-total-clicks]').count(), 10)
+  for (const selector of ['[data-online-weekly-clicks]', '[data-online-total-clicks]']) {
+    const positions = await shelf.locator(selector).evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top))
+    assert.ok(Math.max(...positions) - Math.min(...positions) <= 1, 'Click counts align below one- and two-line titles')
+  }
+  assert.equal(await page.locator('.online-results [data-online-total-clicks]').first().textContent(), '总点击 135,790')
+  assert.equal(await page.locator('.online-results').getByText('总点击 999,999,999,999').count(), 1)
+  assert.ok(await page.locator('.online-result').evaluateAll(cards => cards.every(card => {
+    const rect = selector => card.querySelector(selector).getBoundingClientRect()
+    const badge = rect('[data-online-score]')
+    return badge.top >= rect('.online-poster-remark').bottom && badge.right <= rect('.online-poster-action').left
+      && badge.bottom <= rect('.card-title').top && rect('.card-title').bottom <= rect('.online-metrics').top
+      && card.querySelector('.online-metrics').scrollWidth <= rect('.online-metrics').width + 1
+  })), 'Scores, statuses, actions, titles and full counts fit their cards')
+  if (!captureDocs) {
+    const reads = () => state.requests.filter(entry => entry.path.endsWith('/recommendations')).length
+    const initial = reads()
+    if (width > 700) {
+      await shelf.getByRole('button', { name: '向右滚动推荐' }).click()
+      await page.waitForFunction(() => document.querySelector('.recommendation-row').scrollLeft > 0)
+    }
+    await group('personalized').press('Enter')
+    await shelf.getByText('相似题材 · 悬疑').waitFor()
+    await group('top_rated').click()
+    await shelf.getByText('豆瓣 9.1', { exact: true }).waitFor()
+    assert.equal(await shelf.getByText(/片源标注豆瓣/).count(), 0)
+    await group('trending').click()
+    const last = card.last()
+    await last.focus()
+    await paint(page)
+    const position = await shelf.locator('.recommendation-row').evaluate(el => el.scrollLeft)
+    assert.ok(position > 0)
+    await last.press('Enter')
+    await page.locator('[data-online-detail]').waitFor()
+    const heading = page.locator('[data-online-detail-heading]')
+    assert.equal(await heading.locator('[data-online-score]').textContent(), '豆瓣 8.5')
+    assert.equal(await heading.locator('[data-online-weekly-clicks]').count(), 0)
+    assert.equal(await heading.locator('[data-online-total-clicks]').textContent(), '总点击 142,628')
+    await page.getByRole('button', { name: '返回搜索结果', exact: true }).click()
+    await group('trending').waitFor()
+    assert.equal(await last.evaluate(el => document.activeElement === el), true)
+    assert.ok(Math.abs(await shelf.locator('.recommendation-row').evaluate(el => el.scrollLeft) - position) < 3)
+    assert.equal(reads(), initial, 'Switching recommendation groups and opening detail reuse the same shelf')
+    await page.locator('[data-online-channel="1"]').click()
+    await shelf.waitFor({ state: 'detached' })
+    assert.equal(reads(), initial)
+    report.checks.push({ width, checks: ['recommendation groups and reasons', 'source scores and full clicks on cards and detail', 'detail restores scrolled shelf and keyboard focus', 'filtered views hide recommendations'] })
+  }
+  state.recommendationScene = false
+}
 async function checkFilters(page, width) {
   const trigger = page.locator('[data-online-categories-open]')
   const dialog = page.getByRole('dialog', { name: '筛选内容' })
@@ -763,6 +864,7 @@ try {
       assert.ok(tops.every(top => top === tops[0] && top >= mode.y + mode.height - 1), 'Online channels and More share the next row')
     }
     await capture(page, 'home', width)
+    if (!baseline) await checkRecommendations(page, base, width)
     if (captureDocs) {
       if (width === 1440) {
         await records(page, base, 'favorites')
@@ -772,7 +874,8 @@ try {
         await page.locator('[data-online-entry-group]').waitFor()
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
         await capture(page, 'docs-detail', width)
-        await page.locator('[data-online-episodes]').evaluate(element => element.scrollIntoView({ block: 'start', behavior: 'instant' }))
+        // Center the episode range and retain the show's full metadata above it.
+        await page.locator('[data-online-detail-heading]').evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }))
         await capture(page, 'docs-episodes', width)
         state.hostScene = true
         await go(page, base)
@@ -787,6 +890,7 @@ try {
       await context.close()
       continue
     }
+    if (!baseline) await go(page, base)
     await touchTargets(page, width)
     if (!baseline) await checkFilters(page, width)
     if (!baseline) assert.equal(await page.locator('[data-online-continue-row] [data-online-state-item]').count(), 12)
@@ -946,10 +1050,10 @@ try {
       assert.ok(ffmpeg, 'FFmpeg is required for documentation capture')
     }
     const samples = [
-      ['online-browse', 'home', 1440, '在线视频源、分类、年份和海报墙'],
-      ['online-mobile', 'home', 390, '手机宽度下的在线视频浏览'],
+      ['online-browse', 'discovery', 1440, '在线浏览与推荐片单的评分和点击量'],
+      ['online-mobile', 'discovery', 390, '手机浏览在线推荐片单的评分、点击量和周榜名次'],
       ['online-records', 'docs-records', 1440, '在线收藏及继续观看、历史入口'],
-      ['online-detail', 'docs-detail', 1440, '在线详情的续播、线路与分集'],
+      ['online-detail', 'docs-detail', 1440, '在线详情的评分、点击量、续播、线路与分集'],
       ['online-episodes', 'docs-episodes', 1440, '长剧集范围、排序与上次观看定位'],
       ['online-hosts', 'docs-hosts', 1440, '媒体主机检查与确认对话框'],
       ['online-sources', 'docs-sources', 1440, '在线点播开关与已启用来源列表'],

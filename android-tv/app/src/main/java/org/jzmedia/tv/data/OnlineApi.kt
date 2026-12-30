@@ -23,6 +23,19 @@ class OnlineApi(val api: JzApi) {
         if (actual != expected) throw ApiException(409, "观看身份已变化，请重新打开页面", "online_state_scope_changed")
     }
     suspend fun sources(): OnlineSources = read("GET", "/api/online/catalog/sources", parser = OnlineSources::fromJson)
+    suspend fun recommendations(source: OnlineSource): OnlineRecommendations {
+        require(source.recommendationsSupported)
+        checkedOnlineSource(source.id)
+        checkedOnlineScope(source.configurationToken)
+        return read("GET", queryPath("/api/online/catalog/recommendations", mapOf("source_id" to source.id)),
+            retryConnectionFailure = false) {
+            OnlineRecommendations.fromJson(it).also { result ->
+                require(result.source.id == source.id)
+                if (result.configurationToken != source.configurationToken)
+                    throw ApiException(409, "视频源配置已变化", "online_source_changed")
+            }
+        }
+    }
     suspend fun browse(sourceId: String, page: Int = 1, categoryId: String = "", year: String = ""): OnlineSearchPage {
         checkedOnlineSource(sourceId); require(page in 1..1000)
         if (categoryId.isNotEmpty()) checkedOnlineCatalogExternal(categoryId)

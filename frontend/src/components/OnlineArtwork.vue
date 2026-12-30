@@ -5,7 +5,7 @@
       <div v-if="compact" class="online-artwork-symbol" aria-hidden="true"><AppIcon name="image" :size="24" /></div>
       <template v-else>
         <ArtworkPlaceholder :label="title" />
-        <span class="online-artwork-note" aria-hidden="true">暂无海报</span>
+        <span v-if="!hideNote" class="online-artwork-note" aria-hidden="true">暂无海报</span>
       </template>
     </template>
     <div v-else class="online-artwork-pending" aria-hidden="true" />
@@ -18,7 +18,7 @@ import { refreshViewing, registerViewingPlaybackCleanup, viewing } from '../view
 import AppIcon from './AppIcon.vue'
 import ArtworkPlaceholder from './ArtworkPlaceholder.vue'
 const props = defineProps({ path: { type: String, default: '' }, title: { type: String, default: '' },
-  compact: Boolean, retryKey: { type: [Number, String], default: 0 } })
+  compact: Boolean, hideNote: Boolean, retryKey: { type: [Number, String], default: 0 } })
 const emit = defineEmits(['unavailable'])
 const root = ref(null), image = ref(''), phase = ref('waiting')
 const path = computed(() => onlineArtworkPath(props.path))

@@ -128,6 +128,33 @@ class OnlineModelsTest {
         assertNull(OnlineSearchItem.fromJson(searchItem().put("poster_path", JSONObject.NULL)).posterPath)
     }
 
+    @Test fun comparableFiguresAreSharedByBrowseSearchRecommendationsAndDetail() {
+        fun stats(row: JSONObject) = row.put("douban_score", 8.6).put("source_score", 9)
+            .put("weekly_clicks", 123).put("total_clicks", 999_999_999_999L)
+        val rows = JSONArray().put(stats(searchItem()))
+        val expected = OnlineMetrics(8.6, 9.0, 123L, 999_999_999_999L)
+        assertEquals(expected, OnlineSearchPage.fromJson(searchPage().put("items", rows)).items.single().metrics)
+        assertEquals(expected, OnlineSearchSession.fromJson(searchSession().put("found", 1).put("items", rows)).items.single().metrics)
+        val picks = JSONObject().put("source", sourceJson()).put("configuration_token", "0".repeat(64))
+            .put("status", "ready").put("sampled", 1).put("partial", false)
+            .put("trending", JSONArray().put(stats(searchItem()).put("reason_label", "TMDB 周榜第 1 名")))
+            .put("personalized", JSONArray()).put("top_rated", JSONArray())
+        assertEquals(expected, OnlineRecommendations.fromJson(picks).trending.single().metrics)
+        assertEquals(expected, OnlineDetail.fromJson(stats(longDetail(1))).metrics)
+        assertEquals(OnlineMetrics(), OnlineDetail.fromJson(longDetail(1)).metrics)
+    }
+
+    @Test fun absentOrBadOptionalFiguresDoNotRejectTheCardOrInventZeroes() {
+        assertEquals(OnlineMetrics(), OnlineSearchItem.fromJson(searchItem()).metrics)
+        val row = searchItem().put("douban_score", JSONObject.NULL).put("source_score", 0)
+            .put("weekly_clicks", 2.5).put("total_clicks", 1_000_000_000_000L)
+        assertEquals(OnlineMetrics(), OnlineSearchItem.fromJson(row).metrics)
+        row.put("douban_score", 10.1).put("source_score", "8.8").put("weekly_clicks", -1).put("total_clicks", 0)
+        assertEquals(OnlineMetrics(), OnlineSearchItem.fromJson(row).metrics)
+        row.put("source_score", 10).put("weekly_clicks", 50).put("total_clicks", 40)
+        assertEquals(OnlineMetrics(sourceScore = 10.0, totalClicks = 40L), OnlineSearchItem.fromJson(row).metrics)
+    }
+
     @Test fun recordsAcceptOptionalEpisodeAndOnlyTheirOwnSourceArtwork() {
         val record = JSONObject().put("item", JSONObject().put("id", item).put("source_id", source)
             .put("kind", "tv").put("title", "合成剧集").put("external_id", "show-1"))

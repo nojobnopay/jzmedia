@@ -361,18 +361,29 @@ def _optional_id(value):
         return ""
 
 
+def _facet_text(value, limit):
+    # These fields can be persisted and used in public recommendation reasons.
+    # Discard misplaced links in provider metadata, including scheme-relative URLs.
+    text = _optional_text(value, limit)
+    return "" if "://" in text or text.startswith("//") else text
+
+
 def _metadata_values(value, *, limit=24, text_limit=80, slash=False):
     if isinstance(value, str):
         if len(value) > 16384:
             return []
-        values = re.split(r"[,，、/|]" if slash else r"[,，、]", value)
+        values = re.split(r"[,，、|]" if slash else r"[,，、]", value)
+        if slash:
+            # Check for links before treating slashes as genre separators.
+            values = (part for token in values if "://" not in token and not token.strip().startswith("//")
+                      for part in token.split("/"))
     elif isinstance(value, list):
         values = value[:limit]
     else:
         return []
     result, seen = [], set()
     for raw in values:
-        selected = _optional_text(raw, text_limit)
+        selected = _facet_text(raw, text_limit)
         if selected and selected not in seen:
             seen.add(selected)
             result.append(selected)
@@ -381,10 +392,36 @@ def _metadata_values(value, *, limit=24, text_limit=80, slash=False):
     return result
 
 
+def _clicks(value):
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,12}", value.strip()):
+        value = int(value.strip())
+    return value if type(value) is int and 0 < value <= 999_999_999_999 else None
+
+
+def _score(value):
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,2}(?:\.[0-9]{1,3})?", value.strip()):
+        value = float(value.strip())
+    return float(value) if type(value) in (int, float) and 0 < value <= 10 else None
+
+
+def _audience_metrics(row):
+    # The counters are source clicks, not verified plays. Calendar weeks
+    # can span two months, so do not compare a week to the current month.
+    total, day, week, month = (_clicks(row.get("vod_hits" + suffix))
+                               for suffix in ("", "_day", "_week", "_month"))
+    if ((day and week and day > week) or (day and month and day > month)
+            or (total and max(day or 0, week or 0, month or 0) > total)):
+        week = None
+    metrics = {"weekly_clicks": week, "total_clicks": total, "douban_score": _score(row.get("vod_douban_score")),
+               "source_score": _score(row.get("vod_score"))}
+    # Keep sparse pages compact inside the bounded search session cache.
+    return {key: value for key, value in metrics.items() if value is not None}
+
+
 def metadata(row):
     identity = _optional_id(row.get("type_id"))
     parent = _optional_id(row.get("type_id_1"))
-    return {"category": _optional_text(row.get("type_name"), 128),
+    return {"category": _facet_text(row.get("type_name"), 128),
             "category_id": identity, "parent_category_id": parent if parent != identity else "",
             "remarks": _optional_text(row.get("vod_remarks"), 128),
             "genres": _metadata_values(row.get("vod_class"), limit=16, text_limit=64, slash=True),
@@ -392,7 +429,8 @@ def metadata(row):
             "directors": _metadata_values(row.get("vod_director"), limit=12),
             "area": _optional_text(row.get("vod_area"), 128),
             "language": _optional_text(row.get("vod_lang"), 128),
-            "subtitle": _optional_text(row.get("vod_sub"), 256)}
+            "subtitle": _optional_text(row.get("vod_sub"), 256),
+            **_audience_metrics(row)}
 
 
 def _categories(rows):

@@ -41,6 +41,30 @@ def favorites(client):
     return response.json()
 
 
+def test_tv_recommendations_share_public_catalog_but_not_browser_preferences(service):
+    browser = service.administrator
+    assert browser.post("/api/fixture/scenario", json={"gallery": True, "recommendations": True}).status_code == 200
+    path = "/api/online/catalog/recommendations"
+    params = {"source_id": service.source["id"]}
+    with closing(television(service.app)) as tv:
+        source = tv.get("/api/online/catalog/sources").json()["items"][0]
+        assert source["capabilities"]["recommendations"]
+        first = tv.get(path, params=params).json()
+        assert first["configuration_token"] == source["configuration_token"]
+        card = first["trending"][0]
+        opened = detail(tv, source, card["external_id"])
+        for key, value in (("source_score", 7.4), ("weekly_clicks", 400), ("total_clicks", 4000)):
+            assert card[key] == opened[key] == value
+        assert card["douban_score"] is None and first["top_rated"][0]["douban_score"] == 8.6
+        identity = entry_for(opened, "mp4")["identity"]
+        favorite = scoped(tv, "PUT", f"/api/online/state/items/{identity['item_id']}/favorite",
+                          state(tv, identity)["scope_token"], {"favorite": True})
+        assert favorite.status_code == 200
+        assert tv.get(path, params=params).json()["personalized"]
+        assert not browser.get(path, params=params).json()["personalized"]
+        assert not tv.cookies and not browser.get("/api/fixture/metrics").json()["created_sessions"]
+
+
 def test_cookie_less_tv_header_catalogue_favorite_session_range_and_final_progress(service):
     with closing(television(service.app)) as tv:
         result = tv.get("/api/online/catalog/search", params={"source_id": service.source["id"], "q": "合成", "page": 1})

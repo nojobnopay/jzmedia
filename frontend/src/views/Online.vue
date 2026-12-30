@@ -52,6 +52,7 @@
               <h2 ref="detailTitle" tabindex="-1">{{ detail.item.title }}</h2>
               <p class="online-eyebrow">{{ detail.source.name }} · {{ detail.category || (detail.item.kind === 'tv' ? '剧集' : '电影') }}</p>
               <p v-if="detail.year || detail.area || detail.language" class="online-year">{{ [detail.year, detail.area, detail.language].filter(Boolean).join(' · ') }}</p>
+              <OnlineMetrics :metrics="onlineMetrics(detail)" part="detail" />
               <p v-if="detail.remarks" class="online-detail-status" data-online-detail-status>{{ detail.remarks }}</p>
               <ul v-if="detailGenres.length" class="online-genre-tags" aria-label="题材"><li v-for="genre in detailGenres" :key="genre">{{ genre }}</li></ul>
             </div>
@@ -103,15 +104,17 @@
               <header class="online-related-heading"><h3>{{ group.title }}</h3><span v-if="group.key === 'series' && related.current_season" class="online-related-current" data-online-current-season>当前：第 {{ related.current_season }} 季</span></header>
               <p class="online-related-note">{{ group.note }}</p>
               <div class="online-related-row">
-                <article v-for="item in group.items" :key="item.external_id" class="card online-result online-related-card">
-                  <JzButton class="online-poster-button" variant="ghost" :data-online-related-id="item.external_id" :aria-label="'查看详情 ' + item.title" @click="openRelated(item.external_id)"><OnlineArtwork :path="item.poster_path" :title="item.title" /><span v-if="item.remarks" class="online-poster-remark" :title="item.remarks">{{ item.remarks }}</span><span class="online-poster-action" aria-hidden="true"><span>查看详情</span><AppIcon name="chevron-right" :size="16" /></span></JzButton>
-                  <div class="t"><h4 class="card-title" :title="item.title">{{ item.title }}</h4><p class="card-meta">{{ [group.key === 'series' && item.season ? '第 ' + item.season + ' 季' : '', item.year, item.category].filter(Boolean).join(' · ') }}</p></div>
-                </article>
+                <OnlineCatalogCard v-for="item in group.items" :key="item.external_id" group="related" :item="item"
+                  :series="group.key === 'series'" @detail="openRelated" />
               </div>
             </section>
           </section>
         </section>
         <div v-show="browseVisible" ref="browseRoot" class="online-browser" :aria-busy="searching" data-online-browser>
+          <OnlineRecommendations v-if="recommendationsAvailable" :key="sourceId + selectedSource.configuration_token"
+            :source="selectedSource" :revision="posterGeneration + recommendationGeneration" :disabled="searching"
+            :active="browseVisible && !pageHidden && !searching && !categoriesOpen && !hostDialog && !playing"
+            @detail="openDetail($event)" @reload-source="invalidateRefreshBinding" />
           <OnlineBrowseResults :searched="searched" :has-updates="hasUpdates" :searching="searching" :applying-updates="applyingUpdates" :checking-updates="checkingUpdates" :update-check-error="updateCheckError" :checked-at="checkedAt" :checked-time="checkedTime" :search-error="searchError" :results="results" :loaded-query="loadedQuery" :query="query" :selected-source="selectedSource" :loaded-category-name="loadedCategoryName" :loaded-year="loadedYear" :total="total" :poster-generation="posterGeneration" :page-count="pageCount" :last-query="lastQuery" :page="page" :progressive="searchProgress" @poster-check="openHostDialog(false, $event)" @more="loadMoreResults" @apply-update="applyUpdates" @retry="retryResults" @refresh="refreshResults" @detail="openDetail($event)" @page="search($event, loadedQuery)" />
         </div>
       </template>
@@ -132,7 +135,7 @@ import { useAssistantPage } from '../assistantPage.js'
 import { aiNavigationContext } from '../aiDiscoveryNav.js'
 import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { createOnlineCatalogClient, createOnlineRefreshClient, createOnlineHealthClient, onlineHealthLabel, onlineCatalogError, onlineRouteTarget } from '../onlineCatalog.js'
+import { catalogScopeChanged, createOnlineCatalogClient, createOnlineRefreshClient, createOnlineHealthClient, onlineHealthLabel, onlineCatalogError, onlineRouteTarget } from '../onlineCatalog.js'
 import { createOnlineRelatedClient, onlineRelatedError } from '../onlineRelated.js'
 import { createOnlinePlaybackClient, createOnlineProgressMemory, onlineIdentityKey, validateOnlineIdentity } from '../onlinePlayback.js'
 import { createOnlineStateClient, createOnlineProgressWriter, loadOnlineAutoplay, saveOnlineAutoplay, nextOnlineEpisode, onlineStateError } from '../onlineState.js'
@@ -144,6 +147,7 @@ import { fmtTime as fmt } from '../playerLabels.js'
 import EmptyState from '../components/EmptyState.vue'
 import BrowseToolbar from '../components/BrowseToolbar.vue'
 import OnlineContinueRow from '../components/OnlineContinueRow.vue'
+import OnlineRecommendations from '../components/OnlineRecommendations.vue'
 import OnlineRecordsView from '../components/OnlineRecordsView.vue'
 import OnlineSkeleton from '../components/OnlineSkeleton.vue'
 import BrowseFilterSummary from '../components/BrowseFilterSummary.vue'
@@ -154,7 +158,9 @@ import Spinner from '../components/Spinner.vue'
 import JzButton from '../components/JzButton.vue'
 import JzField from '../components/JzField.vue'
 import JzDialog from '../components/JzDialog.vue'
-import AppIcon from '../components/AppIcon.vue'
+import OnlineCatalogCard from '../components/OnlineCatalogCard.vue'
+import OnlineMetrics from '../components/OnlineMetrics.vue'
+import { onlineMetrics } from '../onlineMetrics.js'
 import OnlinePlayerModal from '../components/OnlinePlayerModal.vue'
 import OnlineArtwork from '../components/OnlineArtwork.vue'
 import OnlineEpisodes from '../components/OnlineEpisodes.vue'
@@ -183,11 +189,13 @@ const loadingSources = ref(true), sourcesError = ref(''), searching = ref(false)
 const categories = ref([]), categoryId = ref('')
 const loadedCategoryId = ref(''), browseRoot = ref(null)
 const searchProgress = ref(null), committedQuery = ref('')
+const lastQuery = ref({ page: 1, query: '' })
 const searchCategoryScope = ref('exact'), loadedCategoryScope = ref('exact')
 const channelId = ref(''), loadedChannelId = ref(''), channelSelections = ref({})
 const year = ref(''), loadedYear = ref('')
 const categoriesOpen = ref(false)
 const posterGeneration = ref(0)
+const recommendationGeneration = ref(0)
 const checkingUpdates = ref(false), hasUpdates = ref(false), applyingUpdates = ref(false), updateCheckError = ref(''), checkedAt = ref(0)
 const checkedTime = computed(() => checkedAt.value ? new Date(checkedAt.value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')
 const results = ref([]), page = ref(1), pageCount = ref(1), total = ref(0), loadedQuery = ref('')
@@ -213,6 +221,13 @@ const mode = viewing?.mode === 'private' ? 'private' : 'normal'
 const modeText = computed(() => viewing.mode === 'private' ? '隐私模式' : '普通模式')
 const autoplay = ref(loadOnlineAutoplay(mode))
 const selectedSource = computed(() => sources.value.find(source => source.id === sourceId.value))
+// A pending or failed filter keeps the previous results on screen. Only show
+// source-wide recommendations when the requested and displayed pages agree.
+const recommendationsAvailable = computed(() => selectedSource.value?.capabilities?.recommendations === true
+  && searched.value && page.value === 1 && results.value.length > 0
+  && !loadedQuery.value && !loadedCategoryId.value && !loadedYear.value && !searchProgress.value
+  && !committedQuery.value && !categoryId.value && !year.value && !searchError.value
+  && (!searching.value || lastQuery.value.page === 1))
 const canSearchFilters = computed(() => selectedSource.value?.capabilities?.search_filters === true)
 const searchFiltersUnavailable = computed(() => !!committedQuery.value && !canSearchFilters.value)
 const filtersDisabled = computed(() => searchFiltersUnavailable.value || searching.value && !searchProgress.value)
@@ -243,7 +258,6 @@ const movieEntry = computed(() => onlineCacheMovieEntry(detail.value, selectedLi
 const movieCache = computed(() => movieEntry.value && onlineCachedEntry(detailCacheEntries.value, movieEntry.value.identity))
 const needsHostUpdate = computed(() => !detailCached.value && detail.value?.lines.some(line => line.entries.some(entry => ['host_not_allowed', 'target_host_not_allowed'].includes(entry.reason))))
 const detailPosterBlocked = computed(() => !detailCached.value && detail.value?.poster_host_blocked === true)
-const lastQuery = ref({ page: 1, query: '' })
 const browseLoadingText = computed(() => lastQuery.value.query.trim() ? '正在搜索…' : `正在加载第 ${lastQuery.value.page} 页…`)
 const surfaceVisible = computed(() => !detail.value && !detailLoading.value && !detailError.value)
 const browseVisible = computed(() => pageView.value === 'browse' && surfaceVisible.value)
@@ -669,8 +683,7 @@ async function checkForUpdates() {
     // their successful artwork remain untouched until an explicit apply.
   } catch (error) {
     if (!valid()) return
-    if (['online_source_changed', 'online_source_disabled', 'online_access_revoked',
-      'viewing_session_invalid', 'viewing_session_required', 'viewing_locked'].includes(error?.code)) {
+    if (catalogScopeChanged(error)) {
       invalidateRefreshBinding(); return
     }
     updateCheckError.value = onlineCatalogError(error)
@@ -702,6 +715,7 @@ async function applyUpdates() {
     const snapshot = onlineBrowseMemory.applyPending(scope, source, browseSelection())
     if (snapshot?.response) {
       applyBrowse(snapshot, inputQuery); browsePosition = position
+      recommendationGeneration.value++
       rememberBrowse(source, false)
       await restoreBrowse(position)
     } else {
@@ -1270,7 +1284,7 @@ function rememberDetailReturnFocus(externalId, options) {
   if (!surfaceVisible.value) return // Another season retains the original browse target.
   clearDetailReturnFocus()
   const active = globalThis.document?.activeElement
-  const attributes = ['data-online-result', 'data-online-library-detail', 'data-online-resume']
+  const attributes = ['data-online-result', 'data-online-recommendation', 'data-online-library-detail', 'data-online-resume']
   const attribute = attributes.find(name => active?.hasAttribute?.(name))
   const fallback = options.itemId ? options.resume ? 'data-online-resume' : 'data-online-library-detail' : 'data-online-result'
   detailReturnFocus = { element: attribute ? active : null, source: sourceId.value,
@@ -1281,7 +1295,7 @@ function focusDetailReturn(target) {
   const available = element => element?.isConnected && !element.disabled && typeof element.focus === 'function'
   let element = target.element
   if (!available(element) && /^[A-Za-z0-9_-]{1,128}$/.test(target.key)) {
-    const root = target.attribute === 'data-online-result' ? browseRoot.value
+    const root = ['data-online-result', 'data-online-recommendation'].includes(target.attribute) ? browseRoot.value
       : pageView.value === 'records' ? libraryRoot.value : browseTools.value
     element = root?.querySelector?.('[' + target.attribute + '="' + target.key + '"]')
   }
@@ -1415,6 +1429,7 @@ async function stopRun(run) {
     if (playing.value?.key === run.key) playing.value = null
     await nextTick() // the child's beforeUnmount emits its final decoded snapshot
     await run.writer.close()
+    recommendationGeneration.value++
     if (run.prepared) void run.prepared.client.close()
     if (activeRun === run) activeRun = null
   })()
@@ -1574,7 +1589,11 @@ async function mutateItem(id, work) {
   if (mutationBusy.value.has(id) || !safeMode.value) return
   mutationBusy.value = new Set([...mutationBusy.value, id])
   const view = generation, playback = playIntent
-  try { await work(); if (!disposed && view === generation && safeMode.value) { if (playback === playIntent) stateNotice.value = ''; refreshRecords() } }
+  try {
+    await work()
+    recommendationGeneration.value++
+    if (!disposed && view === generation && safeMode.value) { if (playback === playIntent) stateNotice.value = ''; refreshRecords() }
+  }
   catch (error) { if (!disposed && view === generation && playback === playIntent && safeMode.value) stateNotice.value = onlineStateError(error) }
   finally { mutationBusy.value = new Set([...mutationBusy.value].filter(value => value !== id)) }
 }

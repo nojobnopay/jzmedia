@@ -39,6 +39,17 @@ def read(monkeypatch, rows):
     return cache.item_detail(ITEM)
 
 
+def test_metrics_stay_with_the_latest_snapshot_even_when_restoring_older_episodes(monkeypatch):
+    old = snapshot([entry(1)])
+    assert read(monkeypatch, [row(1, old)])["detail"].get("weekly_clicks") is None
+    old.update(douban_score=8.5, weekly_clicks=720)
+    latest = snapshot([entry(2)])
+    latest.update(source_score=7.3, total_clicks=5400)
+    detail = read(monkeypatch, [row(1, old), row(2, latest)])["detail"]
+    assert detail["source_score"] == 7.3 and detail["total_clicks"] == 5400
+    assert detail.get("douban_score") is None and detail.get("weekly_clicks") is None
+
+
 def test_later_snapshot_cannot_remove_ready_episode_and_does_not_rename_current_data(monkeypatch):
     old = snapshot([entry(1), entry(2, label="特别篇（上）"), entry(3)])
     latest = snapshot([entry(1, label="新版第一集"), entry(3)], title="最新标题")

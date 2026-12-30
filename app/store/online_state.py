@@ -298,6 +298,35 @@ def save_progress(access, intent, values):
         return {"progress": _progress(updated), **public_scope}
 
 
+def recommendation_history(access, source_id):
+    """Read the current scope only. Collapse episodes, lines and progress ticks into one vote."""
+    with _connection() as connection:
+        owner, mode, _ = _scope(connection, access)
+        rows = connection.execute("""
+            WITH signals AS (
+              SELECT item_id, created_at AS stamp, 3 AS weight FROM online_favorites
+                WHERE owner_hash=? AND scope=?
+              UNION ALL
+              SELECT item_id, updated_at,
+                     CASE WHEN completed THEN 2
+                          WHEN position>=60 OR (duration>0 AND position>=duration*0.2) THEN 1
+                          ELSE 0 END
+                FROM online_progress WHERE owner_hash=? AND scope=? AND updated_at>0
+                  AND (position>0 OR completed)
+            )
+            SELECT i.external_id, i.kind, max(s.weight) AS weight, t.traits
+              FROM signals s JOIN online_items i ON i.id=s.item_id
+              LEFT JOIN online_item_traits t ON t.item_id=i.id
+              WHERE i.source_id=? GROUP BY i.id ORDER BY max(s.stamp) DESC, i.id
+        """, (owner, mode, owner, mode, source_id))
+        known, seeds = set(), []
+        for row in rows:
+            known.add(row["external_id"])
+            if row["weight"] and len(seeds) < 40:
+                seeds.append((row["external_id"], row["kind"], row["weight"], json.loads(row["traits"] or "{}")))
+        return known, seeds
+
+
 def library(access, section="continue", limit=20, offset=0):
     if (section not in {"favorites", "continue", "history"} or type(limit) is not int or not 1 <= limit <= 100
             or type(offset) is not int or not 0 <= offset <= MAX_PROGRESS):

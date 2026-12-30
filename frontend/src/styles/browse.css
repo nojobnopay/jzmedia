@@ -18,6 +18,8 @@
 .browse-page .card .t { padding: var(--jz-gap-s) 0 0; line-height: 1.5; }
 .browse-page .card .t.fhint { padding-top: 3px; }
 .browse-page .card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-weight: 500; }
+/* Line up click counts below short and two-line titles, leaving other cards unchanged. */
+.browse-page .card-title:has(+ .online-metrics) { min-height: 2lh; }
 .browse-page .card-meta { display: block; margin-top: 3px; color: var(--jz-text-dim); font-size: var(--jz-font-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .browse-page .card:focus-visible { outline: 2px solid var(--jz-link); outline-offset: 4px; }
 .poster-wall > .card { scroll-margin-block: min(10vh, 80px) var(--jz-gap-l); }

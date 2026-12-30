@@ -62,6 +62,7 @@ class Scenario(BaseModel):
     reverse_lines: bool | None = None
     media_alias: bool | None = None
     gallery: bool | None = None
+    recommendations: bool | None = None
     taxonomy: bool | None = None
     taxonomy_unavailable: bool | None = None
     catalogue_version: int | None = Field(default=None, ge=0, le=3)
@@ -175,6 +176,7 @@ def _isolated_fixture(value, *, root_guard, static_dir=None, throttle_bytes_per_
     health_module = importlib.import_module("app.online.health")
     artwork_module = importlib.import_module("app.online.artwork")
     related_module = importlib.import_module("app.online.related")
+    picks_module = importlib.import_module("app.online.picks")
     taxonomy_module = importlib.import_module("app.online.taxonomy_cache")
     api_pool_module = importlib.import_module("app.online.api_pool")
     image_pool_module = importlib.import_module("app.online.image_pool")
@@ -189,6 +191,8 @@ def _isolated_fixture(value, *, root_guard, static_dir=None, throttle_bytes_per_
         stack.enter_context(patch.object(config.settings, "data_dir", str(state_dir)))
         stack.enter_context(patch.object(config.settings, "media_root", str(state_dir / "unused-library")))
         stack.enter_context(patch.object(config.settings, "jzmedia_token", FIXTURE_TOKEN))
+        stack.enter_context(patch.object(config.settings, "tmdb_read_token", ""))
+        stack.enter_context(patch.object(config.settings, "tmdb_api_key", ""))
         stack.enter_context(patch.object(secrets, "_key_cache", None))
         library_paths.invalidate_cache()
         store.init_db()
@@ -248,6 +252,11 @@ def _isolated_fixture(value, *, root_guard, static_dir=None, throttle_bytes_per_
             return supports_related(source)
 
         stack.enter_context(patch.object(related_module, "supports_related", fixture_supports_related))
+        # Enable the additional background requests only in the dedicated
+        # scenario. Other cases measure exact request counts and preemption.
+        stack.enter_context(patch.object(picks_module, "supports_recommendations",
+                                         lambda source: source["provider"] == "maccms" and origin.recommendations))
+        stack.enter_context(patch.object(picks_module, "cache", related_module.RelatedCache()))
         related_module.cache.clear()
         stack.enter_context(patch.object(artwork_module, "create_online_client", state.client))
         stack.enter_context(patch.object(artwork_module, "registry", artwork_module.ArtworkRegistry()))
@@ -357,6 +366,9 @@ def _isolated_fixture(value, *, root_guard, static_dir=None, throttle_bytes_per_
                     origin.media_alias = body.media_alias
                 if body.gallery is not None:
                     origin.gallery = body.gallery
+                if body.recommendations is not None:
+                    origin.recommendations = body.recommendations
+                    picks_module.cache.clear()
                 if body.taxonomy is not None:
                     origin.taxonomy = body.taxonomy
                 if body.taxonomy_unavailable is not None:

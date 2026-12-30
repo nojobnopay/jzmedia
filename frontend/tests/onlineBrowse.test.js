@@ -301,6 +301,21 @@ test('an unchanged real read renews navigation retention while an attempt alone 
   assert.ok(memory.last(scope, [source]).response)
 })
 
+test('updates limited to ratings or clicks survive background staging until applied', () => {
+  for (const [field, value] of Object.entries({ douban_score: 7.9, source_score: 8, weekly_clicks: 2981, total_clicks: 34892 })) {
+    const memory = createOnlineBrowseMemory()
+    memory.save(snapshot())
+    const next = response()
+    next.items[0][field] = value
+    const page = { categoryId: '71' }
+    assert.deepEqual(memory.stage(scope, source, page, next), { changed: true, cached: true })
+    assert.equal(memory.last(scope, [source]).response.items[0][field], undefined)
+    assert.equal(memory.applyPending(scope, source, page).response.items[0][field], value)
+    assert.deepEqual(memory.stage(scope, source, page, next), { changed: false, cached: false })
+    assert.deepEqual(memory.stage(scope, source, page, response()), { changed: true, cached: true })
+  }
+})
+
 test('changed background results remain pending until explicitly applied and survive position-only saves', () => {
   let now = 1000
   const memory = createOnlineBrowseMemory({ clock: () => now })

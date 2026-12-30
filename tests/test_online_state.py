@@ -151,6 +151,22 @@ def test_library_presentation_uses_saved_episode_names_and_preserves_scope(envir
     assert env.client.get("/api/online/state/library").json()["items"] == []
 
 
+def test_recommendation_signals_collapse_episode_and_line_progress_within_one_scope(environment):
+    env = environment
+    source = env.source["id"]
+    first, _ = claim(env, item=env.show, episode=env.episodes[0])
+    save(env, first, position=1)
+    assert state.recommendation_history(env.access(), source) == ({"show-1"}, [])
+    second, _ = claim(env, item=env.show, episode=env.episodes[1])
+    save(env, second, position=90, duration=1200)
+    assert state.recommendation_history(env.access(), source)[1] == [("show-1", "tv", 1, {})]
+    save(env, first, seq=2, position=24, completed=True)
+    assert state.recommendation_history(env.access(), source)[1] == [("show-1", "tv", 2, {})]
+    assert state.recommendation_history(env.access(env.stranger), source) == (set(), [])
+    set_mode(env, "private")
+    assert state.recommendation_history(env.access(), source) == (set(), [])
+
+
 def test_favorites_are_device_scoped_idempotent_and_separate_from_local_media(environment):
     env = environment
     favorite(env)

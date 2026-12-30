@@ -424,6 +424,9 @@ internal fun OnlineDetailScreen(
                     Poster(api, detail.posterPath.orEmpty(), detail.item.title,
                         Modifier.width(posterWidth).height(posterWidth * 1.5f))
                 }) {
+                    val figures = remember(detail.metrics, localCache) { onlineMetricSummary(detail.metrics, localCache) }
+                    if (figures.isNotEmpty()) Text(figures, style = MaterialTheme.typography.labelLarge,
+                        color = DesignTokens.TextStrong)
                     LazyRow(state = heroActions, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(8.dp)) {
                         item {
                             TvAction(primaryLabel, { ui.markUserInteraction(); primary?.let(onPlay) }, Modifier.widthIn(max = 240.dp).detailFocus("detail:play"),

@@ -53,6 +53,8 @@ def capture(state):
 
 def test_related_uses_three_metadata_calls_no_candidate_details_or_database_writes(related_environment):
     state = related_environment
+    for row in state.rows:
+        row.update(vod_douban_score="7.9", vod_hits_week=123, vod_hits=9999)
     response = read(state)
     assert response.status_code == 200, response.text
     assert response.headers["cache-control"] == "no-store"
@@ -61,6 +63,8 @@ def test_related_uses_three_metadata_calls_no_candidate_details_or_database_writ
     assert [row["external_id"] for row in data["series"]] == ["s1", "s3", "s4"]
     assert {row["external_id"] for row in data["name_related"]} == {"unmarked", "cross-category"}
     assert [row["external_id"] for row in data["related"]] == ["similar"]
+    for row in data["related"] + data["series"]:
+        assert row["douban_score"] == 7.9 and row["weekly_clicks"] == 123 and row["total_clicks"] == 9999
     assert len(state.calls) == 3 and sum("ids" in call for call in state.calls) == 1
     assert [call for call in state.calls if "wd" in call] == [{"ac": "list", "wd": "青山书院", "pg": "1"}]
     assert [call for call in state.calls if "t" in call] == [{"ac": "detail", "pg": "1", "t": "12"}]

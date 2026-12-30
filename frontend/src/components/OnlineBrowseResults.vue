@@ -23,10 +23,10 @@
       <p v-if="loadedQuery && loadedQuery !== query.trim()" class="online-search-term" data-online-search-term>搜索：{{ loadedQuery }}</p>
       <EmptyState v-if="!results.length && progressive && progressive.status !== 'complete'" :state="searching ? 'loading' : 'empty'" :title="searching ? '正在查找匹配内容' : '尚未找到匹配内容'" text="还有搜索结果尚未检索，可以继续查找或调整筛选条件。" />
       <EmptyState v-else-if="!results.length" state="no-results" title="没有找到相关内容" text="试试其他片名、清除筛选，或选择其他来源。" />
-      <div v-else class="grid online-results" :class="{ 'single-result': singleResult }"><article v-for="item in results" :key="item.external_id" class="card online-result" :data-online-browse-id="item.external_id">
-        <JzButton class="online-poster-button" variant="ghost" :data-online-result="item.external_id" :aria-label="'查看详情 ' + item.title" :disabled="searching && !progressive" @click="$emit('detail', item.external_id)"><OnlineArtwork :retry-key="posterGeneration" :path="item.poster_path" :title="item.title" /><span v-if="item.remarks" class="online-poster-remark" :title="item.remarks" data-online-item-status>{{ item.remarks }}</span><span class="online-poster-action" aria-hidden="true"><span>查看详情</span><AppIcon name="chevron-right" :size="16" /></span></JzButton>
-        <div class="t"><h3 class="card-title" :title="item.title">{{ item.title }}</h3><p class="card-meta">{{ [item.year, item.category || (item.kind === 'tv' ? '剧集' : item.kind === 'movie' ? '电影' : '')].filter(Boolean).join(' · ') }}</p></div>
-      </article></div>
+      <div v-else class="grid online-results" :class="{ 'single-result': singleResult }">
+        <OnlineCatalogCard v-for="item in results" :key="item.external_id" :item="item" :poster-generation="posterGeneration"
+          :disabled="searching && !progressive" @detail="$emit('detail', $event)" />
+      </div>
       <nav v-if="!progressive && pageCount > 1" class="online-pagination" aria-label="在线搜索分页"><JzButton icon="arrow-left" data-online-page-prev :loading="searching && lastQuery.page < page" :disabled="searching || !!searchError || page <= 1" @click="$emit('page', page - 1)">上一页</JzButton><span>第 {{ page }} / {{ pageCount }} 页</span><JzButton icon="forward" data-online-page-next :loading="searching && lastQuery.page > page" :disabled="searching || !!searchError || page >= pageCount" @click="$emit('page', page + 1)">下一页</JzButton></nav>
     </template>
     <div v-if="progressive && progressive.has_more" class="online-pagination">
@@ -40,8 +40,7 @@ import { computed } from 'vue'
 import JzButton from './JzButton.vue'
 import EmptyState from './EmptyState.vue'
 import OnlineSkeleton from './OnlineSkeleton.vue'
-import OnlineArtwork from './OnlineArtwork.vue'
-import AppIcon from './AppIcon.vue'
+import OnlineCatalogCard from './OnlineCatalogCard.vue'
 import Spinner from './Spinner.vue'
 const props = defineProps(['searched', 'hasUpdates', 'searching', 'applyingUpdates', 'checkingUpdates', 'updateCheckError', 'checkedAt', 'checkedTime', 'searchError', 'results', 'loadedQuery', 'query', 'selectedSource', 'loadedCategoryName', 'loadedYear', 'total', 'posterGeneration', 'pageCount', 'lastQuery', 'page', 'progressive'])
 const singleResult = computed(() => props.results.length === 1
