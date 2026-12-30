@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 import os
 from pathlib import Path
 
+import anyio.to_thread
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -17,8 +18,16 @@ from scripts.online_fixture.media import generate_media, guarded_path
 class UpstreamStreamingResponse(StreamingResponse):
     """Own the upstream before ASGI starts, even if the body iterator never runs."""
 
-    def __init__(self, upstream: httpx.Response, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+    def __init__(self, upstream: httpx.Response, chunks, **kwargs):
+        async def cancellable_chunks():
+            while True:
+                # Let __call__ close the upstream even if the worker is still reading.
+                chunk = await anyio.to_thread.run_sync(next, chunks, None, abandon_on_cancel=True)
+                if chunk is None:
+                    return
+                yield chunk
+
+        super().__init__(cancellable_chunks(), **kwargs)
         self.upstream = upstream
 
     async def __call__(self, scope, receive, send):

@@ -10,6 +10,13 @@ from app.online import runtime
 from app.online.sessions import SessionRegistry
 
 
+async def _wait_for_warning(caplog, message):
+    # The worker can signal completion before the maintenance coroutine logs.
+    async with asyncio.timeout(2):
+        while message not in caplog.text:
+            await asyncio.sleep(0.01)
+
+
 def test_maintenance_is_singleton_fails_closed_and_has_clean_shutdown(monkeypatch, caplog):
     checked = threading.Event()
     revoked = threading.Event()
@@ -39,6 +46,7 @@ def test_maintenance_is_singleton_fails_closed_and_has_clean_shutdown(monkeypatc
         assert runtime._task is task
         assert await asyncio.to_thread(checked.wait, 2)
         assert await asyncio.to_thread(revoked.wait, 2)
+        await _wait_for_warning(caplog, "sessions revoked")
         await runtime.shutdown()
         assert task.done()
         assert runtime._task is None
@@ -80,6 +88,7 @@ def test_connection_maintenance_failure_discards_idle_clients_without_revoking_s
         assert runtime._task is task
         assert await asyncio.to_thread(discarded.wait, 2)
         assert calls == ["start", "discard"]
+        await _wait_for_warning(caplog, "idle connections discarded")
         await runtime.shutdown()
         assert task.done() and runtime._task is None
 
