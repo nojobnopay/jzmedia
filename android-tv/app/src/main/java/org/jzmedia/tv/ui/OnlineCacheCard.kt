@@ -37,7 +37,20 @@ internal fun cacheBytes(bytes: Long): String {
     return String.format(Locale.ROOT, "%.1f", value).removeSuffix(".0") + " " + units[scale]
 }
 
-internal data class CacheBadge(val label: String, val icon: String, val color: Color, val fraction: Float? = null)
+internal data class CacheBadge(
+    val label: String, val icon: String, val color: Color, val fraction: Float? = null,
+    val showsCount: Boolean = false,
+)
+
+internal fun cacheFailureLabel(item: OnlineCacheItem): String {
+    val count = item.stateCounts["failed"] ?: 0
+    return when {
+        count <= 0 -> ""
+        item.kind == "movie" && item.totalCount == 1 -> "缓存失败"
+        item.kind == "movie" -> "$count 条线路失败"
+        else -> "$count 集失败"
+    }
+}
 
 internal fun cacheBadge(item: OnlineCacheItem): CacheBadge {
     fun count(state: String) = item.stateCounts[state] ?: 0
@@ -49,38 +62,43 @@ internal fun cacheBadge(item: OnlineCacheItem): CacheBadge {
             val label = active?.label?.takeUnless { movie || it.isBlank() } ?: "正在缓存"
             CacheBadge(label, "download", DesignTokens.Download, active?.fraction)
         }
-        count("failed") > 0 -> CacheBadge(if (movie) "缓存失败" else "${count("failed")} 集失败",
-            "warning", DesignTokens.Warning)
         count("paused") > 0 -> CacheBadge("已暂停", "pause", DesignTokens.TextDim,
             task?.takeIf { it.state == "paused" }?.fraction)
         count("queued") > 0 -> CacheBadge("等待下载", "clock", DesignTokens.TextDim)
         count("deleting") > 0 -> CacheBadge("删除中", "trash", DesignTokens.TextDim)
         item.totalCount > 0 && item.readyCount == item.totalCount -> CacheBadge(
-            if (movie) "已缓存" else "${item.readyCount}/${item.totalCount} 集", "check-circle", DesignTokens.Success)
-        else -> CacheBadge("已缓存 ${item.readyCount}/${item.totalCount}", "download", DesignTokens.TextDim)
+            if (movie) "已缓存" else "${item.readyCount}/${item.totalCount} 集", "check-circle", DesignTokens.Success,
+            showsCount = !movie)
+        else -> CacheBadge("${item.readyCount}/${item.totalCount} ${if (movie) "条线路" else "集"}",
+            "download", DesignTokens.TextDim, showsCount = true)
     }
 }
 
 @Composable
 internal fun OnlineCacheCard(api: JzApi, item: OnlineCacheItem, onClick: () -> Unit, modifier: Modifier) {
     val badge = cacheBadge(item)
-    val failed = item.stateCounts["failed"] ?: 0
+    val failure = cacheFailureLabel(item)
     val percent = cachePercent(badge.fraction)
     val caption = when {
-        item.kind == "movie" && item.totalCount == 1 -> "电影"
+        item.kind == "movie" && (item.totalCount == 1 || badge.showsCount) -> "电影"
         item.kind == "movie" -> "${item.readyCount}/${item.totalCount} 条线路"
-        badge.icon == "check-circle" -> "剧集"
+        badge.showsCount -> "剧集"
         else -> "${item.readyCount}/${item.totalCount} 集"
     }
     PosterWallCard(item.title, "${item.sourceName} · $caption", onClick, modifier.semantics {
         contentDescription = listOf(item.title, onlineCacheSummary(item), percent).filter(String::isNotBlank).joinToString("，")
     }) {
         Poster(api, item.posterPath.orEmpty(), item.title, Modifier.fillMaxSize(), showPlaceholderLabel = false)
-        if (failed > 0 && badge.icon == "download") {
-            Text("$failed 项失败", color = DesignTokens.Warning, style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
-                    .background(Color.Black.copy(alpha = .88f), MaterialTheme.shapes.small)
-                    .padding(horizontal = 6.dp, vertical = 3.dp))
+        if (failure.isNotEmpty()) {
+            Row(Modifier.align(Alignment.TopEnd).padding(6.dp)
+                .background(Color.Black.copy(alpha = .88f), MaterialTheme.shapes.small)
+                .padding(horizontal = 6.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                CompositionLocalProvider(LocalContentColor provides DesignTokens.Warning) {
+                    TvIcon("warning", Modifier.size(15.dp))
+                    Text(failure, style = MaterialTheme.typography.labelSmall, maxLines = 2)
+                }
+            }
         }
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .95f))))

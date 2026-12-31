@@ -60,6 +60,8 @@ const metadata = Array.from({ length: 24 }, (_, index) => {
     description: '最后一班渡轮即将离开海边小城。在旧车站、雨后的街巷与熟悉的放映室之间，人们重新发现被日常掩藏的温柔。这是一段关于相遇、告别与重新出发的故事。',
     genres: tv ? ['剧情', '悬疑'] : ['剧情', '冒险'], actors: ['陈予安', '林知夏', '周远山'], directors: ['程望'], area: '中国大陆', language: '国语' }
 })
+const backdrop = artworkPath(100, sourceB)
+assets.set(backdrop, catalogue['island-backdrop'])
 const identity = (entry, episode = 6) => ({ source_id: entry.source.id, item_id: entry.item.id, line_id: lineId(entry.index),
   kind: entry.item.kind === 'tv' ? 'episode' : 'movie', episode_id: entry.item.kind === 'tv' ? episodeId(entry.index, episode) : null })
 const state = { rows: [], epoch: 0, delay: '', requests: [], unexpected: [], expectedFailures: [], failNextBrowse: false }
@@ -198,7 +200,7 @@ function api(url, method, body) {
     const record = state.rows.find(row => row.item.id === entry.item.id)
     if (record) record.poster_path = entry.poster_path
     const count = entry.item.kind === 'tv' ? 76 : 1
-    return { ...entry, lines: [{ id: lineId(entry.index), label: '高清线路', entries: Array.from({ length: count }, (_, index) => ({
+    return { ...entry, backdrop_path: entry.index === 1 ? backdrop : '', lines: [{ id: lineId(entry.index), label: '高清线路', entries: Array.from({ length: count }, (_, index) => ({
       label: count === 1 ? '正片' : `第${index + 1}集`, identity: identity(entry, index + 1), supported: !(captureDocs && state.hostScene), transport: 'mp4', reason: captureDocs && state.hostScene ? 'host_not_allowed' : '',
     })) }, { id: 'ln_' + hex(200 + entry.index), label: '备用线路', entries: [] }], attribution: [] }
   }
@@ -879,6 +881,7 @@ try {
         await page.locator('[data-online-detail]').waitFor()
         await page.locator('[data-online-entry-group]').waitFor()
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+        await page.locator('.online-backdrop-art[data-online-artwork-state="ready"] img').waitFor()
         await capture(page, 'docs-detail', width)
         // Center the episode range and retain the show's full metadata above it.
         await page.locator('[data-online-detail-heading]').evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }))
@@ -914,6 +917,12 @@ try {
     await go(page, base, `/online?source=${sourceB}&item=fixture-2`)
     await page.locator('[data-online-detail]').waitFor()
     await capture(page, 'detail', width)
+    if (!baseline) {
+      const line = page.locator('[data-online-line][aria-pressed="true"]')
+      assert.ok(await line.evaluate(button => getComputedStyle(button).borderTopWidth === '0px'
+        && getComputedStyle(button, '::after').height === '2px'), 'The active line uses a single underline')
+      await page.locator('.online-backdrop-art[data-online-artwork-state="ready"]').waitFor()
+    }
     await touchTargets(page, width)
     state.delay = 'session'
     await page.locator('[data-online-primary-play]').click()

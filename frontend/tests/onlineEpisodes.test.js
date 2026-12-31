@@ -255,3 +255,42 @@ test('a single movie version retains its label and works without browser DOM foc
   visible(ui)[0].props.onClick()
   assert.equal(played[0].label, '原版')
 })
+
+test('one summary replaces all ready markers on a full page while each accessible name retains its state', async t => {
+  const cacheLookup = id => {
+    const n = parseInt(id.episode_id.slice(-4), 16)
+    return n === 52 ? { state: 'failed' } : { state: 'ready' }
+  }
+  const { ui, props, played } = await setup(t, { entries: entries(52), cacheLookup, lastIdentity: identity(2),
+    lastProgress: { position: 15, duration: 60 } })
+  assert.equal(nodeText(attr(ui, 'data-online-episode-summary')).trim(), '本页 50 集均已缓存')
+  assert.equal(attr(ui, 'data-online-entry-cache'), undefined)
+  assert.ok(visible(ui).every(button => button.props['aria-label'].includes('已缓存')))
+  const bar = () => ui.find(node => node.props.class?.includes('online-entry-progress'))
+  assert.equal(bar().props.style.width, '25%')
+  props.lastProgress.duration = null
+  await flush()
+  assert.equal(bar(), undefined)
+  choose(ui, 'data-online-entry-group', '1')
+  await flush()
+  assert.equal(nodeText(attr(ui, 'data-online-episode-summary')).trim(), '本页已缓存 1 集')
+  assert.equal(attr(ui, 'data-online-entry-cache').props['data-online-entry-cache'], 'ready')
+  assert.match(nodeText(visible(ui)[1]), /缓存失败/)
+  visible(ui)[1].props.onClick()
+  assert.equal(played[0].identity.episode_id, identity(52).episode_id)
+})
+
+test('download progress can be indeterminate and unsupported reasons stay outside the grid', async t => {
+  const rows = entries(4)
+  rows[2].supported = rows[3].supported = false
+  const { ui } = await setup(t, { entries: rows, cacheLookup: id => {
+    if (id.episode_id === identity(1).episode_id) return { state: 'downloading', downloaded_bytes: 15, total_bytes: 25 }
+    if (id.episode_id === identity(2).episode_id) return { state: 'downloading', downloaded_bytes: 15 }
+  } })
+  assert.match(nodeText(visible(ui)[0]), /缓存中 60%/)
+  assert.doesNotMatch(nodeText(visible(ui)[1]), /%/)
+  assert.equal(ui.all().filter(node => node.props.class?.includes('online-entry-progress')).length, 1)
+  assert.equal(ui.all().filter(node => node.props.class === 'online-episode-unsupported').length, 1)
+  assert.match(visible(ui)[2].props['aria-label'], /不支持直接播放/)
+  assert.match(ui.text(), /第3集、第4集/)
+})

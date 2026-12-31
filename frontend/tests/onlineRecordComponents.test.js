@@ -38,8 +38,61 @@ test('record card gives separate detail and resume actions and preserves item-sc
   assert.ok(ui.text().includes('第十二集'))
   assert.ok(ui.text().includes('来源 A'))
   assert.ok(ui.text().includes('最近观看'))
+  assert.ok(ui.text().includes('2:05 / 10:00'), 'The full record retains the exact playback position and duration')
   assert.equal(ui.find(node => node.props['data-test-artwork']).props['data-test-artwork'], entry.poster_path)
   assert.equal(ui.find(node => node.props.role === 'progressbar').props['aria-valuenow'], 21)
+})
+
+test('compact card has one detail target and a separate resume target, with remaining time only when known', async t => {
+  const entry = Vue.reactive(row()), events = []
+  const ui = await mount(t, 'OnlineRecordCard', {
+    row: entry, compact: true, onDetail: item => events.push(['detail', item]), onResume: item => events.push(['resume', item]),
+  })
+  const detail = ui.find(node => node.props['data-online-library-detail'] === entry.item.id)
+  const resume = ui.find(node => node.props['data-online-resume'] === entry.item.id)
+  assert.equal(ui.all().filter(node => node.type === 'button').length, 2)
+  assert.equal(detail.parent, resume.parent)
+  assert.match(nodeText(detail), /第十二集.*来源 A.*剩 7 分钟/)
+  assert.equal(resume.props['aria-label'], '继续播放 测试剧集 1 第十二集')
+  detail.props.onClick()
+  resume.props.onClick()
+  assert.deepEqual(events, [['detail', entry], ['resume', entry]])
+  assert.equal(ui.find(node => node.props.role === 'progressbar').props['aria-valuenow'], 21)
+  entry.progress.duration = null
+  await flush()
+  assert.ok(nodeText(detail).includes('已观看 2:05'))
+  assert.equal(ui.find(node => node.props.role === 'progressbar'), undefined)
+  entry.available = false
+  await flush()
+  assert.ok(nodeText(detail).includes('视频源暂不可用'))
+  assert.equal(detail.props.disabled, true)
+  assert.equal(resume.props.disabled, true)
+})
+
+test('continue shelf arrows use current bounds and disappear when remaining cards fit', async t => {
+  const props = Vue.reactive({ rows: [row(1), row(2), row(3)] })
+  const ui = await mount(t, 'OnlineContinueRow', props)
+  const scrolls = []
+  const strip = ui.find(node => node.props.class === 'cw-row')
+  const left = () => ui.find(node => node.props['aria-label'] === '向左滚动继续观看')
+  const right = () => ui.find(node => node.props['aria-label'] === '向右滚动继续观看')
+  Object.assign(strip, { scrollLeft: 0, clientWidth: 500, scrollWidth: 900, scrollBy: value => scrolls.push(value.left) })
+  strip.props.onScroll()
+  await flush()
+  assert.equal(left().props.disabled, true)
+  right().props.onClick()
+  strip.scrollLeft = 400
+  strip.props.onScroll()
+  await flush()
+  assert.equal(right().props.disabled, true)
+  left().props.onClick()
+  assert.deepEqual(scrolls, [400, -400])
+  strip.scrollLeft = 0
+  strip.scrollWidth = strip.clientWidth
+  props.rows.splice(1)
+  await flush()
+  assert.equal(left(), undefined)
+  assert.equal(right(), undefined)
 })
 
 test('unknown duration has no fabricated percentage and completed progress uses replay semantics', async t => {

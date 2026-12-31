@@ -190,11 +190,12 @@ fun Modifier.focusMemory(memory: FocusMemory, key: String, focusRequester: Focus
 @Composable
 fun TvAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, selected: Boolean = false, enabled: Boolean = true,
              centerLabel: Boolean = false, icon: String? = null, fillContent: Boolean = false,
-             focusScale: Float = DesignTokens.FocusScale, maxLines: Int = 2, primary: Boolean = false) {
+             focusScale: Float = DesignTokens.FocusScale, maxLines: Int = 2, primary: Boolean = false,
+             fillSelection: Boolean = true) {
     Button(
         onClick = onClick, enabled = enabled,
         modifier = modifier.heightIn(min = DesignTokens.ControlHeight).tvSelected(selected),
-        colors = tvButtonColors(selected, primary = primary),
+        colors = tvButtonColors(selected && fillSelection, primary = primary),
         shape = tvButtonShape(), scale = ButtonDefaults.scale(focusedScale = focusScale),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
     ) {

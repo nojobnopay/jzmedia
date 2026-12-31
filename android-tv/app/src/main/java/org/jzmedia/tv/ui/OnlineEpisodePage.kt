@@ -14,7 +14,7 @@ internal data class OnlineEpisodeGrid(val columns: Int, val rows: Int, val butto
     val capacity get() = columns * rows
 }
 
-/** Width includes the side margins. Height excludes the hero, lines, toolbar, footer and their gaps. */
+/** Width includes the side margins. Height excludes the hero, lines, pinned toolbar and their gaps. */
 internal fun onlineEpisodeGrid(width: Float, height: Float, fontScale: Float): OnlineEpisodeGrid {
     val scale = fontScale.coerceAtLeast(1f)
     val buttonHeight = 44f * scale

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -49,7 +48,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.CancellationException
@@ -73,7 +71,7 @@ import org.jzmedia.tv.playback.resumePosition
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Local and online details share a compact heading; only local media supply widescreen artwork. */
+/** Local and online details share a compact heading and fall back to a gradient without widescreen artwork. */
 @Composable
 internal fun DetailHero(
     title: String, metadata: String, synopsis: String,
@@ -416,10 +414,10 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
                             TvAction(localAutoplayLabel(autoNext), {
                                 autoNext = !autoNext
                                 preference.enabled = autoNext
-                            }, targetModifier("autoplay"), selected = autoNext, icon = "next")
+                            }, targetModifier("autoplay"), selected = autoNext, icon = "next", fillSelection = false)
                         }
                         if (watchlist != null) TvAction(watchlist.label, watchlist.activate, targetModifier("watchlist"),
-                            selected = watchlist.saved, icon = "heart")
+                            selected = watchlist.saved, icon = "heart", fillSelection = false)
                         if (overview.isNotBlank()) TvAction("完整简介", { textDialog = "剧情简介" to listOf(overview) }, targetModifier("overview"), icon = "info")
                         TvAction(if (actionBusy) "保存中…" else "更多操作", { moreOpen = true }, targetModifier("more"), enabled = !actionBusy, icon = if (actionBusy) "loading" else "more")
                     }
@@ -468,8 +466,7 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
                             !jumpDialog && jumpError.isNotBlank() -> jumpError
                             else -> focusedEpisode?.description ?: "暂时没有已入库的分集"
                         }
-                        Text(description, color = Muted, fontSize = 16.sp, lineHeight = 22.sp,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 8.dp))
+                        EpisodeContextText(description, Modifier.fillMaxWidth().padding(horizontal = 8.dp), lines = 2)
                     }
                 }
                 episodeGrid(episodes, episodeColumns, ::targetModifier, { focusedEpisodeId = it; jumpError = "" }, { navigate(TvRoute("episode", it)) })

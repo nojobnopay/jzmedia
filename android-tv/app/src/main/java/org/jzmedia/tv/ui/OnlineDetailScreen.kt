@@ -50,12 +50,18 @@ import org.jzmedia.tv.data.OnlineDetail
 import org.jzmedia.tv.data.OnlineEntry
 import org.jzmedia.tv.data.OnlineIdentity
 import org.jzmedia.tv.data.OnlineItemState
+import org.jzmedia.tv.playback.playbackTime
 import org.jzmedia.tv.ui.generated.DesignTokens
 
 
 internal fun onlineDetailPosterWidthDp(widthDp: Float): Float = if (widthDp < 700f) 96f else 120f
 internal fun onlineDetailInitialFocusKey(hasPrimary: Boolean, playableSource: Boolean, starting: Boolean): String =
     if (hasPrimary && playableSource && !starting) "detail:play" else "detail:more"
+
+internal fun OnlineDetail.openingLine(preferred: String?): String =
+    lines.firstOrNull { it.id == preferred }?.id
+        ?: lines.firstOrNull { line -> line.entries.any { it.supported } }?.id
+        ?: lines.firstOrNull()?.id.orEmpty()
 
 internal fun onlineDetailFocusAllowed(lastKey: String, pendingKey: String?, allowInitialFocus: Boolean): Boolean =
     pendingKey != null || lastKey.isNotBlank() || allowInitialFocus
@@ -160,6 +166,10 @@ internal class OnlineDetailUiState {
     fun focus(key: String, memory: FocusMemory? = null) {
         pendingFocus = key; pendingFocusMemory = memory; pendingSharedRevision = memory?.revision ?: 0; focusRevision++
     }
+    // The cache-only action disappears on the live page. Keep the selected
+    // episode and sort order, but resolve focus against the new page's actions.
+    fun restoreFocusKey(localCache: Boolean): String =
+        (pendingFocus ?: lastFocusKey).takeUnless { !localCache && it == "detail:online" }.orEmpty()
     fun clearPendingFocus() { pendingFocus = null; pendingFocusMemory = null }
     fun focusContextCurrent(memory: FocusMemory): Boolean = when {
         pendingFocus != null && pendingFocusMemory === memory -> pendingSharedRevision == memory.revision
@@ -221,7 +231,6 @@ internal fun OnlineDetailScreen(
     var headerHeightPx by remember { mutableIntStateOf(0) }
     var heroHeightPx by remember { mutableIntStateOf(0) }
     var linesHeightPx by remember { mutableIntStateOf(0) }
-    var footerHeightPx by remember { mutableIntStateOf(0) }
     val line = detail.lines.firstOrNull { it.id == lineId }
     val entries = line?.entries.orEmpty()
     val showLines = !localCache || detail.lines.size != 1
@@ -251,9 +260,10 @@ internal fun OnlineDetailScreen(
     val retrying = cacheActions?.retrying == true
     val cacheMessage = cacheActions?.message.orEmpty()
     val heroFocusKeys = buildList {
-        add("detail:play"); add("detail:favorite")
-        if (localCache) add("detail:refresh")
+        add("detail:play")
         if (canRetry) add("detail:retry")
+        add("detail:favorite")
+        if (localCache) add("detail:refresh")
         if (detail.item.kind == "tv") add("detail:autoplay")
         if (canGoOnline) add("detail:online")
         if (onlineDetailNeedsHosts(detail)) add("detail:hosts")
@@ -272,11 +282,15 @@ internal fun OnlineDetailScreen(
             selectedTask?.state in listOf("failed", "paused") || selectedTask == null -> "请在网页管理缓存"
             else -> ""
         }
-        listOf(entry.label, if (localCache) onlineEpisodeStatus(selectedTask) else "", reason,
-            if (entry.identity != null && entry.identity == progress?.identity) "上次观看" else "")
+        val resumeLabel = when {
+            progress == null || entry.identity != progress.identity -> ""
+            progress.completed -> "上次观看 · 已看完"
+            else -> "上次观看 ${playbackTime(progress.position)}"
+        }
+        listOf(entry.label, if (localCache) onlineEpisodeStatus(selectedTask) else "", reason, resumeLabel)
             .filter(String::isNotBlank).joinToString(" · ")
     }
-    val footerText = when {
+    val contextText = when {
         selectedInfo != null -> selectedInfo
         activeTask != null -> listOf(activeTask.label, onlineEpisodeStatus(activeTask))
             .filter(String::isNotBlank).joinToString(" · ")
@@ -317,13 +331,18 @@ internal fun OnlineDetailScreen(
         fun heightDp(px: Int, fallback: Float) = if (px == 0) fallback else px / density.density
         val reserved = heightDp(heroHeightPx, if (localCache) 170f else 220f) +
             (if (showLines) heightDp(linesHeightPx, 56f) else 0f) +
-            heightDp(headerHeightPx, 56f) + heightDp(footerHeightPx, 38f) +
+            heightDp(headerHeightPx, 94f) +
             (heading + 2) * EPISODE_GAP
         val grid = onlineEpisodeGrid(viewportWidth.value, maxHeight.value - reserved, scale)
         val columns = grid.columns
         val page = OnlineEpisodePage(entries.size, grid.capacity, anchor, ui.reversed)
         val positions = page.positions
         val rows = positions.chunked(columns)
+        // Only inspect this page. An absent task still represents an uncached episode.
+        val pageStates = if (localCache && detail.item.kind == "tv" && cache != null)
+            positions.mapTo(mutableSetOf()) { cache.entryFor(entries[it].identity)?.state ?: "uncached" }
+        else emptySet()
+        val pageReady = pageStates.size == 1 && "ready" in pageStates && positions.all { entries[it].supported }
         val controls = buildList {
             if (page.previous != null || page.next != null) {
                 add("detail:previous"); add("detail:next")
@@ -356,26 +375,30 @@ internal fun OnlineDetailScreen(
             ui.selectEpisode(index)
             ui.focus(onlineEpisodeKey(lineId, entries[index], index), focusMemory)
         }
-        LaunchedEffect(ui.focusRevision, detail.item.id, lineId, positions, allowInitialFocus, hostDialogOpen) {
+        LaunchedEffect(ui.focusRevision, detail.item.id, lineId, positions, localCache, allowInitialFocus, hostDialogOpen) {
             if (hostDialogOpen) return@LaunchedEffect
             val pending = ui.pendingFocus
             val requestRevision = ui.focusRevision
             fun discard() {
                 if (ui.focusRevision == requestRevision && ui.pendingFocus == pending) ui.clearPendingFocus()
             }
-            if (!onlineDetailFocusAllowed(ui.lastFocusKey, pending, allowInitialFocus?.invoke() != false) || !ui.focusContextCurrent(focusMemory)) {
+            val requested = ui.restoreFocusKey(localCache)
+            if (!onlineDetailFocusAllowed(requested, pending, allowInitialFocus?.invoke() != false)) {
                 discard(); return@LaunchedEffect
             }
-            val wanted = pending ?: ui.lastFocusKey.ifBlank {
+            val wanted = requested.ifBlank {
                 if (primary == null && failed.isNotEmpty()) "detail:failed"
                 else onlineDetailInitialFocusKey(primary != null, playableSource, starting)
             }
             val before = ui.focusVersion
             val sharedBefore = focusMemory.revision
-            val initial = pending == null && ui.lastFocusKey.isBlank()
+            val initial = requested.isBlank()
+            // On a page transition the request ticket accounts for Android briefly
+            // focusing the top bar while the old controls are unmounted.
             fun stillCurrent(): Boolean = ui.focusRevision == requestRevision && ui.pendingFocus == pending &&
-                ui.focusContextCurrent(focusMemory) && if (initial && allowInitialFocus != null) before == ui.focusVersion && allowInitialFocus()
-                else onlineDetailFocusCurrent(before, ui.focusVersion, sharedBefore, focusMemory.revision)
+                if (initial && allowInitialFocus != null) before == ui.focusVersion && allowInitialFocus()
+                else ui.focusContextCurrent(focusMemory) &&
+                    onlineDetailFocusCurrent(before, ui.focusVersion, sharedBefore, focusMemory.revision)
             withFrameNanos { }
             if (!stillCurrent()) { discard(); return@LaunchedEffect }
             if (descriptionDialog || entryInfoDialog || jumpDialog) return@LaunchedEffect
@@ -423,8 +446,7 @@ internal fun OnlineDetailScreen(
             }
         }
         CompositionLocalProvider(LocalBringIntoViewSpec provides scrollSpec) {
-        Column(Modifier.fillMaxSize()) {
-        LazyColumn(state = list, modifier = Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = EPISODE_GAP.dp),
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = EPISODE_GAP.dp),
             verticalArrangement = Arrangement.spacedBy(EPISODE_GAP.dp)) {
             item(key = "detail:hero") {
                 val posterWidth = if (localCache) 86.dp else onlineDetailPosterWidthDp(viewportWidth.value).dp
@@ -443,7 +465,10 @@ internal fun OnlineDetailScreen(
                 val metadata = listOf(if (localCache) "本地缓存" else if (detail.item.kind == "tv") "剧集" else "电影",
                     detail.year, detail.source.name, count).filter(String::isNotBlank).joinToString(" · ")
                 DetailHero(detail.item.title, metadata, if (localCache) "" else detail.description,
-                    modifier = Modifier.onSizeChanged { heroHeightPx = it.height }, poster = {
+                    modifier = Modifier.onSizeChanged { heroHeightPx = it.height },
+                    backdrop = {
+                        if (!localCache) DetailBackdrop(api, detail.backdropPath.orEmpty(), Modifier.matchParentSize())
+                    }, poster = {
                     Poster(api, detail.posterPath.orEmpty(), detail.item.title,
                         Modifier.width(posterWidth).height(posterWidth * 1.5f))
                 }) {
@@ -451,19 +476,9 @@ internal fun OnlineDetailScreen(
                     if (figures.isNotEmpty()) Text(figures, style = MaterialTheme.typography.labelLarge,
                         color = DesignTokens.TextStrong)
                     LazyRow(state = heroActions, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(8.dp)) {
-                        item {
+                        item(key = "detail:play") {
                             TvAction(primaryLabel, { ui.markUserInteraction(); primary?.let(onPlay) }, Modifier.widthIn(max = 240.dp).detailFocus("detail:play"),
                                 enabled = primary != null && playableSource && !starting, icon = if (starting) "loading" else "play", primary = true)
-                        }
-                        item {
-                            TvAction(if (item?.favorite == true) "取消收藏" else "收藏", { ui.markUserInteraction(); item?.let(onFavorite) },
-                                Modifier.detailFocus("detail:favorite"), enabled = item != null && !mutationBusy,
-                                icon = if (item?.favorite == true) "heart-filled" else "heart")
-                        }
-                        if (localCache) item(key = "detail:refresh") {
-                            TvAction(if (cacheActions?.refreshing == true) "刷新中…" else "刷新缓存状态",
-                                { ui.markUserInteraction(); onRefreshCache() },
-                                Modifier.detailFocus("detail:refresh"), icon = "refresh")
                         }
                         if (canRetry) item(key = "detail:retry") {
                             val scope = if (detail.item.kind == "tv") "本剧" else "本片"
@@ -475,12 +490,22 @@ internal fun OnlineDetailScreen(
                                         ui.focus("detail:refresh", focusMemory)
                                     onRetryFailed()
                                 },
-                                Modifier.detailFocus("detail:retry"), icon = if (retrying) "loading" else "download")
+                                Modifier.detailFocus("detail:retry"), icon = if (retrying) "loading" else "refresh")
+                        }
+                        item(key = "detail:favorite") {
+                            TvAction(if (item?.favorite == true) "取消收藏" else "收藏", { ui.markUserInteraction(); item?.let(onFavorite) },
+                                Modifier.detailFocus("detail:favorite"), enabled = item != null && !mutationBusy,
+                                icon = if (item?.favorite == true) "heart-filled" else "heart")
+                        }
+                        if (localCache) item(key = "detail:refresh") {
+                            TvAction(if (cacheActions?.refreshing == true) "刷新中…" else "刷新缓存状态",
+                                { ui.markUserInteraction(); onRefreshCache() },
+                                Modifier.detailFocus("detail:refresh"), icon = "refresh")
                         }
                         if (detail.item.kind == "tv") item(key = "detail:autoplay") {
                             TvAction("在线剧集连播 · ${if (autoplay) "开启" else "关闭"}",
                                 { ui.markUserInteraction(); onAutoplayChange(!autoplay) },
-                                Modifier.detailFocus("detail:autoplay"), selected = autoplay, icon = "next")
+                                Modifier.detailFocus("detail:autoplay"), selected = autoplay, icon = "next", fillSelection = false)
                         }
                         if (canGoOnline) item(key = "detail:online") {
                             TvAction(if (detail.item.kind == "movie") "联网查看线路" else "联网查看分集",
@@ -515,79 +540,88 @@ internal fun OnlineDetailScreen(
                                     ui.bind(detail.item.id, selected.id, selected.entries.size)
                                     onSelectLine(selected.id)
                                 }
-                            }, Modifier.widthIn(max = 200.dp).detailFocus("detail:line:${selected.id}"), selected = selected.id == lineId)
+                            }, Modifier.widthIn(max = 200.dp).detailFocus("detail:line:${selected.id}"),
+                                selected = selected.id == lineId, fillSelection = false)
                         }
                     }
                 }
             }
             stickyHeader(key = "detail:episode-heading") {
-                Row(Modifier.fillMaxWidth().onSizeChanged { headerHeightPx = it.height }
-                    .background(MaterialTheme.colorScheme.background).padding(start = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val series = detail.item.kind == "tv"
-                    Text(if (series) "选集" else "播放项", style = MaterialTheme.typography.headlineSmall)
-                    val first = positions.firstOrNull()?.let { onlineEpisodeNumber(entries[it].label) }
-                    val last = positions.lastOrNull()?.let { onlineEpisodeNumber(entries[it].label) }
-                    val range = when {
-                        entries.size <= grid.capacity -> "共 ${entries.size} ${if (series) "集" else "项"}"
-                        series && first != null && last != null -> "$first–$last 集"
-                        else -> "${positions.first() + 1}–${positions.last() + 1} 项"
-                    }
-                    Text(range, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = viewportWidth * .32f))
-                    LazyRow(state = toolbar, modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), contentPadding = PaddingValues(8.dp)) {
-                        items(controls, key = { it }) { key ->
-                            val modifier = Modifier.detailFocus(key)
-                            when (key) {
-                                "detail:previous", "detail:next" -> {
-                                    val next = key == "detail:next"
-                                    val destination = if (next) page.next else page.previous
-                                    TvAction(if (next) "下一页" else "上一页", {
-                                        if (destination != null) {
-                                            ui.markUserInteraction()
-                                            val target = OnlineEpisodePage(entries.size, grid.capacity, destination, ui.reversed)
-                                            if ((if (next) target.next else target.previous) == null) jumpTo(destination)
-                                            else { ui.selectEpisode(destination); ui.focus(key, focusMemory) }
-                                        }
-                                    }, modifier, enabled = destination != null,
-                                        icon = if (next) "chevron-right" else "chevron-left")
-                                }
-                                "detail:jump" -> TvAction("跳至集数", { ui.markUserInteraction(); jumpDialog = true },
-                                    modifier, icon = "keyboard")
-                                "detail:failed" -> TvAction("定位失败 (${failed.size})", {
-                                    ui.markUserInteraction()
-                                    failed.nextFailure(lineId, if (selected != null) anchor else -1)?.let { target ->
-                                        val targetLine = detail.lines.first { it.id == target.lineId }
-                                        if (target.lineId != lineId) {
-                                            ui.bind(detail.item.id, target.lineId)
-                                            onSelectLine(target.lineId)
-                                        }
-                                        ui.selectEpisode(target.index)
-                                        ui.focus(onlineEpisodeKey(target.lineId, targetLine.entries[target.index], target.index), focusMemory)
+                Column(Modifier.fillMaxWidth().onSizeChanged { headerHeightPx = it.height }
+                    .background(MaterialTheme.colorScheme.background)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val series = detail.item.kind == "tv"
+                        Text(if (series) "选集" else "播放项", style = MaterialTheme.typography.headlineSmall)
+                        val first = positions.firstOrNull()?.let { onlineEpisodeNumber(entries[it].label) }
+                        val last = positions.lastOrNull()?.let { onlineEpisodeNumber(entries[it].label) }
+                        val range = when {
+                            entries.size <= grid.capacity -> "共 ${entries.size} ${if (series) "集" else "项"}"
+                            series && first != null && last != null -> "$first–$last 集"
+                            else -> "${positions.first() + 1}–${positions.last() + 1} 项"
+                        }
+                        Text(range, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = viewportWidth * .32f))
+                        LazyRow(state = toolbar, modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), contentPadding = PaddingValues(8.dp)) {
+                            items(controls, key = { it }) { key ->
+                                val modifier = Modifier.detailFocus(key)
+                                when (key) {
+                                    "detail:previous", "detail:next" -> {
+                                        val next = key == "detail:next"
+                                        val destination = if (next) page.next else page.previous
+                                        TvAction(if (next) "下一页" else "上一页", {
+                                            if (destination != null) {
+                                                ui.markUserInteraction()
+                                                val target = OnlineEpisodePage(entries.size, grid.capacity, destination, ui.reversed)
+                                                if ((if (next) target.next else target.previous) == null) jumpTo(destination)
+                                                else { ui.selectEpisode(destination); ui.focus(key, focusMemory) }
+                                            }
+                                        }, modifier, enabled = destination != null,
+                                            icon = if (next) "chevron-right" else "chevron-left")
                                     }
-                                }, modifier, icon = "warning")
-                                "detail:reverse" -> TvAction(if (ui.reversed) "正序" else "倒序", {
-                                    ui.markUserInteraction()
-                                    ui.updateReversed(!ui.reversed)
-                                    ui.selectEpisode(if (ui.reversed) entries.lastIndex else 0)
-                                    ui.focus(key, focusMemory)
-                                }, modifier, icon = if (ui.reversed) "sort-asc" else "sort-desc")
-                                "detail:locate" -> if (progressLine != null && progressIndex >= 0) {
-                                    TvAction("定位上次观看", {
+                                    "detail:jump" -> TvAction("跳至集数", { ui.markUserInteraction(); jumpDialog = true },
+                                        modifier, icon = "keyboard")
+                                    "detail:failed" -> TvAction("定位失败 (${failed.size})", {
                                         ui.markUserInteraction()
-                                        if (progressLine.id != lineId) {
-                                            ui.bind(detail.item.id, progressLine.id)
-                                            onSelectLine(progressLine.id)
+                                        failed.nextFailure(lineId, if (selected != null) anchor else -1)?.let { target ->
+                                            val targetLine = detail.lines.first { it.id == target.lineId }
+                                            if (target.lineId != lineId) {
+                                                ui.bind(detail.item.id, target.lineId)
+                                                onSelectLine(target.lineId)
+                                            }
+                                            ui.selectEpisode(target.index)
+                                            ui.focus(onlineEpisodeKey(target.lineId, targetLine.entries[target.index], target.index), focusMemory)
                                         }
-                                        ui.selectEpisode(progressIndex)
-                                        ui.focus(onlineEpisodeKey(progressLine.id, progressLine.entries[progressIndex], progressIndex), focusMemory)
-                                    }, modifier, icon = "history")
+                                    }, modifier, icon = "warning")
+                                    "detail:reverse" -> TvAction(if (ui.reversed) "正序" else "倒序", {
+                                        ui.markUserInteraction()
+                                        ui.updateReversed(!ui.reversed)
+                                        ui.selectEpisode(if (ui.reversed) entries.lastIndex else 0)
+                                        ui.focus(key, focusMemory)
+                                    }, modifier, icon = if (ui.reversed) "sort-asc" else "sort-desc")
+                                    "detail:locate" -> if (progressLine != null && progressIndex >= 0) {
+                                        TvAction("定位上次观看", {
+                                            ui.markUserInteraction()
+                                            if (progressLine.id != lineId) {
+                                                ui.bind(detail.item.id, progressLine.id)
+                                                onSelectLine(progressLine.id)
+                                            }
+                                            ui.selectEpisode(progressIndex)
+                                            ui.focus(onlineEpisodeKey(progressLine.id, progressLine.entries[progressIndex], progressIndex), focusMemory)
+                                        }, modifier, icon = "history")
+                                    }
+                                    "detail:full-name" -> TvAction("完整名称", { ui.markUserInteraction(); entryInfoDialog = true },
+                                        modifier, icon = "info")
                                 }
-                                "detail:full-name" -> TvAction("完整名称", { ui.markUserInteraction(); entryInfoDialog = true },
-                                    modifier, icon = "info")
                             }
                         }
+                    }
+                    OnlineEpisodeContext(cacheMessage.ifBlank { contextText },
+                        if (cacheMessage.isNotBlank()) null else if (selected == null) activeTask?.state else selectedTask?.state,
+                        if (pageReady) positions.size else 0,
+                        if (cacheMessage.isBlank() && viewportWidth.value >= 790f * scale) pageStates else emptySet()) {
+                        focusedOverflow = it && cacheMessage.isBlank()
                     }
                 }
             }
@@ -603,7 +637,7 @@ internal fun OnlineDetailScreen(
                         val continuing = entry.identity != null && progress?.identity == entry.identity
                         val description = listOf(entry.label, if (localCache) onlineEpisodeStatus(task) else "",
                             reason, if (continuing) "上次观看" else "").filter(String::isNotBlank).joinToString("，")
-                        OnlineEpisodeButton(entry.label, description, reason.isBlank(), continuing, task,
+                        OnlineEpisodeButton(entry.label, description, reason.isBlank(), continuing, task, pageReady,
                             Modifier.weight(1f).detailFocus(key).height(grid.buttonHeight.dp)
                                 .onFocusChanged { if (it.isFocused) ui.selectEpisode(index, key) }) {
                             ui.markUserInteraction()
@@ -614,14 +648,6 @@ internal fun OnlineDetailScreen(
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-        }
-        Column(Modifier.fillMaxWidth().onSizeChanged { footerHeightPx = it.height }) {
-            OnlineEpisodeFooter(cacheMessage.ifBlank { footerText },
-                if (cacheMessage.isNotBlank()) null else if (selected == null) activeTask?.state else selectedTask?.state,
-                cacheMessage.isBlank() && localCache && detail.item.kind == "tv" && viewportWidth.value >= 790f * scale) {
-                focusedOverflow = it && cacheMessage.isBlank()
-            }
-        }
         }
         }
         if (jumpDialog) OnlineEpisodeJumpDialog(entries,
@@ -634,6 +660,6 @@ internal fun OnlineDetailScreen(
             line?.let { "当前线路 · ${it.label}" }),
         onClose = { descriptionDialog = false; ui.focus("detail:more", focusMemory) })
     if (entryInfoDialog) TextDialog(if (detail.item.kind == "tv") "分集信息" else "播放项信息",
-        listOf(selectedInfo ?: footerText),
+        listOf(selectedInfo ?: contextText),
         onClose = { entryInfoDialog = false; ui.focus(ui.lastFocusKey, focusMemory) })
 }

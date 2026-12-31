@@ -50,8 +50,9 @@ async function page(t, name, responder = () => undefined, environment = {}) {
     } },
     '../libraries.js': { currentMediaId: () => 7, loadLibs: async () => {}, switchMedia: () => true },
     '../useFocusTrap.js': { useFocusTrap() {} },
-    '../components/PlayerModal.vue': { default: { props: ['title', 'versionId', 'kind'], emits: ['watched', 'ended'], setup(props, { emit }) {
+    '../components/PlayerModal.vue': { default: { props: ['title', 'versionId', 'kind'], emits: ['watched', 'ended', 'close'], setup(props, { emit, expose }) {
       const instance = { emit, props, active: true }
+      expose({ saveFinal: () => instance.finalSave })
       player = instance
       Vue.onUnmounted(() => { instance.active = false })
       return () => Vue.h('div', { class: 'test-player' })
@@ -167,6 +168,77 @@ test('marking a late file watched keeps the loaded pages, version and highlighte
   assert.match(nodeText(ui.find(node => node.props['data-located'])), /已看.*S01E120-E121/)
   assert.equal(byAttribute(ui, 'data-tv-locate-last'), undefined)
   assert.match(ui.requests.at(-1).path, /offset=100&limit=100&version=2/)
+})
+
+test('closing mid-episode waits for the final bookmark and updates the displayed version without resetting the grid', async t => {
+  const save = deferred()
+  let saved = false
+  const ui = await page(t, 'SeasonView', path => {
+    const season = longSeason(path)
+    if (!season) return
+    season.last_played_episode_id = saved ? 1000 : null
+    if (saved) {
+      const file = season.episodes.find(e => e.id === 1000)
+      file.progress = { position: 60, duration: 360, remaining_sec: 300 }
+      season.next_episode = file
+    }
+    return season
+  })
+  byAttribute(ui, 'data-tv-version').props.onChange({ target: { value: '2' } })
+  await flush()
+  jump(ui, '121')
+  await flush()
+  assert.equal(byAttribute(ui, 'data-tv-locate-last'), undefined)
+  ui.find(node => node.props['aria-label'] === '播放 S01E120-E121').props.onClick({ stopPropagation() {} })
+  await flush()
+  const before = ui.requests.length
+  ui.player.finalSave = save.promise
+  ui.player.emit('close')
+  await flush()
+  assert.equal(ui.player.active, false)
+  assert.equal(ui.requests.length, before)
+  saved = true
+  save.resolve()
+  await flush()
+  assert.deepEqual(ui.requests.slice(before).map(r => r.path), ['/api/tv/shows/41/seasons/1?offset=100&limit=100&version=2'])
+  assert.ok(byAttribute(ui, 'data-tv-locate-last'))
+  assert.match(ui.text(), /继续观看 S01E120-E121/)
+  assert.match(nodeText(ui.find(node => node.props['data-located'])), /S01E120-E121.*上次观看/)
+  assert.equal(ui.all().filter(node => 'data-tv-episode' in node.props).length, 102)
+})
+
+test('a late close cannot restore the previous version after a switch', async t => {
+  const save = deferred()
+  const ui = await page(t, 'SeasonView', longSeason)
+  ui.find(node => node.props['aria-label'] === '播放 S01E01').props.onClick({ stopPropagation() {} })
+  await flush()
+  ui.player.finalSave = save.promise
+  ui.player.emit('close')
+  byAttribute(ui, 'data-tv-version').props.onChange({ target: { value: '1' } })
+  await flush()
+  const before = ui.requests.length
+  save.resolve()
+  await flush()
+  assert.equal(ui.requests.length, before)
+  assert.equal(byAttribute(ui, 'data-tv-locate-last'), undefined)
+  assert.equal(ui.all().filter(node => 'data-tv-episode' in node.props).length, 1)
+})
+
+test('closing while the watched mark is in flight refreshes once after both writes', async t => {
+  const mark = deferred()
+  const ui = await page(t, 'SeasonView', path => path.endsWith('/watched') ? mark.promise : undefined)
+  ui.find(node => node.props['aria-label'] === '播放 S01E01').props.onClick({ stopPropagation() {} })
+  await flush()
+  const before = ui.requests.length
+  ui.player.emit('watched')
+  ui.player.emit('close')
+  await flush()
+  assert.deepEqual(ui.requests.slice(before).map(r => r.path), ['/api/tv/episodes/701/watched'])
+  mark.resolve({ ok: true })
+  await flush()
+  assert.deepEqual(ui.requests.slice(before).map(r => r.path), [
+    '/api/tv/episodes/701/watched', '/api/tv/shows/41/seasons/1?offset=0&limit=100',
+  ])
 })
 
 test('coming back from an episode restores its version, loaded page, scroll anchor and focus', async t => {

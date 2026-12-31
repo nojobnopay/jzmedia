@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createOnlineArtworkQueue, onlineArtworkPath, ONLINE_ARTWORK_LIMIT } from '../src/onlineArtwork.js'
+import { createOnlineArtworkQueue, onlineArtworkPath, onlineBackdropPath, ONLINE_ARTWORK_LIMIT } from '../src/onlineArtwork.js'
 
 const source = 'src_' + '1'.repeat(32)
 const path = index => `/api/online/catalog/artwork/${source}/${index.toString(16).padStart(32, '0')}`
@@ -38,6 +38,15 @@ test('artwork paths reject provider URLs, query strings and trailing control cha
     path(1) + '#x', path(1) + '\n', path(1) + '/other', path(1).replace(source, 'src_' + '2'.repeat(31)), '', null]) {
     assert.equal(onlineArtworkPath(value), '')
     assert.throws(() => queue.enqueue(value), error => error.code === 'artwork_path_invalid')
+  }
+})
+
+test('optional backdrops accept only distinct catalogue artwork belonging to the current source', () => {
+  const detail = { source: { id: source }, poster_path: path(1) }
+  assert.equal(onlineBackdropPath({ ...detail, backdrop_path: path(2) }), path(2))
+  for (const value of [undefined, path(1), path(2).replace(source, 'src_' + '2'.repeat(32)),
+    '/api/online/cache/artwork/itm_' + '3'.repeat(32), 'https://untrusted.invalid/art.jpg']) {
+    assert.equal(onlineBackdropPath({ ...detail, backdrop_path: value }), '')
   }
 })
 

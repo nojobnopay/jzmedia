@@ -422,6 +422,9 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
         state.interruptCatalogue()
         val focusBeforeRequest = OnlineFocusTicket(focusVersion[0], memory.key, memory.revision, memory.directionalMoves)
         detailEntryFocusCurrent = { focusBeforeRequest.isCurrent(focusVersion[0], memory) }
+        val preferredLine = resume?.lineId ?: state.lineId.takeIf {
+            onlineOnly && state.detailSourceId == source && state.detailExternalId == externalId
+        }
         if (cacheItemId.isBlank() && state.sourceId != source) changeSource(source)
         if (state.detailSourceId != source || state.detailExternalId != externalId) state.detailUi.reset()
         itemRead.cancel(); playRead.cancel()
@@ -442,9 +445,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 state.detail = value
                 state.cacheDetail = opened.cache
                 opened.cache?.let { state.detailExternalId = it.externalId; state.cacheItemId = it.detail.item.id }
-                state.lineId = resume?.lineId?.takeIf { id -> value.lines.any { it.id == id } }
-                    ?: value.lines.firstOrNull { it.entries.any { entry -> entry.supported } }?.id
-                    ?: value.lines.firstOrNull()?.id.orEmpty()
+                state.lineId = value.openingLine(preferredLine)
                 loadItem()
                 val entry = resume?.let { onlinePrepareRecordResume(state.detailUi, value, it) }
                 if (resume != null && entry == null) state.notice = when {

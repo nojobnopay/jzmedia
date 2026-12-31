@@ -10,13 +10,18 @@
           <JzButton v-if="groups.length > 1" :disabled="busy || !pageIds.length" @click="togglePage">{{ pageSelected ? '取消本页' : '全选本页' }}</JzButton>
           <JzButton :disabled="busy || !eligible.length" @click="selectAll">选择整剧</JzButton>
           <JzButton variant="ghost" :disabled="busy || !selected.length" @click="selected = []">清空选择</JzButton>
-          <span class="online-scope" role="status" data-online-cache-selection>已选 {{ selected.length }} 集 · 本页可选 {{ pageIds.length }} 集</span>
+          <span class="online-scope" role="status" data-online-cache-selection>
+            已选 {{ selected.length }} 集 · <template v-if="pageReady">本页 {{ visible.length }} 集均已缓存</template><template v-else>本页可选 {{ pageIds.length }} 集</template>
+          </span>
         </div>
         <OnlineEpisodePager v-if="groups.length > 1" cache :groups="groups" :index="groupIndex" :busy="busy" @change="groupIndex = $event" />
         <div class="online-cache-selection-grid">
-          <label v-for="row in visible" :key="row.index" class="online-cache-option" :class="{ 'online-cache-option--disabled': !canSelect(row.entry) }">
-            <input v-model="selected" type="checkbox" :value="row.entry.identity?.episode_id" :disabled="busy || !canSelect(row.entry)" :data-online-cache-select="row.index" />
-            <span>{{ row.entry.label }}<small v-if="existing(row.entry)">{{ onlineCacheState(existing(row.entry).state) }}</small><small v-else-if="!canSelect(row.entry)">此集暂不可缓存</small></span>
+          <label v-for="row in visible" :key="row.index" class="online-cache-option" :class="{ 'online-cache-option--disabled': !row.selectable }">
+            <input v-model="selected" type="checkbox" :value="row.entry.identity?.episode_id" :disabled="busy || !row.selectable" :data-online-cache-select="row.index" />
+            <span>{{ row.entry.label }}
+              <small v-if="row.state" :class="{ 'sr-only': pageReady }" :data-state="row.state">{{ onlineCacheState(row.state) }}</small>
+              <small v-else-if="!row.selectable">此集暂不可缓存</small>
+            </span>
           </label>
         </div>
       </template>
@@ -54,12 +59,16 @@ const groups = computed(() => onlineEpisodeGroups(props.line.entries, props.orde
 const groupIndex = ref(groups.value.some(group => group.index === props.initialGroup) ? props.initialGroup : groups.value[0]?.index || 0)
 const isMovie = computed(() => props.detail.item.kind === 'movie')
 const movieEntry = computed(() => onlineCacheMovieEntry(props.detail, props.line))
-const visible = computed(() => groups.value.find(group => group.index === groupIndex.value)?.entries || [])
 const lookup = computed(() => indexOnlineCacheEntries(props.entries))
 function existing(entry) { return lookup.value(entry.identity) }
 function canSelect(entry) { return onlineEntryPlayable(entry, props.detail.item.id, props.line.id) && !existing(entry) }
 const eligible = computed(() => props.line.entries.filter(canSelect))
-const pageIds = computed(() => visible.value.filter(row => canSelect(row.entry)).map(row => row.entry.identity.episode_id))
+const visible = computed(() => {
+  const rows = groups.value.find(group => group.index === groupIndex.value)?.entries || []
+  return rows.map(row => ({ ...row, state: existing(row.entry)?.state, selectable: canSelect(row.entry) }))
+})
+const pageReady = computed(() => visible.value.length > 0 && visible.value.every(row => row.state === 'ready'))
+const pageIds = computed(() => visible.value.filter(row => row.selectable).map(row => row.entry.identity.episode_id))
 const pageSelected = computed(() => {
   const ids = new Set(selected.value)
   return pageIds.value.length > 0 && pageIds.value.every(id => ids.has(id))

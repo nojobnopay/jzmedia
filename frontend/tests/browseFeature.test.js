@@ -59,6 +59,12 @@ test('spotlight shares the shelf request, preserves exact episode actions and re
   assert.equal(image().props.src, '/posters/tv-wide.jpg')
   assert.equal(link('recent-24'), undefined)
   assert.ok(link('recent-23'))
+  assert.match(nodeText(link('recent-23')), /选集 23.*剩 1 时 22 分/)
+  const strip = ui.find(node => node.props.class === 'cw-row')
+  let resumeSelector
+  strip.querySelector = selector => ({ focus() { resumeSelector = selector } })
+  shelf.value.focusResume()
+  assert.equal(resumeSelector, '[data-version="23"]')
   button('继续播放').props.onClick()
   button('继续播放 合成剧集 选集 23').props.onClick()
   assert.deepEqual(played, [24, 23])

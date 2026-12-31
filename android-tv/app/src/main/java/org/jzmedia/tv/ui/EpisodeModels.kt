@@ -18,6 +18,8 @@ internal data class EpisodeButtonModel(
     val description: String,
     val continuing: Boolean,
     val watched: Boolean,
+    val lastPlayed: Boolean,
+    val watchedFraction: Float?,
 )
 
 internal fun episodeButtonModel(row: JSONObject, showVersion: Boolean, lastPlayedId: Long = 0): EpisodeButtonModel {
@@ -26,8 +28,11 @@ internal fun episodeButtonModel(row: JSONObject, showVersion: Boolean, lastPlaye
     val number = start.toString().padStart(2, '0') + if (end > start) "–${end.toString().padStart(2, '0')}" else ""
     val watched = row.optInt("watched") == 1
     val offline = !row.optBoolean("exists", true) || row.optInt("missing") == 1
-    val position = row.optJSONObject("progress")?.optDouble("position", 0.0)?.takeIf { it.isFinite() && it > 0 } ?: 0.0
+    val progress = row.optJSONObject("progress")
+    val position = progress?.optDouble("position", 0.0)?.takeIf { it.isFinite() && it > 0 } ?: 0.0
     val continuing = !watched && !offline && position > 0
+    val fraction = progress?.optDouble("duration")?.takeIf { continuing && it.isFinite() && it > 0 }
+        ?.let { (position / it).coerceAtMost(1.0).toFloat() }
     val lastPlayed = lastPlayedId > 0 && row.optLong("id") == lastPlayedId
     val state = when {
         offline -> "离线"
@@ -45,5 +50,5 @@ internal fun episodeButtonModel(row: JSONObject, showVersion: Boolean, lastPlaye
         if (lastPlayed) "上次观看" else "",
         if (watched) "已看" else if (position > 0) "已观看 ${playbackTime(position)}" else "未看",
     ).filter { it.isNotBlank() }.joinToString(" · ")
-    return EpisodeButtonModel(row.optLong("id"), number, badge, description, continuing, watched)
+    return EpisodeButtonModel(row.optLong("id"), number, badge, description, continuing, watched, lastPlayed, fraction)
 }

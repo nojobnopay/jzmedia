@@ -419,12 +419,14 @@ def _public_detail(source, detail, saved, configuration=None):
             entries.append({"label": entry.label, "identity": identity, "transport": entry.transport,
                             "supported": identity is not None, "reason": entry.reason})
         lines.append({"id": line.id, "label": line.name, "entries": entries})
-    poster_path, poster_host_blocked = artwork.catalog_posters(
-        source, [detail.poster_url], expected_configuration=configuration)[0]
+    # A decorative backdrop never prompts for a new host or replaces the poster.
+    (poster_path, poster_host_blocked), (backdrop_path, _) = artwork.catalog_posters(
+        source, [detail.poster_url, detail.backdrop_url], expected_configuration=configuration)
     return {"source": _public_source(source), "item": {key: item[key] for key in ("id", "source_id", "kind", "title")},
             "description": detail.description, "year": detail.year, "lines": lines,
             "attribution": [{"label": label, "url": url} for label, url in detail.attribution],
             "poster_path": poster_path, "poster_host_blocked": poster_host_blocked,
+            "backdrop_path": backdrop_path if backdrop_path != poster_path else "",
             **detail.metadata}
 
 

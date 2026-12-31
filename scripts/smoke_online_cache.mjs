@@ -716,6 +716,52 @@ async function checkBulkCache(base, width) {
     console.log(`PASS cache list ${width}px: ${BULK_ITEMS + 1} groups, ${metrics.columns} columns, ${metrics.fully_visible_cards} full cards, no initial episode rows, cached reopening`)
   } finally { reopenGate.resolve(); await context.close() }
 }
+async function checkEpisodeStatus(base, width) {
+  reset()
+  const snapshot = structuredClone(detail)
+  snapshot.item.title = '群岛之间'
+  const rows = snapshot.lines[0].entries
+  for (let n = rows.length + 1; n <= 152; n++) rows.push({ ...rows[0], identity: identity(n), label: '第' + n + '集' })
+  entries = Array.from({ length: 65 }, (_, i) => entry(i + 1, 'ready'))
+  entries.push(entry(66, 'failed'), entry(67, 'downloading'), entry(68, 'paused'), entry(69, 'queued'))
+  const last = { identity: identity(18), position: 756, duration: 2520, completed: false, updated_at: 10, writer_revision: 1 }
+  const context = await browser.newContext({ viewport: { width, height: 960 }, isMobile: width < 700, hasTouch: width < 700, reducedMotion: 'reduce' })
+  const page = await context.newPage()
+  try {
+    page.setDefaultTimeout(12000)
+    page.on('pageerror', error => report.errors.push(String(error)))
+    await context.route('**/*', route => {
+      const url = new URL(route.request().url())
+      if (url.origin !== base) { report.unexpected.push(url.href); return route.abort() }
+      if (url.pathname === '/api/online/cache/items/' + ITEM)
+        return route.fulfill({ json: { enabled: true, detail: snapshot, external_id: 'fixture-show', entries } })
+      if (url.pathname === '/api/online/state/items/' + ITEM)
+        return route.fulfill({ json: { item_id: ITEM, favorite: false, last_progress: last, selected_progress: last, available: true, scope_token: scope } })
+      return route.continue()
+    })
+    await page.goto(base + '/online?view=cache&cache_item=' + ITEM)
+    const picker = page.locator('[data-online-episodes]')
+    await picker.getByText('本页 50 集均已缓存').waitFor()
+    await picker.getByRole('button', { name: '第18集，上次观看，已缓存' }).waitFor()
+    assert.equal(await picker.locator('[data-online-entry-cache="ready"]').count(), 0)
+    assert.equal(await picker.locator('[data-online-entry]').count(), 50)
+    await page.locator('.online-detail-heading .online-artwork[data-online-artwork-state="ready"]').waitFor()
+    await screenshot(page, 'ready-page', width)
+    await picker.getByRole('button', { name: '下一页' }).click()
+    await picker.getByText('本页已缓存 15 集').waitFor()
+    assert.equal(await picker.locator('[data-online-entry-cache="ready"]').count(), 15)
+    assert.ok(await picker.locator('[data-online-entry="第67集"]').innerText().then(text => text.includes('40%')))
+    const dimensions = await picker.locator('[data-online-entry]').evaluateAll(items =>
+      items.map(item => [item.offsetHeight, item.clientWidth >= item.scrollWidth]))
+    assert.ok(dimensions.every(([height, fits]) => fits && height === dimensions[0][0]), 'Short episode labels stay aligned across cache states')
+    await picker.evaluate(node => node.scrollIntoView({ block: 'start', behavior: 'instant' }))
+    await screenshot(page, 'mixed-page', width)
+    await picker.locator('[data-online-locate-last]').click()
+    await picker.locator('[data-online-entry-last]:focus').waitFor()
+    assert.equal(sessions.size, 0)
+    report.checks.push({ case: 'episode-status', width, episodes: 152, pageReady: 50, mixedReady: 15 })
+  } finally { await context.close() }
+}
 async function checkEpisodePicker(page, width, select) {
   const picker = page.locator('[data-online-episodes]')
   const create = page.locator('[data-online-cache-create]')
@@ -995,6 +1041,7 @@ try {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${server.address().port}`
   browser = await chromium.launch({ headless: true })
+  for (const width of [1440, 390, 320]) await checkEpisodeStatus(base, width)
   for (const width of [1440, 390, 320]) await checkRetryScopes(base, width)
   for (const width of [1440, 390, 320]) await checkBulkCache(base, width)
   for (const width of [1440, 390, 320]) await checkMovieCache(base, width)

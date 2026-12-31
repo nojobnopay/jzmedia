@@ -109,6 +109,7 @@ class Detail:
     duration_seconds: float | None = None
     poster_url: str = field(default="", repr=False)
     metadata: dict = field(default_factory=dict)
+    backdrop_url: str = field(default="", repr=False)
 
 
 def external_id(value):
@@ -306,8 +307,8 @@ def _kind(row, *, lines=()):
     return "movie" if lines else "unknown"
 
 
-def poster_url(row):
-    value = row.get("vod_pic", "")
+def poster_url(row, field="vod_pic"):
+    value = row.get(field, "")
     return value if isinstance(value, str) and len(value) <= 4096 and not _CONTROL.search(value) else ""
 
 
@@ -631,7 +632,7 @@ def parse_detail(source, row):
     if not names and not groups:
         return Detail(identity, title, _kind(row, lines=()) if _kind(row) != "unknown" else "movie",
                       plain(row.get("vod_content"), 4000), plain(row.get("vod_year"), 16), (),
-                      poster_url=poster_url(row), metadata=metadata(row))
+                      poster_url=poster_url(row), metadata=metadata(row), backdrop_url=poster_url(row, "vod_pic_slide"))
     split_names, split_groups = names.split("$$$"), groups.split("$$$")
     if len(split_names) != len(split_groups) or len(split_names) > MAX_LINES or "#" in split_groups:
         raise ProviderError("invalid_provider_response")
@@ -687,4 +688,5 @@ def parse_detail(source, row):
                                       for entry in line.entries)) if len(line.entries) > 1 else line
                  for line in lines]
     return Detail(identity, title, kind, plain(row.get("vod_content"), 4000),
-                  plain(row.get("vod_year"), 16), tuple(lines), poster_url=poster_url(row), metadata=metadata(row))
+                  plain(row.get("vod_year"), 16), tuple(lines), poster_url=poster_url(row), metadata=metadata(row),
+                  backdrop_url=poster_url(row, "vod_pic_slide"))

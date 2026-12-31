@@ -54,12 +54,12 @@
           :selecting="bulk" :selected="selectedIds" @select="selectItem" @manage="manage(item)" @detail="openDetail" />
       </div>
     </template>
-    <JzDialog v-if="managed" size="large" :title="managed.title" :busy="busy" :focus-active="!viewing.prompt" :class="{ 'online-cache-paged': pages > 1 }"
+    <JzDialog v-if="managed" :size="managerSize" :title="managed.title" :busy="busy" :focus-active="!viewing.prompt" :class="{ 'online-cache-paged': pages > 1 }"
       data-online-cache-management @close="managedId = ''">
       <div class="online-cache-manager">
         <div class="online-cache-manager-top">
           <p class="online-cache-manager-info">
-            <span :style="{ visibility: jumpError ? 'hidden' : undefined }">{{ managed.source_name }} · {{ managed.ready_count }} / {{ managed.total_count }} {{ managed.kind === 'movie' ? '条线路' : '集' }}已缓存 · <span>{{ onlineCacheBytes(managedBytes) }}</span></span>
+            <span :style="{ visibility: jumpError ? 'hidden' : undefined }">{{ managed.source_name }} · <span>{{ managed.ready_count }} / {{ managed.total_count }} {{ managed.kind === 'movie' ? '条线路' : '集' }}已缓存</span> · <span>{{ onlineCacheBytes(managedBytes) }}</span></span>
             <span v-if="jumpError" class="online-cache-error" role="alert">{{ jumpError }}</span>
           </p>
           <JzButton size="compact" :disabled="busy" data-online-cache-edit @click="toggleEditing">{{ bulk ? '完成' : editing ? '退出多选' : '多选' }}</JzButton>
@@ -72,11 +72,11 @@
             <JzButton v-if="enabled && !editing && failedEntries.length" size="compact" icon="refresh" :disabled="busy" :loading="retrying"
               data-online-cache-retry="item" @click="retry(failedEntries)">重试失败项（{{ failedEntries.length }}）</JzButton>
           </div>
-          <div v-if="pages > 1 && managed.kind !== 'movie'" class="online-cache-jump">
+          <div v-if="pages > 1 && managed.kind !== 'movie'" class="jz-episode-jump online-cache-jump">
             <input :value="jump" type="text" inputmode="numeric" maxlength="8" aria-label="定位集号" :disabled="busy"
               :aria-invalid="!!jumpError" placeholder="集号" data-online-cache-jump
               @input="jump = $event.target.value; jumpError = ''" @keydown.enter.prevent="locate" />
-            <JzButton data-online-cache-go :disabled="busy || !jump.trim()" @click="locate">跳转</JzButton>
+            <JzButton variant="ghost" data-online-cache-go :disabled="busy || !jump.trim()" @click="locate">跳转</JzButton>
           </div>
           <OnlineEpisodePager v-if="pages > 1" class="online-cache-pages" cache :groups="groups" :index="page" :busy="busy" @change="changePage" />
         </div>
@@ -153,6 +153,8 @@ const allSelectable = computed(() => items.value.flatMap(item => selectableIds(i
 const editing = ref(false)
 const managed = computed(() => props.active && managedId.value && items.value.find(item => item.item_id === managedId.value))
 const managedEntries = computed(() => managed.value?.entries || [])
+// Keep the dialog width steady while filtering a long list down to a few failures.
+const managerSize = computed(() => managedEntries.value.length <= 4 ? 'small' : managedEntries.value.length <= 6 ? 'medium' : 'large')
 const failedEntries = computed(() => managedEntries.value.filter(entry => entry.state === 'failed'))
 const allFailed = computed(() => items.value.flatMap(item => item.entries.filter(entry => entry.state === 'failed')))
 const selectedFailures = computed(() => (managed.value ? failedEntries.value : allFailed.value)

@@ -150,7 +150,7 @@ internal fun ViewingDialog(api: JzApi, request: ViewingDialogRequest, onClose: (
             current = current.withViewing(current.get("/api/viewing/session"))
             onSession(current, false)
             if (current.viewing?.mode == "children") {
-                error = "请先退出儿童模式，再管理媒体主机。"
+                error = "请先退出儿童模式，再进行管理操作。"
             } else if (current.viewing?.enabled != true || current.viewing?.managementUnlocked == true) {
                 onManagementGranted(); onClose()
             } else form = "unlock"
@@ -191,7 +191,7 @@ internal fun ViewingDialog(api: JzApi, request: ViewingDialogRequest, onClose: (
                 TvAction(if (busy) "正在验证…" else "确认", ::submitPassword,
                     enabled = !busy)
             } else if (request.kind == "management") {
-                Text("检查并添加媒体主机需要当前服务的管理权限，验证不会切换观看模式。", color = Muted)
+                Text("此操作需要当前服务器的管理权限，验证不会切换观看模式。", color = Muted)
                 if (busy) Status("正在检查管理权限…", icon = "loading")
                 else if (current.viewing?.mode != "children") {
                     TvAction("重新检查权限", ::checkManagement, Modifier.focusMemory(memory, "viewing:first"))

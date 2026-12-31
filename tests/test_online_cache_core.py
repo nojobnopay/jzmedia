@@ -55,7 +55,8 @@ def test_movie_tasks_require_an_exact_unambiguous_playable_line(monkeypatch):
         identity = {"kind": "movie", "source_id": source["id"], "item_id": movie["id"], "line_id": line_id}
         lines.append({"id": line_id, "label": number, "entries": [
             {"label": "Video", "supported": True, "identity": identity, "transport": "mp4"}]})
-    detail = {"item": movie, "source": {"id": source["id"], "name": source["name"]}, "lines": lines}
+    detail = {"item": movie, "source": {"id": source["id"], "name": source["name"]}, "lines": lines,
+              "backdrop_path": f"/api/online/catalog/artwork/{source['id']}/transient"}
     monkeypatch.setattr(catalog, "detail", lambda *_: detail)
 
     def enqueue(line, episodes=None):
@@ -70,6 +71,8 @@ def test_movie_tasks_require_an_exact_unambiguous_playable_line(monkeypatch):
     assert enqueue(lines[0])[0]["id"] != second[0]["id"]
     snapshot = cache.item_detail(movie["id"])["detail"]
     assert snapshot["lines"][1]["entries"] == saved_entries
+    assert snapshot["backdrop_path"] == ""
+    assert detail["backdrop_path"].endswith("/transient")
     with pytest.raises(cache.CacheError, match="invalid_online_cache_request"):
         enqueue(lines[0], ["ep_" + "1" * 32])
     lines[0]["entries"].append(lines[0]["entries"][0])

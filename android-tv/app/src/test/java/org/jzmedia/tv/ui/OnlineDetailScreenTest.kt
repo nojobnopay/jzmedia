@@ -193,6 +193,30 @@ class OnlineDetailScreenTest {
         return detail to OnlineItemState(item, false, progress, null, true, "", 0, "a".repeat(64))
     }
 
+    @Test fun openingLiveDetailDropsOnlyTheCacheActionAndKeepsTheSelectedLineAndEpisode() {
+        val (detail, state) = detailWithLastProgress()
+        val ui = OnlineDetailUiState()
+        ui.bind(item, otherLine)
+        ui.updateReversed(true)
+        val entries = detail.lines.last().entries
+        val episodeKey = onlineEpisodeKey(otherLine, entries.first(), 0)
+        ui.selectEpisode(0, episodeKey)
+        ui.focused("detail:online")
+        assertEquals("detail:online", ui.restoreFocusKey(localCache = true))
+        val selected = detail.openingLine(otherLine)
+        assertEquals(otherLine, selected)
+        ui.bind(item, selected)
+        assertEquals("detail:play", ui.restoreFocusKey(localCache = false).ifBlank {
+            onlineDetailInitialFocusKey(detail.findEntry(state.lastProgress!!.identity) != null, true, false)
+        })
+        assertEquals(episodeKey, ui.focusedEpisodeKey)
+        assertTrue(ui.reversed)
+        assertTrue(ui.userInteracted)
+        ui.focus(episodeKey)
+        assertEquals(episodeKey, ui.restoreFocusKey(localCache = false))
+        assertEquals(line, detail.copy(lines = detail.lines.take(1)).openingLine(otherLine))
+    }
+
     @Test fun lastProgressSuggestsItsRealPlayableLineOnlyBeforeUserActionOrPlayback() {
         val (detail, itemState) = detailWithLastProgress()
         assertEquals(otherLine, onlineResumeLineCandidate(detail, itemState, line, starting = false, userInteracted = false))

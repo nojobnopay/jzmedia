@@ -233,6 +233,21 @@ class OnlineModelsTest {
         }
     }
 
+    @Test fun decorativeBackdropsNeverBorrowOtherSourcesOrLoadFromOfflineSnapshots() {
+        val poster = "/api/online/catalog/artwork/$source/" + "a".repeat(32)
+        val backdrop = "/api/online/catalog/artwork/$source/" + "b".repeat(32)
+        val row = longDetail(1).put("poster_path", poster)
+        assertNull(OnlineDetail.fromJson(row).backdropPath)
+        assertEquals(backdrop, OnlineDetail.fromJson(row.put("backdrop_path", backdrop)).backdropPath)
+        assertNull(OnlineDetail.fromCacheJson(row, JSONArray()).backdropPath)
+        for (invalid in listOf("", poster, 42, backdrop + "?v=1", backdrop.replace(source, "src_" + "9".repeat(32)),
+            "/api/online/cache/artwork/$item", "https://foreign.example/image.png")) {
+            val detail = OnlineDetail.fromJson(row.put("backdrop_path", invalid))
+            assertNull(detail.backdropPath)
+            assertEquals(poster, detail.posterPath)
+        }
+    }
+
     @Test fun categoryTreesRemainBoundedAndRejectDuplicateOrMalformedIdentities() {
         val categories = JSONArray()
         repeat(256) { categories.put(JSONObject().put("id", "category-$it").put("name", "分类 $it")) }

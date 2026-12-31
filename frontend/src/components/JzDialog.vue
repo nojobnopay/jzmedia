@@ -76,15 +76,15 @@ defineExpose({ element: dialog, canFocus })
 .jz-dialog-mask--preview { z-index: var(--jz-z-preview); }
 .jz-dialog-mask--auth { z-index: var(--jz-z-auth); }
 .jz-dialog-mask[hidden] { display: none; }
-.jz-dialog { display: flex; flex-direction: column; width: min(720px, 100%); min-width: 0; max-height: calc(100dvh - 48px); overflow: hidden; box-sizing: border-box; border: 1px solid var(--jz-border-strong); border-radius: var(--jz-radius-dialog); background: var(--jz-surface); color: var(--jz-text); box-shadow: var(--jz-shadow-dialog); }
+.jz-dialog { display: flex; flex-direction: column; width: min(720px, 100%); min-width: 0; max-height: calc(100dvh - 48px); overflow: hidden; box-sizing: border-box; border: 1px solid var(--jz-border); border-radius: var(--jz-radius-dialog); background: var(--jz-surface); color: var(--jz-text); box-shadow: var(--jz-shadow-dialog); }
 .jz-dialog--small { width: min(560px, 100%); }
 .jz-dialog--large { width: min(960px, 100%); }
-.jz-dialog-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 24px; border-bottom: 1px solid var(--jz-border); flex: none; }
+.jz-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: var(--jz-gap-l); padding: var(--jz-gap-l) var(--jz-gap-2xl); background: var(--jz-surface-2); flex: none; }
 .jz-dialog-heading { flex: 1; min-width: 0; }
 .jz-dialog-heading :deep(h2) { margin: 0; font-size: var(--jz-font-xl); line-height: 1.5; overflow-wrap: anywhere; }
 .jz-dialog-close { flex: none; width: var(--jz-control-current); min-width: var(--jz-control-current); padding: 8px; margin: -4px -8px -4px 0; }
 .jz-dialog-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 24px; line-height: 1.6; overflow-wrap: anywhere; }
-.jz-dialog-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px; flex: none; border-top: 1px solid var(--jz-border); padding: 16px 24px; }
+.jz-dialog-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px; flex: none; background: var(--jz-surface-2); padding: var(--jz-gap-l) var(--jz-gap-2xl); }
 .jz-dialog-mask--drawer { justify-content: flex-end; align-items: stretch; padding: 0; }
 .jz-dialog--drawer { width: min(440px, 100%); height: 100dvh; max-height: 100dvh; border-radius: 0; border-width: 0 0 0 1px; }
 .jz-dialog--drawer .jz-dialog-body { flex: 1; }
@@ -94,6 +94,10 @@ defineExpose({ element: dialog, canFocus })
 .jz-dialog--inline .jz-dialog-header, .jz-dialog--inline .jz-dialog-body, .jz-dialog--inline .jz-dialog-footer { padding: 14px 16px; }
 .jz-dialog-mask--popover { background: var(--jz-overlay-soft); }
 .jz-dialog--popover { position: absolute; left: var(--jz-popover-left, 24px); top: var(--jz-popover-top, 24px); width: min(380px, calc(100vw - 24px)); max-height: var(--jz-popover-max-height, calc(100dvh - 48px)); }
+@media (prefers-reduced-motion: no-preference) {
+  .jz-dialog-mask--default { animation: dialog-appear var(--jz-motion-fast) ease-out; }
+  @keyframes dialog-appear { from { opacity: 0; } }
+}
 @media (max-width: 700px) {
   .jz-dialog-mask--drawer { padding: 0; }
   .jz-dialog--drawer { width: 100%; max-height: 100dvh; border: 0; }

@@ -12,13 +12,13 @@
           <AppIcon v-else-if="selectionState" name="check" :size="18" />
         </span>
         <span v-if="status" class="online-cache-badge" :class="{ 'is-failed': counts.failed }">{{ status }}</span>
-        <span v-if="!downloading" class="online-cache-caption" aria-hidden="true">
+        <span v-if="!downloading" class="online-cache-caption" :class="{ 'is-ready': complete }" aria-hidden="true">
           <AppIcon v-if="complete" name="check-circle" :size="16" />
           <AppIcon v-else name="download" :size="16" />
           <span>{{ caption }}</span>
         </span>
       </JzButton>
-      <OnlineCacheProgress v-if="downloading" :entry="downloading" compact />
+      <OnlineCacheProgress v-if="downloading" :entry="downloading" compact :caption="single ? '' : caption" />
       <JzButton v-if="single && complete && !selecting" class="online-cache-play" icon="play" icon-only
         :disabled="!enabled" :aria-label="'播放 ' + item.title + ' ' + (movie ? single.line_label : single.label)"
         :data-online-cache-play="single.id" @click="$emit('detail', item, single)" />
@@ -81,10 +81,9 @@ const caption = computed(() => {
 })
 const status = computed(() => {
   const { failed, downloading, queued, paused, deleting } = counts.value
-  if (props.selecting) return failed ? `${failed} 项失败` : ''
-  if (downloading && !single.value) return caption.value + (failed ? ` · ${failed}${movie.value ? '条' : '集'}失败` : '')
-  if (failed) return single.value ? '缓存失败' : `${failed} ${movie.value ? '条' : '集'}失败`
-  if (downloading) return '正在缓存'
+  if (failed) return movie.value && single.value ? '缓存失败' : `${failed} ${unit.value}失败`
+  if (props.selecting) return ''
+  if (downloading) return single.value ? '正在缓存' : ''
   if (queued) return '等待缓存'
   if (paused) return '已暂停'
   if (deleting) return '正在删除'

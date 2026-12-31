@@ -107,6 +107,8 @@ def enqueue(source_id, item_id, line_id, episode_ids=None, *, access):
     if not chosen:
         raise CacheError("online_cache_no_episodes", 422)
     poster = _poster(access, detail)
+    # Only the local poster is retained. Catalogue artwork leases expire.
+    detail = {**detail, "poster_path": "", "backdrop_path": ""}
     result = []
     snapshot_at = time.time_ns()
     with _mutation:

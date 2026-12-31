@@ -1,16 +1,28 @@
-.online-episode-picker { display: flex; flex-wrap: wrap; align-items: center; gap: var(--jz-gap-xs) var(--jz-gap-l); min-width: 0; margin-top: var(--jz-gap-l); }
-.online-episode-heading { display: flex; align-items: center; flex: 1 1 auto; flex-wrap: wrap; gap: var(--jz-gap-s) var(--jz-gap-l); }
-.online-episode-heading h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--jz-gap-s); margin: 0; font-size: var(--jz-font-l); }
-.online-episode-heading h3 > span { color: var(--jz-text-dim); font-size: var(--jz-font-s); font-weight: 400; }
-.online-episode-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--jz-gap-s) var(--jz-gap-m); }
+.online-episode-picker {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--jz-gap-s) var(--jz-gap-l); min-width: 0;
+}
+.online-episode-heading, .online-episode-status, .online-episode-controls, .online-episode-tools {
+  display: flex; align-items: center; min-width: 0; flex-wrap: wrap; gap: var(--jz-gap-s) var(--jz-gap-l);
+}
+.online-episode-heading, .online-episode-status { flex-basis: 100%; }
+.online-episode-heading h3 { display: flex; align-items: baseline; gap: var(--jz-gap-s); margin: 0; font-size: 1.25rem; }
+.online-episode-heading h3 > span { color: var(--jz-text-dim); font-size: var(--jz-font-s); font-weight: 400; white-space: nowrap; }
+.online-episode-status { border-bottom: 1px solid var(--jz-border); padding-bottom: var(--jz-gap-m); }
+.online-episode-status:empty { display: none; }
+.online-episode-status > p { margin: 0; }
+.online-episode-status .online-cache-result { flex-basis: 100%; }
+.online-episode-status [data-online-cache-retry] { margin-left: auto; }
+.online-episode-summary { display: inline-flex; align-items: center; gap: var(--jz-gap-s); color: var(--jz-text-dim); font-size: var(--jz-font-m); }
+.online-episode-summary svg, .online-entry-check { color: var(--jz-success); }
+.online-episode-controls { flex: 1 1 auto; }
 .online-episode-tools .jz-field { display: flex; align-items: center; gap: var(--jz-gap-s); margin: 0; }
 .online-episode-tools .jz-field > label { color: var(--jz-text-dim); font-size: var(--jz-font-s); white-space: nowrap; }
-.online-episode-tools select { min-width: 82px; }
-.online-episode-jump { display: flex; align-items: center; flex-wrap: wrap; gap: var(--jz-gap-xs); margin-left: auto; }
-.online-episode-jump input { min-width: 0; width: 5rem; text-align: center; padding-inline: var(--jz-gap-xs); }
-.online-episode-jump .jz-button { padding-inline: var(--jz-gap-s); }
-.online-episode-jump [role="alert"] { color: var(--jz-danger); font-size: var(--jz-font-s); }
-.online-episode-empty { color: var(--jz-text-dim); font-size: var(--jz-font-s); line-height: 1.6; flex-basis: 100%; margin: 0; }
+.online-episode-tools select { min-width: 72px; border-color: transparent; background-color: transparent; }
+.online-episode-tools .jz-button { padding-inline: var(--jz-gap-xs); }
+.online-episode-jump [role="alert"] { color: var(--jz-danger); font-size: var(--jz-font-s); padding-right: var(--jz-gap-xs); }
+.online-episode-empty, .online-episode-unsupported {
+  color: var(--jz-text-dim); font-size: var(--jz-font-s); line-height: 1.6; flex-basis: 100%; margin: 0; overflow-wrap: anywhere;
+}
 .online-episode-pager {
   display: flex; align-items: center; gap: var(--jz-gap-xs); min-width: 0; padding-block: var(--jz-gap-xs);
   position: sticky; top: 0; z-index: 1; background: var(--jz-bg); font-variant-numeric: tabular-nums;
@@ -18,32 +30,56 @@
 .online-episode-pager .jz-button { flex: none; gap: 4px; padding-inline: var(--jz-gap-s); white-space: nowrap; }
 .online-episode-pager select { text-align: center; min-width: 0; width: 8rem; padding-inline: var(--jz-gap-xs); }
 .online-episode-page-count { color: var(--jz-text-dim); font-size: var(--jz-font-s); min-width: 5rem; white-space: nowrap; text-align: center; }
-.online-episode-grid.online-entries { display: grid; flex: 1 0 100%; min-width: 0; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: var(--jz-gap-s); }
-.online-episode-grid .online-entry { min-width: 0; display: grid; align-content: start; gap: var(--jz-gap-xs); }
-.online-episode-grid .jz-button { display: flex; flex-direction: column; gap: 2px; min-width: 0; min-height: 44px; padding: var(--jz-gap-s); white-space: normal; overflow-wrap: anywhere; scroll-margin-top: 4rem; }
-.online-episode-label { min-width: 0; overflow-wrap: anywhere; }
-.online-episode-marker { font-size: var(--jz-font-s); font-weight: 400; line-height: 1.3; }
-.online-entry :not([aria-current]) > [data-online-entry-cache="failed"] { color: var(--jz-warn); }
-.online-entry :not([aria-current]) > [data-online-entry-cache="ready"] { color: var(--jz-success); }
-.online-entry [data-located] { outline: 2px solid var(--jz-link); outline-offset: 1px; }
-.online-episode-grid [data-online-entry-last="true"]:not([aria-current]) { border-color: var(--jz-accent); }
-.online-episode-grid .online-episode-unsupported { color: var(--jz-text-dim); font-size: var(--jz-font-s); line-height: 1.5; overflow-wrap: anywhere; }
+.online-episode-grid {
+  display: grid; flex: 1 0 100%; min-width: 0; gap: var(--jz-gap-s);
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+}
+.online-episode-grid .online-entry {
+  position: relative; flex-direction: column; gap: 1px; min-width: 0; min-height: 54px; padding: 5px var(--jz-gap-s);
+  border-color: transparent; overflow: hidden; white-space: normal; overflow-wrap: anywhere;
+  scroll-margin-top: 4rem; font-size: var(--jz-font-l); font-variant-numeric: tabular-nums;
+}
+.online-episode-label { max-width: 100%; }
+.online-entry:has(.online-entry-check) { padding-inline: var(--jz-gap-l); }
+.online-entry-check { position: absolute; right: 4px; top: 3px; }
+.online-episode-marker {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--jz-gap-xs); max-width: 100%;
+  font-size: var(--jz-font-s); font-weight: 400; line-height: 1.3;
+}
+.online-entry[data-state="ready"] .online-episode-marker [data-online-entry-cache] { color: var(--jz-success); }
+.online-entry[data-state="failed"] { background: var(--jz-warn-soft); color: var(--jz-warn); }
+.online-entry[data-state="downloading"] { background: var(--jz-info-soft); color: var(--jz-link); }
+.online-entry:is([data-online-entry-last], [aria-current]):not([data-state="failed"], [data-state="downloading"]) {
+  background: var(--jz-selected); color: var(--jz-text); border-bottom-color: var(--jz-accent);
+}
+.online-entry-progress { position: absolute; height: 3px; bottom: 0; left: 0; background: var(--jz-accent); }
+.online-entry-progress.is-download { background: var(--jz-blue-chip); transition: width var(--jz-motion-fast); }
+.online-entry[data-located] { outline: 2px solid var(--jz-link); outline-offset: 1px; }
 @media (max-width: 700px) {
-  .online-episode-heading { justify-content: space-between; gap: var(--jz-gap-xs); }
-  .online-episode-tools { display: contents; }
-  .online-episode-heading:has([data-online-locate-last]):has(.online-episode-jump) { display: grid; grid-template-columns: auto 1fr; }
-  .online-episode-heading .jz-field { justify-self: end; }
-  .online-episode-jump { justify-content: flex-end; margin-left: 0; }
-  .online-episode-jump input { width: 4rem; min-height: var(--jz-touch-target); }
-  .online-episode-tools > .jz-button { padding-inline: var(--jz-gap-s); }
-  .online-episode-tools select, .online-episode-pager select { min-height: var(--jz-touch-target); }
+  .online-episode-heading, .online-episode-tools, .online-episode-controls { column-gap: var(--jz-gap-xs); }
+  .online-episode-heading h3 { font-size: var(--jz-font-xl); gap: 4px; }
+  .online-episode-jump { flex-wrap: wrap; }
+  .online-episode-jump input { width: 3.5rem; }
+  .online-episode-jump input, .online-episode-tools select, .online-episode-pager select { min-height: var(--jz-touch-target); }
+  .online-episode-tools .jz-field > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .online-episode-tools select { padding-inline: 4px; min-width: 58px; }
+  .online-episode-status [data-online-cache-retry] { flex: 1 0 100%; }
   .online-episode-pager { flex: 1 0 100%; }
   .online-episode-pager select { flex: 1; }
   .online-episode-pager .jz-button { padding-inline: var(--jz-gap-xs); }
   .online-episode-pager .jz-button svg { display: none; }
   .online-episode-page-count { min-width: 0; }
-  .online-episode-grid.online-entries { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .online-episode-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .online-episode-grid .online-entry { padding-inline: 4px; font-size: var(--jz-font-m); }
+  .online-entry-check { width: 13px; height: 13px; top: 0; right: 1px; }
 }
 @media (max-width: 389px) {
-  .online-episode-page-count, .online-episode-tools .jz-field > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .online-episode-page-count { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .online-episode-tools .jz-button { padding-inline: 4px; gap: 4px; }
+  .online-episode-jump input { width: 3rem; }
+}
+@media (max-width: 369px) {
+  .online-episode-tools .jz-button svg { display: none; }
+  .online-episode-tools .jz-button, .online-episode-jump .jz-button { padding-inline: 2px; }
+  .online-episode-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

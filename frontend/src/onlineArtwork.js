@@ -15,6 +15,12 @@ export function onlineArtworkPath(value) {
   return typeof value === 'string' && PATH.exec(value)?.[0] === value ? value : ''
 }
 
+export function onlineBackdropPath(detail) {
+  const path = onlineArtworkPath(detail?.backdrop_path)
+  if (!path || path === detail.poster_path) return ''
+  return path.startsWith(`/api/online/catalog/artwork/${detail.source?.id}/`) ? path : ''
+}
+
 function problem(code, retryable = false, status = 0) {
   return Object.assign(new Error('海报暂时无法加载'), { code, retryable, status })
 }

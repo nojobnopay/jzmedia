@@ -11,7 +11,10 @@ from app.network.guard import (NetworkOperation, NetworkOperationError,
 from app.online import maccms
 from app.online.providers import ProviderError
 from app.store import online
-from test_online_catalog import environment as environment
+import test_online_catalog as catalogue_fixture
+
+
+environment = catalogue_fixture.environment
 
 
 def test_latest_browse_includes_real_categories_and_forwards_category_filter(environment, monkeypatch):
@@ -65,6 +68,27 @@ def test_catalogue_artwork_exposes_only_opaque_same_origin_path(environment):
     assert detail.status_code == 200
     assert detail.json()["poster_path"] == response.json()["items"][0]["poster_path"]
     assert detail.json()["poster_host_blocked"] is False
+
+
+def test_detail_backdrop_is_optional_opaque_and_never_changes_poster_permissions(environment):
+    environment.movie["vod_pic"] = "https://cdn.example/poster.jpg"
+    for slide, available in [
+        ("https://cdn.example/scene.jpg?hidden=signature", True),
+        ("https://cdn.example/poster.jpg", False),
+        ("https://unapproved.example/frame.jpg", False),
+        (["invalid"], False),
+    ]:
+        environment.movie["vod_pic_slide"] = slide
+        response = environment.client.get("/api/online/catalog/detail", params={
+            "source_id": environment.source["id"], "external_id": "movie-1"})
+        assert response.status_code == 200
+        data = response.json()
+        assert data["poster_path"] and data["poster_host_blocked"] is False
+        if available:
+            assert data["backdrop_path"].startswith("/api/online/catalog/artwork/")
+        else:
+            assert data["backdrop_path"] == ""
+        assert "example/" not in response.text and "signature" not in response.text
 
 
 def test_browse_search_and_detail_flag_an_unapproved_poster_until_the_host_is_allowed(environment):

@@ -17,14 +17,62 @@ import org.jzmedia.tv.data.OnlineCatalogItem
 import org.jzmedia.tv.data.OnlineDetail
 import org.jzmedia.tv.data.OnlineEntry
 import org.jzmedia.tv.data.OnlineIdentity
+import org.jzmedia.tv.data.OnlineItemState
 import org.jzmedia.tv.data.OnlineLine
+import org.jzmedia.tv.data.OnlineProgress
 import org.jzmedia.tv.data.OnlineSource
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
 class OnlineEpisodeInteractionTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun openingTheLiveCatalogueFocusesResumeWithoutPlaying() {
+        val device = InstrumentationRegistry.getInstrumentation()
+        device.setInTouchMode(false)
+        val api = JzApi("http://127.0.0.1/")
+        val source = OnlineSource("src_" + "1".repeat(32), "合成片源", "maccms")
+        val item = OnlineCatalogItem("itm_" + "2".repeat(32), source.id, "tv", "测试剧集")
+        val line = "ln_" + "3".repeat(32)
+        val entries = (1..2).map { number ->
+            val id = OnlineIdentity(source.id, item.id, "episode", "ep_" + number.toString().repeat(32), line)
+            OnlineEntry("第${number}集", id, "hls", true, "")
+        }
+        val detail = OnlineDetail(source, item, "简介", "", listOf(OnlineLine(line, "线路", entries)))
+        val saved = OnlineProgress(entries.last().identity!!, 30.0, 300.0, true, false, 100.0, 1)
+        val record = OnlineItemState(item.id, false, saved, null, true, "", 0, "a".repeat(64))
+        val snapshot = OnlineCacheDetail(detail, "1", listOf(OnlineCacheEntry(saved.identity, "ready")))
+        val ui = OnlineDetailUiState()
+        val memory = FocusMemory("nav:online")
+        val page = mutableStateOf("cache")
+        var transition: OnlineFocusTicket? = null
+        rule.setContent {
+            MaterialTheme(typography = TvTypography) {
+                if (page.value != "loading") {
+                    val cache = snapshot.takeIf { page.value == "cache" }
+                    OnlineDetailScreen(api, cache?.playableDetail() ?: detail, record, line, false, false, true, false, "",
+                        ui, memory, { transition?.isCurrent(0, memory) != false },
+                        onSelectLine = {}, onPlay = { error("联网查看不应起播") },
+                        onFavorite = {}, onAutoplayChange = {}, localCache = cache != null, cache = cache,
+                        canOpenOnline = cache != null, onOpenOnline = {
+                            transition = OnlineFocusTicket(0, memory.key, memory.revision, memory.directionalMoves)
+                            page.value = "loading"
+                        })
+                }
+            }
+        }
+        rule.runOnIdle { ui.focus("detail:online", memory) }
+        rule.onNodeWithText("联网查看分集").assertIsFocused()
+        device.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+        rule.runOnIdle {
+            assertEquals("loading", page.value)
+            memory.focused("nav:home")
+            page.value = "live"
+        }
+        rule.onNodeWithText("继续播放 · 第2集").assertIsFocused()
+    }
 
     @Test fun remoteLocatesFailuresAcrossPagesAndCanRetryWithoutStartingPlayback() {
         val device = InstrumentationRegistry.getInstrumentation()
@@ -112,9 +160,13 @@ class OnlineEpisodeInteractionTest {
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         rule.onNodeWithText("第2000集").assertIsFocused()
         rule.runOnIdle { snapshot.value = snapshot.value.copy(entries = listOf(first, last.copy(downloadedBytes = 68))) }
-        rule.onNodeWithText("下载中 68%", substring = true).assertExists()
+        val context = rule.onNodeWithText("下载中 68%", substring = true).fetchSemanticsNode().boundsInRoot
+        assertTrue(context.bottom <= rule.onNodeWithText("第2000集").fetchSemanticsNode().boundsInRoot.top)
         rule.onNodeWithText("第2000集").assertIsFocused()
-        rule.runOnIdle { snapshot.value = snapshot.value.copy(entries = listOf(first, last.copy(state = "ready"))) }
+        rule.runOnIdle {
+            snapshot.value = snapshot.value.copy(entries = entries.map { OnlineCacheEntry(it.identity!!, "ready") })
+        }
+        rule.onNodeWithText("集均已缓存", substring = true).assertExists()
         rule.onNodeWithText("第2000集").assertIsFocused()
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         rule.runOnIdle {

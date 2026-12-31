@@ -55,19 +55,19 @@
       <TvSeasonAutoplay v-if="hasLocalFiles && seasonTab === 'local'" :enabled="autoplay" @change="setAutoplay" />
     </div>
     <div class="season-list-views" role="group" aria-label="分集显示范围">
-      <JzButton :aria-pressed="seasonTab === 'local'" @click="seasonTab = 'local'">已入库</JzButton>
-      <JzButton :aria-pressed="seasonTab === 'catalog'" @click="showCatalog">全部分集</JzButton>
+      <JzButton variant="tab" :aria-pressed="seasonTab === 'local'" @click="seasonTab = 'local'">已入库</JzButton>
+      <JzButton variant="tab" :aria-pressed="seasonTab === 'catalog'" @click="showCatalog">全部分集</JzButton>
       <label v-if="seasonTab === 'local' && s.versions?.length > 1">播放版本
         <select :value="selectedVersion" data-tv-version @change="changeVersion($event.target.value)">
           <option value="">全部版本</option><option v-for="v in s.versions" :key="v.version" :value="String(v.version)">V{{ v.version }} · {{ v.distinct }} 集</option>
         </select>
       </label>
-      <JzButton v-if="seasonTab === 'local' && lastPlayedId" :disabled="locating || !versionReady" data-tv-locate-last @click="locate({ id: lastPlayedId })">定位上次观看</JzButton>
-      <div v-if="seasonTab === 'local' && selectedCount > 1" class="season-jump">
+      <JzButton v-if="seasonTab === 'local' && lastPlayedId" variant="ghost" icon="history" :disabled="locating || !versionReady" data-tv-locate-last @click="locate({ id: lastPlayedId })">定位上次观看</JzButton>
+      <div v-if="seasonTab === 'local' && selectedCount > 1" class="jz-episode-jump season-jump">
         <input :value="jump" type="text" inputmode="numeric" maxlength="8" aria-label="定位集号" placeholder="集号"
           :disabled="!versionReady || locating" :aria-invalid="!!jumpError" data-tv-entry-jump
           @input="jump = $event.target.value; jumpError = ''" @keydown.enter.prevent="jumpToEpisode" />
-        <JzButton :disabled="!versionReady || locating || !jump.trim()" data-tv-entry-go @click="jumpToEpisode">跳转</JzButton>
+        <JzButton variant="ghost" :disabled="!versionReady || locating || !jump.trim()" data-tv-entry-go @click="jumpToEpisode">跳转</JzButton>
       </div>
     </div>
     <TvSeasonCatalog v-if="seasonTab === 'catalog'" :data="catalog" :loading="catalogLoading" :error="catalogError" @retry="loadCatalog(true)" />
@@ -125,9 +125,9 @@
     :text="loadError || '请稍候…'" :retry="!!loadError" @retry="load">
     <router-link v-if="loadError" to="/tv">返回剧集列表</router-link>
   </EmptyState>
-  <PlayerModal v-if="playing" :key="'episode:' + playing.id"
+  <PlayerModal v-if="playing" ref="playerRef" :key="'episode:' + playing.id"
     :version-id="playing.id" :title="playing.label" kind="episode"
-    @close="playing = null" @watched="onWatched" @ended="onEnded(s?.show_title)" @version-change="playing = $event" />
+    @close="closePlayback" @watched="onWatched" @ended="onEnded(s?.show_title)" @version-change="playing = $event" />
 </template>
 
 <script setup>
@@ -196,6 +196,7 @@ const hasMore = ref(false)
 const loadingMore = ref(false)
 const msg = ref('')
 const playing = ref(null)
+const playerRef = ref(null)
 const { onEnded, notice: playbackNotice, autoplay, setAutoplay } = useEpisodeAutoplay(playing, () => [route.path, route.params.showId, route.params.season], api)
 const busy = ref(false)
 const selectedVersion = ref('')
@@ -452,27 +453,45 @@ async function toggleSeasonWatched () {
   } catch (e) { msg.value = '操作失败：' + e.message } finally { busy.value = false }
 }
 let playbackRefresh = 0
-async function onWatched () {
+let pendingWatched = null
+function onWatched () {
   const cur = playing.value
   if (!cur) return
+  const generation = loadGeneration
+  const write = api(`/api/tv/episodes/${cur.id}/watched`, {
+    method: 'POST', body: JSON.stringify({ watched: true }) })
+    .catch(e => { if (!disposed && generation === loadGeneration) msg.value = '已看状态更新失败：' + e.message })
+  pendingWatched = { episode: cur, write }
+  return refreshPlayback(cur.id, write)
+}
+function closePlayback () {
+  const cur = playing.value
+  if (!cur) return
+  // The player exposes the same final write until unmount. Close immediately
+  // and let the season read wait for both the bookmark and any watched mark.
+  const saved = playerRef.value?.saveFinal()
+  playing.value = null
+  const watched = pendingWatched?.episode === cur ? pendingWatched.write : null
+  return refreshPlayback(cur.id, Promise.all([saved, watched]))
+}
+async function refreshPlayback (id, saved) {
   const generation = loadGeneration, turn = ++playbackRefresh
   const current = () => !disposed && generation === loadGeneration && turn === playbackRefresh
   try {
-    await api(`/api/tv/episodes/${cur.id}/watched`, {
-      method: 'POST', body: JSON.stringify({ watched: true }) })
+    await saved
     if (!current()) return
     // Refresh only the playing file and the season summary. Replacing the
-    // entire grid at the watched threshold loses the user's place after E100.
-    const index = eps.value.findIndex(e => e.id === cur.id)
+    // entire grid loses the user's place after E100.
+    const index = eps.value.findIndex(e => e.id === id)
     const offset = Math.floor(Math.max(0, index) / PAGE) * PAGE
     const page = await api(seasonUrl(offset))
     if (!current()) return
-    const file = page.episodes?.find(e => e.id === cur.id)
+    const file = page.episodes?.find(e => e.id === id)
     if (index >= 0 && file) eps.value[index] = file
     s.value.watched_count = page.watched_count
     s.value.next_episode = page.next_episode
     s.value.last_played_episode_id = page.last_played_episode_id
-  } catch (e) { if (current()) msg.value = '已看状态更新失败：' + e.message }
+  } catch (e) { if (current()) msg.value = '观看进度刷新失败：' + e.message }
 }
 
 onMounted(async () => {
@@ -534,13 +553,11 @@ watch(seasonPoster, () => { posterFailed.value = false })
 </style>
 
 <style scoped>
-.season-list-heading, .season-list-views, .season-list-views label, .season-jump { display: flex; flex-wrap: wrap; align-items: center; gap: var(--jz-gap-s); }
+.season-list-heading, .season-list-views, .season-list-views label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--jz-gap-s); }
 .season-list-heading { justify-content: space-between; }
 .season-list-views { margin: var(--jz-gap-s) 0 var(--jz-gap-l); }
 .season-list-views label { font-size: var(--jz-font-s); color: var(--jz-text-dim); }
 .season-list-views select { max-width: 100%; }
-.season-jump { margin-left: auto; }
-.season-jump input { width: 5rem; min-width: 0; text-align: center; padding-inline: var(--jz-gap-xs); }
 .season-error { color: var(--jz-danger); font-size: var(--jz-font-s); }
 @media (max-width: 700px) {
   .season-jump { margin-left: 0; }

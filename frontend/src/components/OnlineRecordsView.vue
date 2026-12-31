@@ -6,7 +6,7 @@
       <JzButton variant="ghost" icon="refresh" :loading="loading" @click="$emit('refresh')">刷新记录</JzButton>
     </header>
     <div class="online-records-tabs" role="group" aria-label="在线记录分类">
-      <JzButton v-for="tab in tabs" :key="tab.key" variant="ghost" :data-online-library-section="tab.key" :aria-pressed="section === tab.key" @click="$emit('section', tab.key)">{{ tab.label }}</JzButton>
+      <JzButton v-for="tab in tabs" :key="tab.key" variant="tab" :data-online-library-section="tab.key" :aria-pressed="section === tab.key" @click="$emit('section', tab.key)">{{ tab.label }}</JzButton>
     </div>
     <p v-if="error && rows.length" class="online-records-feedback" role="status">{{ error }}<JzButton variant="ghost" icon="refresh" :loading="loading" @click="$emit('refresh')">重试</JzButton></p>
     <OnlineSkeleton v-if="loading && !rows.length" :variant="section === 'favorites' ? 'catalogue' : 'records'" :count="6" label="正在读取在线记录…" />
@@ -58,10 +58,7 @@ defineExpose({ el: root, focus: () => title.value?.focus({ preventScroll: true }
 .online-records-heading h1 { margin: 0; font-size: var(--jz-font-heading); }
 .online-records-heading h1:focus { outline: none; }
 .online-records-heading p { margin: var(--jz-gap-xs) 0 0; color: var(--jz-text-dim); font-size: var(--jz-font-s); line-height: 1.6; }
-.online-records-tabs { display: flex; gap: var(--jz-gap-s); margin-block: var(--jz-gap-xl); border-bottom: 1px solid var(--jz-border); }
-.online-records-tabs .jz-button { position: relative; padding-inline: var(--jz-gap-m); border: 0; border-radius: var(--jz-radius-s) var(--jz-radius-s) 0 0; }
-.online-records-tabs .jz-button[aria-pressed="true"] { background: transparent; color: var(--jz-text); }
-.online-records-tabs .jz-button[aria-pressed="true"]::after { position: absolute; content: ''; inset: auto var(--jz-gap-m) -1px; height: 2px; background: var(--jz-accent); }
+.online-records-tabs { display: flex; gap: var(--jz-gap-s); margin-block: var(--jz-gap-xl); border-bottom: 1px solid var(--jz-border); --tab-inset: var(--jz-gap-m); }
 .online-records-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--jz-gap-l); align-items: stretch; }
 .online-records-grid--posters { grid-template-columns: repeat(auto-fill, minmax(var(--poster-min, 150px), 1fr)); }
 .online-records-feedback { display: flex; align-items: center; flex-wrap: wrap; gap: var(--jz-gap-s); margin-block: var(--jz-gap-m); color: var(--jz-text-dim); font-size: var(--jz-font-s); }
@@ -72,6 +69,6 @@ defineExpose({ el: root, focus: () => title.value?.focus({ preventScroll: true }
   .online-records-heading > .jz-button { margin-left: auto; }
   .online-records-grid--posters { grid-template-columns: repeat(auto-fill, minmax(min(var(--jz-mobile-poster-min), 100%), 1fr)); gap: var(--jz-gap-m); }
   .online-records-tabs { gap: 0; }
-  .online-records-tabs .jz-button { flex: 1; padding-inline: var(--jz-gap-s); }
+  .online-records-tabs .jz-button { flex: 1; --tab-inset: var(--jz-gap-s); }
 }
 </style>

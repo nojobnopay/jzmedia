@@ -2475,6 +2475,35 @@ test('submitting a keyword from a browse root upgrades the search range to all d
 const cachedEpisode = (ep, state = 'ready') => ({ id: 'cache_' + ep, task_id: 'cache_' + ep, identity: identity(ep), label: ep === EP1 ? '第1集' : '第2集', line_label: '同一线路', state,
   downloaded_bytes: 1024, total_bytes: 1024, completed_resources: 1, total_resources: 1, speed_bytes_per_second: 0, error_code: '' })
 function cacheSnapshot(entries = [cachedEpisode(EP1)]) { return { external_id: 'movie-1', detail: show(), entries } }
+for (const local of [false, true]) {
+  test(`${local ? 'cached' : 'online'} autoplay stops but keeps the picker usable when the playing line disappears`, async t => {
+    const other = multiLineShow()
+    other.lines.shift()
+    let reads = 0
+    const refreshed = { ...cacheSnapshot(), detail: other, entries: [
+      { ...cachedEpisode(EP1), identity: other.lines[0].entries[0].identity },
+    ] }
+    const { ui, players } = await setup(t, async path => {
+      if (path.endsWith('/sources')) return sources
+      if (path.includes('/search?')) return rows
+      return ++reads === 1 ? show() : other
+    }, {
+      autoplay: true,
+      ...local && {
+        routeQuery: { view: 'cache', cache_item: ITEM },
+        cacheRequest: async path => path === CACHE_ITEMS ? cacheListing() : ++reads === 1 ? cacheSnapshot() : refreshed,
+      },
+    })
+    if (!local) await openShow(ui)
+    selectedEntry(ui).props.onClick(); await flush()
+    await players[0].ended(); await flush()
+    assert.equal(players.length, 1)
+    assert.ok(ui.text().includes('线路或分集已变化'))
+    assert.equal(ui.find(node => node.props['data-online-line'] === ALT_LINE).props['aria-pressed'], true)
+    assert.ok(selectedEntry(ui))
+    assert.ok(!ui.find(node => node.props['data-online-cache-network-confirm'] !== undefined))
+  })
+}
 function cacheListing(entries = [cachedEpisode(EP1)]) { return { enabled: true,
   items: [{ item_id: ITEM, source_id: SOURCE_A, external_id: 'movie-1', title: '合成剧集', source_name: '来源 A', ready_count: entries.filter(entry => entry.state === 'ready').length, total_count: entries.length, entries }] } }
 
@@ -2520,6 +2549,34 @@ test('a successful retry remains queued if refreshing the cache snapshot fails',
   assert.ok(ui.find(node => node.props['data-online-entry-cache'] === 'queued'))
   assert.match(ui.text(), /已重新排队 1 项/)
   assert.match(ui.text(), /暂时无法刷新缓存状态/)
+})
+
+test('retrying the default line keeps the receipt when history later suggests a different cached line', async t => {
+  const history = deferred(), retry = deferred()
+  const failed = cachedEpisode(EP2, 'failed')
+  const other = { ...cachedEpisode(EP1), id: 'cache_alt', task_id: 'task_alt', identity: { ...identity(EP1), line_id: ALT_LINE } }
+  let signal
+  const { ui, players } = await setup(t, async () => { throw new Error('no provider reads') }, {
+    routeQuery: { view: 'cache', cache_item: ITEM },
+    stateRequest: async path => path.includes('/library?') ? { items: [], total: 0, offset: 0, scope_token: SCOPE } : history.promise,
+    cacheRequest: async (path, options) => {
+      if (path === '/api/online/cache/items/' + ITEM) {
+        return { ...cacheSnapshot([cachedEpisode(EP1), signal ? cachedEpisode(EP2, 'queued') : failed, other]), detail: multiLineShow() }
+      }
+      assert.equal(path, '/api/online/cache/tasks/retry')
+      assert.deepEqual(JSON.parse(options.body).ids, [failed.task_id])
+      signal = options.signal
+      return retry.promise
+    },
+  })
+  ui.find(node => node.props['data-online-cache-retry'] === 'line').props.onClick(); await flush()
+  history.resolve(itemState({ last_progress: savedProgress(other.identity) })); await flush()
+  assert.equal(ui.find(node => node.props['data-online-line'] === LINE).props['aria-pressed'], true)
+  assert.equal(signal.aborted, false)
+  retry.resolve({ results: [{ id: failed.task_id, retried: true, error_code: '' }] }); await flush()
+  assert.match(ui.text(), /已重新排队 1 项/)
+  assert.ok(ui.find(node => node.props['data-online-entry-cache'] === 'queued'))
+  assert.equal(players.length, 0)
 })
 
 test('a late cached resume record cannot undo a manual line change or abort its batch retry', async t => {

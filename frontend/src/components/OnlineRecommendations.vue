@@ -3,7 +3,7 @@
     <header v-if="current" class="recommendation-heading">
       <h2 v-if="groups.length === 1">{{ current.title }}</h2>
       <div v-else role="group" aria-label="推荐片单" class="recommendation-choices">
-        <JzButton v-for="group in groups" :key="group.key" variant="ghost"
+        <JzButton v-for="group in groups" :key="group.key" variant="tab"
           :data-online-recommendation-group="group.key" :aria-pressed="current === group"
           @click="selection = group.key">{{ group.title }}</JzButton>
       </div>
@@ -112,8 +112,7 @@ watch(current, measure, { flush: 'post' })
 .recommendation-heading, .recommendation-choices, .recommendation-arrows { display: flex; align-items: center; flex-wrap: wrap; gap: var(--jz-gap-xs) var(--jz-gap-l); }
 .recommendation-heading { margin-bottom: var(--jz-gap-s); }
 .recommendation-heading h2, .recommendation-choices > .jz-button { margin: 0; font-size: clamp(1.125rem, 1.6vw, 1.5rem); letter-spacing: -.02em; font-weight: 600; }
-.recommendation-choices > .jz-button { position: relative; border: 0; padding: var(--jz-gap-xs) 0; background: transparent; }
-.recommendation-choices > .jz-button[aria-pressed="true"]::after { content: ''; position: absolute; inset: auto 0 0; height: 2px; background: var(--jz-accent); }
+.recommendation-choices > .jz-button { --tab-inset: 0px; padding-block: var(--jz-gap-xs); }
 .recommendation-sample { color: var(--jz-text-dim); font-size: var(--jz-font-s); }
 .recommendation-arrows { margin-left: auto; gap: 0; }
 .recommendation-row { display: flex; gap: var(--jz-gap-l); overflow-x: auto; padding: 5px 5px var(--jz-gap-s); margin-inline: -5px; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: 5px; scrollbar-width: thin; }

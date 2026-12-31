@@ -191,4 +191,5 @@ class CatalogDetail(CatalogMetadata):
     lines: list[CatalogLine]
     attribution: list[CatalogAttribution] = Field(default_factory=list)
     poster_path: str = ""
+    backdrop_path: str = ""
     poster_host_blocked: bool = False

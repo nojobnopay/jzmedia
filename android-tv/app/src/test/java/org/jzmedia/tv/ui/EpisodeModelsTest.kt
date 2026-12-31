@@ -49,6 +49,22 @@ class EpisodeModelsTest {
         assertEquals("离线", episodeButtonModel(episode().put("missing", 1), false).badge)
     }
 
+    @Test fun onlyTheLastFileIsSelectedAndResumeFractionsRequireValidTiming() {
+        val progress = JSONObject().put("position", 90).put("duration", 300)
+        val row = episode().put("progress", progress)
+        val earlier = episodeButtonModel(row, false, 124)
+        assertFalse(earlier.lastPlayed)
+        assertEquals(.3f, earlier.watchedFraction!!, .0001f)
+        assertTrue(episodeButtonModel(row, false, 123).lastPlayed)
+        assertNull(episodeButtonModel(row.put("watched", 1), false).watchedFraction)
+        assertNull(episodeButtonModel(row.put("watched", 0).put("exists", false), false).watchedFraction)
+        row.put("exists", true)
+        progress.put("duration", 0)
+        assertNull(episodeButtonModel(row, false).watchedFraction)
+        progress.put("duration", 30)
+        assertEquals(1f, episodeButtonModel(row, false).watchedFraction!!, 0f)
+    }
+
     @Test fun columnsAdaptToTheAvailableDetailWidth() {
         assertEquals(8, episodeGridColumns(868))
         assertEquals(12, episodeGridColumns(1188))

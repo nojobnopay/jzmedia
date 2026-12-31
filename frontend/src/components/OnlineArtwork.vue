@@ -21,6 +21,9 @@ const props = defineProps({ path: { type: String, default: '' }, title: { type: 
   compact: Boolean, hideNote: Boolean, retryKey: { type: [Number, String], default: 0 } })
 const emit = defineEmits(['unavailable'])
 const root = ref(null), image = ref(''), phase = ref('waiting')
+// The detail backdrop can reuse the already decoded poster. Its lifetime
+// remains tied to this queue lease, including eviction and viewing changes.
+defineExpose({ readyImage: computed(() => phase.value === 'ready' ? image.value : '') })
 const path = computed(() => onlineArtworkPath(props.path))
 const allowed = computed(() => viewing.ready && !viewing.suspended && !viewing.locallyLocked && viewing.mode !== 'children')
 const stateText = computed(() => !path.value ? '暂无海报' : ({ loading: '正在加载海报', retry: '正在重试海报', error: '海报暂时无法加载' }[phase.value] || '等待加载海报'))

@@ -236,7 +236,7 @@ class Comparison:
         # A paused client retains only the two selected URLs across advances,
         # never every episode from a large provider detail response.
         self.lines = tuple(possible)
-        self.detail = replace(self.detail, lines=(), description="", poster_url="")
+        self.detail = replace(self.detail, lines=(), description="", poster_url="", backdrop_url="")
 
     def guard(self, access):
         _confirm(access, self.origin)

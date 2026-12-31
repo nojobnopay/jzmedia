@@ -1,7 +1,10 @@
 /* Shared visual contract. Page CSS owns layout; controls and surfaces use these tokens.
    Breakpoints use literal media queries (CSS variables cannot be used in their conditions). */
 @import '../generated/design-tokens.css';
-:root { color-scheme: dark; }
+:root {
+  color-scheme: dark;
+  --jz-film-title: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "STSong", var(--jz-font-family);
+}
 
 @media (max-width: 700px), (pointer: coarse) {
   :root { --jz-control-current: var(--jz-touch-target); }

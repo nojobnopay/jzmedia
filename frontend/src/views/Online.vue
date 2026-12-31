@@ -19,8 +19,8 @@
         </form>
         <section v-if="categories.length || canFilterYear && !searchFiltersUnavailable" class="online-discovery-filters" :class="{ 'online-year-only': !categories.length }" aria-label="目录分类与年份">
           <nav class="online-channels" aria-label="内容频道">
-            <JzButton v-if="categories.length" :aria-pressed="!channelId && !loadedQuery" :disabled="searching && !searchProgress" data-online-channel="" @click="selectChannel('')">发现</JzButton>
-            <JzButton v-for="channel in mainChannels" :key="channel.id" :data-online-channel="channel.id" :data-online-category="!channel.children.length ? channel.id : undefined" :aria-pressed="channelId === channel.id && (!loadedQuery || canSearchFilters)" :disabled="filtersDisabled" @click="selectChannel(channel.id)">{{ channel.label }}</JzButton>
+            <JzButton v-if="categories.length" variant="tab" :aria-pressed="!channelId && !loadedQuery" :disabled="searching && !searchProgress" data-online-channel="" @click="selectChannel('')">发现</JzButton>
+            <JzButton v-for="channel in mainChannels" :key="channel.id" variant="tab" :data-online-channel="channel.id" :data-online-category="!channel.children.length ? channel.id : undefined" :aria-pressed="channelId === channel.id && (!loadedQuery || canSearchFilters)" :disabled="filtersDisabled" @click="selectChannel(channel.id)">{{ channel.label }}</JzButton>
             <JzButton id="online-filters" variant="ghost" icon="filter" data-online-categories-open aria-haspopup="dialog"
               :aria-expanded="categoriesOpen" :disabled="searchFiltersUnavailable" @click="openCategories">筛选</JzButton>
           </nav>
@@ -47,27 +47,39 @@
         <section v-else-if="detail" ref="detailRoot" class="online-detail" data-online-detail>
           <JzButton variant="ghost" icon="arrow-left" @click="backToResults">{{ detailReturnLabel }}</JzButton>
           <header class="online-detail-heading" data-online-detail-heading>
-            <OnlineArtwork :path="detail.poster_path" :title="detail.item.title" class="online-artwork" />
+            <OnlineArtwork ref="detailPoster" :path="detail.poster_path" :title="detail.item.title" class="online-artwork" />
+            <MediaBackdrop>
+              <img v-if="detailPoster?.readyImage" class="online-poster-glow" :src="detailPoster.readyImage" alt="" />
+              <OnlineArtwork v-if="detailBackdrop" class="online-backdrop-art" :path="detailBackdrop" title="" compact />
+            </MediaBackdrop>
             <div class="online-detail-summary">
               <h2 ref="detailTitle" tabindex="-1">{{ detail.item.title }}</h2>
-              <p class="online-eyebrow">{{ detail.source.name }} · {{ detail.category || (detail.item.kind === 'tv' ? '剧集' : '电影') }}</p>
-              <p v-if="detail.year || detail.area || detail.language" class="online-year">{{ [detail.year, detail.area, detail.language].filter(Boolean).join(' · ') }}</p>
+              <div class="online-detail-meta">
+                <p class="online-eyebrow">{{ detail.source.name }} · {{ detail.category || (detail.item.kind === 'tv' ? '剧集' : '电影') }}</p>
+                <p v-if="detail.year || detail.area || detail.language" class="online-year">{{ [detail.year, detail.area, detail.language].filter(Boolean).join(' · ') }}</p>
+              </div>
               <OnlineMetrics :metrics="onlineMetrics(detail)" part="detail" />
-              <p v-if="detail.remarks" class="online-detail-status" data-online-detail-status>{{ detail.remarks }}</p>
-              <ul v-if="detailGenres.length" class="online-genre-tags" aria-label="题材"><li v-for="genre in detailGenres" :key="genre">{{ genre }}</li></ul>
+              <div class="online-detail-meta">
+                <p v-if="detail.remarks" class="online-detail-status" data-online-detail-status>{{ detail.remarks }}</p>
+                <ul v-if="detailGenres.length" class="online-genre-tags" aria-label="题材"><li v-for="genre in detailGenres" :key="genre">{{ genre }}</li></ul>
+              </div>
+              <p v-if="lastEntry" class="online-last-watched" data-online-last-watched>
+                <AppIcon name="history" :size="16" />
+                <span>{{ itemState.last_progress.completed ? '上次已看完' : '上次观看' }}：{{ lastLine?.label }}<span v-if="detail.item.kind === 'tv'"> · {{ lastEntry.label }}</span><span v-if="!itemState.last_progress.completed"> · {{ fmt(itemState.last_progress.position) }}</span></span>
+                <JzButton v-if="lastEntry.identity.line_id !== lineId" variant="ghost" data-online-detail-locate-last :disabled="starting || itemStateLoading || nextLoading" @click="locateLastEntry">定位上次观看</JzButton>
+              </p>
+              <p v-else-if="itemStateLoading" class="online-scope online-loading-label" data-online-detail-state-loading role="status"><Spinner :size="16" />正在读取观看记录…</p>
             </div>
-          <div class="online-detail-actions">
-            <JzButton variant="primary" icon="play" data-online-primary-play :data-online-detail-resume="primaryIsResume ? '' : undefined" :disabled="!primaryEntry || itemStateLoading || starting || nextLoading || cacheContext && !enabled" :loading="itemStateLoading || starting" @click="play(primaryEntry)">{{ primaryPlayLabel }}</JzButton>
-            <JzButton :data-online-favorite="detail.item.id" :icon="itemState?.favorite ? 'heart-filled' : 'heart'" :disabled="!itemState || mutationBusy.has(detail.item.id)" @click="favoriteDetail">{{ itemState?.favorite ? '取消收藏' : '收藏' }}</JzButton>
-            <!-- Keep the trigger focused during the preflight read so Escape can return to it. -->
-            <JzButton v-if="selectedLine || isMovie" icon="download" :aria-busy="refreshingCache || undefined" :aria-disabled="refreshingCache || undefined"
-              :disabled="itemStateLoading || starting || nextLoading || retryingLine || !enabled || isMovie && !movieEntry" data-online-cache-create @click="openCacheDialog">
-              {{ movieCache ? '查看本地缓存' : isMovie ? '缓存电影' : '缓存剧集' }}
-            </JzButton>
-          </div>
+            <div class="online-detail-actions">
+              <JzButton variant="primary" icon="play" data-online-primary-play :data-online-detail-resume="primaryIsResume ? '' : undefined" :disabled="!primaryEntry || itemStateLoading || starting || nextLoading || cacheContext && !enabled" :loading="itemStateLoading || starting" @click="play(primaryEntry)">{{ primaryPlayLabel }}</JzButton>
+              <JzButton :data-online-favorite="detail.item.id" :icon="itemState?.favorite ? 'heart-filled' : 'heart'" :disabled="!itemState || mutationBusy.has(detail.item.id)" @click="favoriteDetail">{{ itemState?.favorite ? '取消收藏' : '收藏' }}</JzButton>
+              <!-- Keep the trigger focused during the preflight read so Escape can return to it. -->
+              <JzButton v-if="selectedLine || isMovie" icon="download" :aria-busy="refreshingCache || undefined" :aria-disabled="refreshingCache || undefined"
+                :disabled="itemStateLoading || starting || nextLoading || retryingLine || !enabled || isMovie && !movieEntry" data-online-cache-create @click="openCacheDialog">
+                {{ movieCache ? '查看本地缓存' : isMovie ? '缓存电影' : '缓存剧集' }}
+              </JzButton>
+            </div>
           </header>
-          <OnlineCacheProgress v-if="activeDownload" :entry="activeDownload" />
-          <p v-else-if="queuedDownload" class="online-scope" role="status">等待缓存 · {{ isMovie ? queuedDownload.line_label : queuedDownload.label }}，关闭网页后会继续。</p>
           <p v-if="detailCached" class="online-scope online-cache-snapshot" data-online-cache-detail-note><span>本地缓存 · {{ isMovie ? '资料与线路' : '资料与集序' }}来自保存时的快照。</span>
             <JzButton variant="ghost" :disabled="!enabled || starting || nextLoading" data-online-live-episodes @click="openNetworkEpisodes()">{{ isMovie ? '联网查看线路' : '联网查看分集' }}</JzButton>
             <JzButton variant="ghost" icon="refresh" :loading="refreshingCache" :disabled="retryingLine" @click="refreshDetailCache">刷新缓存状态</JzButton>
@@ -76,31 +88,35 @@
             <JzButton v-if="!detailCached" variant="ghost" icon="refresh" :loading="refreshingCache" :disabled="retryingLine" @click="refreshDetailCache">刷新缓存状态</JzButton>
           </p>
           <p v-if="cacheContext && !enabled" class="online-scope" role="status">在线点播已关闭，可删除缓存；重新启用后观看。</p>
-          <p v-if="lastEntry" class="online-last-watched" data-online-last-watched>
-            <span>{{ itemState.last_progress.completed ? '上次已看完' : '上次观看' }}：{{ lastLine?.label }}<span v-if="detail.item.kind === 'tv'"> · {{ lastEntry.label }}</span><span v-if="!itemState.last_progress.completed"> · {{ fmt(itemState.last_progress.position) }}</span></span>
-            <JzButton v-if="lastEntry.identity.line_id !== lineId" variant="ghost" data-online-detail-locate-last :disabled="starting || itemStateLoading || nextLoading" @click="locateLastEntry">定位上次观看</JzButton>
-          </p>
-          <p v-else-if="itemStateLoading" class="online-scope online-loading-label" data-online-detail-state-loading role="status"><Spinner :size="16" />正在读取观看记录…</p>
           <p v-if="selectedLine && !primaryEntry && !itemStateLoading" class="online-scope" data-online-no-playable role="status">当前线路暂无可直接播放或缓存的内容，请选择其他{{ detail.lines.length > 1 ? '线路' : '视频源' }}。</p>
           <div v-if="needsHostUpdate || detailPosterBlocked" class="online-host-help" data-online-host-help role="status">
             <p>{{ needsHostUpdate ? (detailPosterBlocked ? '部分分集和海报使用的主机尚未获准访问。' : '此来源使用了尚未允许的播放主机。') : '这张海报使用的图片主机尚未获准访问。' }}</p>
             <JzButton data-online-host-repair @click="openHostDialog(false)">{{ needsHostUpdate ? '检查媒体主机' : '检查海报主机' }}</JzButton>
           </div>
           <section class="online-play-selection" aria-label="线路与选集">
-            <h3 v-if="detail.lines.length">播放线路</h3>
-            <div v-if="detail.lines.length" class="online-line-options">
-              <div class="online-lines" role="group" aria-label="播放线路"><JzButton v-for="line in detail.lines" :key="line.id" :data-online-line="line.id" :aria-pressed="line.id === lineId" @click="selectLine(line.id)">{{ line.label }}</JzButton></div>
-              <JzButton v-if="enabled && failedOnLine.length" icon="refresh" :disabled="starting || nextLoading || refreshingCache" :loading="retryingLine"
-                data-online-cache-retry="line" @click="retryLine">重试本线路失败项（{{ failedOnLine.length }}）</JzButton>
-              <label v-if="detail.item.kind === 'tv'" class="online-autoplay" title="按当前来源和线路的原始顺序连播，不跳过片尾，不跨季。">
-                <input v-model="autoplay" type="checkbox" data-online-autoplay @change="autoplayChanged" />在线连播（当前浏览器）
-              </label>
-            </div>
-            <p v-if="retryResult" class="online-cache-result" role="status" data-online-retry-result>{{ retryResult }}</p>
             <OnlineEpisodes v-if="selectedLine" ref="episodePicker" :item-key="detail.item.id" :line-id="lineId" :kind="detail.item.kind"
               :entries="selectedLine.entries" :cache-lookup="detailCacheLookup" :playback-disabled="cacheContext && !enabled"
               :busy="starting || itemStateLoading || nextLoading" :current-identity="playing?.identity || null"
-              :last-identity="lastEntry?.identity || null" :reason-label="unsupportedReason" @play="play($event)" />
+              :last-identity="lastEntry?.identity || null" :last-progress="itemState?.last_progress"
+              :reason-label="unsupportedReason" @play="play($event)">
+              <template #lines>
+                <div class="online-lines" role="group" aria-label="播放线路">
+                  <JzButton v-for="line in detail.lines" :key="line.id" variant="tab" :data-online-line="line.id"
+                    :aria-pressed="line.id === lineId" @click="selectLine(line.id)">{{ line.label }}</JzButton>
+                </div>
+                <label v-if="!isMovie" class="jz-autoplay online-autoplay" title="按当前来源和线路的原始顺序连播，不跳过片尾，不跨季。">
+                  <input v-model="autoplay" type="checkbox" data-online-autoplay @change="autoplayChanged" />
+                  <span>在线连播<span class="online-autoplay-scope">（当前浏览器）</span></span>
+                </label>
+              </template>
+              <template #status>
+                <OnlineCacheProgress v-if="activeDownload" :entry="activeDownload" />
+                <p v-else-if="queuedDownload" class="online-scope" role="status">等待缓存 · {{ isMovie ? queuedDownload.line_label : queuedDownload.label }}，关闭网页后会继续。</p>
+                <JzButton v-if="enabled && failedOnLine.length" icon="refresh" :disabled="starting || nextLoading || refreshingCache" :loading="retryingLine"
+                  data-online-cache-retry="line" @click="retryLine">重试本线路失败项（{{ failedOnLine.length }}）</JzButton>
+                <p v-if="retryResult" class="online-cache-result" role="status" data-online-retry-result>{{ retryResult }}</p>
+              </template>
+            </OnlineEpisodes>
             <EmptyState v-else state="empty" title="此来源暂无可播放线路" :text="isMovie ? '无法缓存这部电影，请选择其他视频源或稍后重新查询。' : '选择其他来源或稍后重新查询。'" />
           </section>
           <section v-if="detail.description || detailMetadata.length || detail.attribution?.length" class="online-detail-info" aria-label="影片资料" data-online-detail-info>
@@ -155,7 +171,7 @@ import { catalogScopeChanged, createOnlineCatalogClient, createOnlineRefreshClie
 import { createOnlineRelatedClient, onlineRelatedError } from '../onlineRelated.js'
 import { createOnlinePlaybackClient, createOnlineProgressMemory, onlineIdentityKey, validateOnlineIdentity } from '../onlinePlayback.js'
 import { createOnlineStateClient, createOnlineProgressWriter, loadOnlineAutoplay, saveOnlineAutoplay, nextOnlineEpisode, onlineStateError } from '../onlineState.js'
-import { onlineArtworkPath } from '../onlineArtwork.js'
+import { onlineArtworkPath, onlineBackdropPath } from '../onlineArtwork.js'
 import { ensureManagement, isChildren, refreshViewing, registerViewingPlaybackCleanup, viewing } from '../viewing.js'
 import { onlineBrowseMemory, onlineBrowseScope, clearOnlineBrowse, captureOnlinePosition, restoreOnlinePosition, ONLINE_BROWSE_FRESH_MS, ONLINE_BROWSE_NAVIGATION_MS, onlineBrowseResponseEqual } from '../onlineBrowse.js'
 import { onlineCategoryTree, visibleOnlineChannels, onlineCategoryLabel, onlineChannelCategory, visibleOnlineCategories, validOnlineYear } from '../onlineCategories.js'
@@ -178,6 +194,8 @@ import OnlineCatalogCard from '../components/OnlineCatalogCard.vue'
 import OnlineMetrics from '../components/OnlineMetrics.vue'
 import { onlineMetrics } from '../onlineMetrics.js'
 import OnlinePlayerModal from '../components/OnlinePlayerModal.vue'
+import MediaBackdrop from '../components/MediaBackdrop.vue'
+import AppIcon from '../components/AppIcon.vue'
 import OnlineArtwork from '../components/OnlineArtwork.vue'
 import OnlineEpisodes from '../components/OnlineEpisodes.vue'
 import MediaOverview from '../components/MediaOverview.vue'
@@ -219,6 +237,7 @@ const detailLoading = ref(false), detailError = ref(''), detail = ref(null), lin
 const hostDialog = ref(null), hostReminders = createOnlineHostReminders()
 const onlinePlayer = ref(null), lastPlayerFailure = ref(null)
 const playing = ref(null), starting = ref(false), nextLoading = ref(false), stateNotice = ref('')
+const detailPoster = ref(null)
 const itemStateLoading = ref(false), detailRoot = ref(null), detailTitle = ref(null), episodePicker = ref(null)
 const browseTools = ref(null), libraryRoot = ref(null)
 const pageView = ref(pageViewFor(route.query.view)), cacheView = ref(null)
@@ -279,6 +298,7 @@ const movieEntry = computed(() => onlineCacheMovieEntry(detail.value, selectedLi
 const movieCache = computed(() => movieEntry.value && detailCacheLookup.value(movieEntry.value.identity))
 const needsHostUpdate = computed(() => !detailCached.value && detail.value?.lines.some(line => line.entries.some(entry => ['host_not_allowed', 'target_host_not_allowed'].includes(entry.reason))))
 const detailPosterBlocked = computed(() => !detailCached.value && detail.value?.poster_host_blocked === true)
+const detailBackdrop = computed(() => detailCached.value ? '' : onlineBackdropPath(detail.value))
 const browseLoadingText = computed(() => lastQuery.value.query.trim() ? '正在搜索…' : `正在加载第 ${lastQuery.value.page} 页…`)
 const surfaceVisible = computed(() => !detail.value && !detailLoading.value && !detailError.value)
 const browseVisible = computed(() => pageView.value === 'browse' && surfaceVisible.value)
@@ -532,6 +552,9 @@ function clearLineRetry() {
 watch([() => detail.value?.item.id, lineId, safeMode], clearLineRetry, { flush: 'sync' })
 async function retryLine() {
   if (retryingLine.value || refreshingCache.value || !safeMode.value || !enabled.value || !failedOnLine.value.length) return
+  // Retrying explicitly chooses the displayed line, even while history is
+  // loading. A late resume preference must not switch lines and abort the POST.
+  lineSelectionIntent++
   const client = lineRetryClient = createOnlineCacheClient({ authorize: async () => {
     await refreshViewing()
     return lineRetryClient === client && (!viewing.enabled || viewing.management_unlocked || await ensureManagement())
@@ -903,8 +926,7 @@ async function refreshHostView() {
   const refreshed = await client.detail(context.source, context.externalId)
   if (!hostDialogCurrent() || hostDialog.value !== context || refreshed?.item.id !== context.itemId) throw new Error('stale host detail')
   applyCatalogueDetail(refreshed)
-  lineId.value = refreshed.lines.some(line => line.id === originalLine) ? originalLine
-    : refreshed.lines.find(line => line.entries.some(entry => entry.supported && entry.identity))?.id || refreshed.lines[0]?.id || ''
+  lineId.value = preferredLine(refreshed.lines, originalLine)
   await readItemState(refreshed, context.view)
   if (!hostDialogCurrent() || hostDialog.value !== context) throw new Error('stale host detail')
   void loadHealth()
@@ -1375,6 +1397,10 @@ async function showDetailTop(turn) {
   detailTitle.value?.focus?.({ preventScroll: true })
   detailRoot.value?.scrollIntoView?.({ block: 'start', behavior: 'instant' })
 }
+function preferredLine(lines, previousId) {
+  if (previousId && lines.some(line => line.id === previousId)) return previousId
+  return lines.find(line => line.entries.some(entry => entry.supported && entry.identity))?.id || lines[0]?.id || ''
+}
 function applyCatalogueDetail(response) {
   detail.value = response
   refreshContinuePoster(response)
@@ -1410,7 +1436,7 @@ async function openDetail(externalId, options = {}) {
     if (cached) applyCacheSnapshot(cached)
     else applyCatalogueDetail(response)
     const cachedMovie = isMovie.value ? cached?.entries.find(entry => entry.state === 'ready') : null
-    lineId.value = cachedMovie?.identity.line_id || detail.value.lines?.find(line => line.entries.some(entry => entry.supported && entry.identity))?.id || detail.value.lines?.[0]?.id || ''
+    lineId.value = cachedMovie?.identity.line_id || preferredLine(detail.value.lines)
     detailLoading.value = false
     void showDetailTop(turn)
     if (options.prepared) itemState.value = options.prepared.state
@@ -1627,10 +1653,13 @@ async function onEnded(run, identity) {
       const snapshot = await cacheNextClient.detail(run.itemId)
       if (disposed || ticket !== nextIntent || view !== generation || !safeMode.value || !autoplay.value || !snapshot) return
       applyCacheSnapshot(snapshot)
+      // Keep the picker usable when a refresh removed the playing line.
+      // Only the original identity can authorize automatic continuation.
+      lineId.value = preferredLine(detail.value.lines, identity.line_id)
       const entries = detail.value.lines.find(line => line.id === identity.line_id)?.entries || []
       const index = entries.findIndex(entry => sameIdentity(entry.identity, identity)), entry = index >= 0 ? entries[index + 1] : null
       if (!entry) { stateNotice.value = index < 0 ? '当前缓存的线路或分集已变化，请手动选集。' : '当前线路已播放完毕。'; return }
-      lineId.value = identity.line_id; nextLoading.value = false
+      nextLoading.value = false
       if (detailCacheLookup.value(entry.identity)?.state !== 'ready') { networkError.value = ''; networkPrompt.value = entry; return }
       await play(entry, { automatic: true }); return
     }
@@ -1638,6 +1667,7 @@ async function onEnded(run, identity) {
     if (disposed || ticket !== nextIntent || view !== generation || !safeMode.value || !autoplay.value || !fresh) return
     const entry = nextOnlineEpisode(fresh, identity)
     applyCatalogueDetail(fresh)
+    lineId.value = preferredLine(fresh.lines, identity.line_id)
     if (!entry) {
       const entries = fresh.lines?.find(value => value.id === identity.line_id)?.entries || []
       const index = entries.findIndex(value => sameIdentity(value.identity, identity))
@@ -1645,7 +1675,6 @@ async function onEnded(run, identity) {
         : index + 1 < entries.length ? '下一集暂不支持播放，请手动选择。' : '当前线路已播放完毕。'
       return
     }
-    lineId.value = identity.line_id
     nextLoading.value = false
     await play(entry, { automatic: true })
   } catch (error) { if (!disposed && ticket === nextIntent && safeMode.value) stateNotice.value = '下一集未能加载，请手动选集。' + onlineCatalogError(error) }

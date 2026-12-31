@@ -1,14 +1,11 @@
 package org.jzmedia.tv.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.contentDescription
@@ -70,7 +68,7 @@ internal fun onlineEpisodeStatus(task: OnlineCacheEntry?): String = when (task?.
 @Composable
 internal fun OnlineEpisodeButton(
     label: String, description: String, available: Boolean, continuing: Boolean,
-    task: OnlineCacheEntry?, modifier: Modifier, onClick: () -> Unit,
+    task: OnlineCacheEntry?, pageReady: Boolean, modifier: Modifier, onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
     val status = task?.state
@@ -98,11 +96,14 @@ internal fun OnlineEpisodeButton(
             else -> LocalContentColor.current
         }
         Row(Modifier.fillMaxSize().drawBehind {
-            if (fill != null) drawRect(downloading.copy(alpha = if (focused) .55f else .42f),
-                size = Size(size.width * fill, size.height))
+            if (fill != null) {
+                val height = if (focused) 3.dp.toPx() else size.height
+                drawRect(if (focused) downloading else downloading.copy(alpha = .42f),
+                    topLeft = Offset(0f, size.height - height), size = Size(size.width * fill, height))
+            }
         }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally)) {
-            cacheIcon(status)?.let { name ->
+            if (!pageReady) cacheIcon(status)?.let { name ->
                 Icon(DesignIcons.get(name), null, Modifier.size(17.dp),
                     if (status == "ready" && !focused) ready else foreground)
             }
@@ -114,10 +115,13 @@ internal fun OnlineEpisodeButton(
     }
 }
 
+private val legendLabels = listOf("failed" to "失败", "queued" to "排队中", "paused" to "已暂停")
+
 @Composable
-internal fun OnlineEpisodeFooter(text: String, status: String?, showLegend: Boolean, onOverflow: (Boolean) -> Unit) {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(DesignTokens.Border.copy(alpha = .6f)))
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+internal fun OnlineEpisodeContext(
+    text: String, status: String?, pageReadyCount: Int, legendStates: Set<String>, onOverflow: (Boolean) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         cacheIcon(status)?.let {
             Icon(DesignIcons.get(it), null, Modifier.size(17.dp), when (status) {
@@ -127,16 +131,17 @@ internal fun OnlineEpisodeFooter(text: String, status: String?, showLegend: Bool
                 else -> Muted
             })
         }
-        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, onTextLayout = { onOverflow(it.hasVisualOverflow) })
-        if (showLegend) {
-            listOf("warning" to "失败", "clock" to "排队中", "pause" to "已暂停").forEach { (name, label) ->
-                Icon(DesignIcons.get(name), null, Modifier.padding(start = 10.dp).size(16.dp),
-                    if (name == "warning") failed else Muted)
-                Text(label, color = Muted, style = MaterialTheme.typography.bodyMedium)
+        EpisodeContextText(text, Modifier.weight(1f), lines = 1, onOverflow = onOverflow)
+        if (pageReadyCount > 0) {
+            Text("本页 ${pageReadyCount} 集均已缓存", color = ready, style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1)
+        }
+        legendLabels.forEach { (state, label) ->
+            if (state in legendStates) {
+                Icon(DesignIcons.get(requireNotNull(cacheIcon(state))), null, Modifier.padding(start = 10.dp).size(16.dp),
+                    if (state == "failed") failed else Muted)
+                Text(label, color = Muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
             }
-            Box(Modifier.padding(start = 10.dp).size(16.dp, 12.dp).border(1.dp, Muted, RoundedCornerShape(3.dp)))
-            Text("未缓存", color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

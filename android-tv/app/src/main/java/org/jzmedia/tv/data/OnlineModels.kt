@@ -52,12 +52,15 @@ private fun JSONObject.catalogId(name: String): String = if (!has(name)) "" else
 private fun JSONObject.catalogToken(name: String): String = optionalString(name).orEmpty().also {
     require(it.isEmpty() || ONLINE_SCOPE.matches(it))
 }
+private fun String.isCatalogueArtwork(sourceId: String?): Boolean {
+    val match = ARTWORK_PATH.matchEntire(this) ?: return false
+    return sourceId == null || match.groupValues[1] == sourceId
+}
 private fun JSONObject.artwork(sourceId: String?, itemId: String? = null): String? {
     val path = optionalString("poster_path") ?: return null
     if (path.isEmpty()) return null
     if (itemId != null && path == "/api/online/cache/artwork/$itemId") return path
-    val match = ARTWORK_PATH.matchEntire(path) ?: throw IllegalArgumentException("Invalid online artwork")
-    require(sourceId == null || match.groupValues[1] == sourceId)
+    require(path.isCatalogueArtwork(sourceId)) { "Invalid online artwork" }
     return path
 }
 internal fun JSONObject.cacheArtwork(itemId: String, field: String = "poster_path"): String? =
@@ -243,7 +246,8 @@ enum class OnlineEpisodeDirection(val offset: Int, val label: String) {
 }
 data class OnlineDetail(val source: OnlineSource, val item: OnlineCatalogItem, val description: String,
                        val year: String, val lines: List<OnlineLine>, val attribution: List<OnlineAttribution> = emptyList(),
-                       val posterPath: String? = null, val metrics: OnlineMetrics = OnlineMetrics()) {
+                       val posterPath: String? = null, val metrics: OnlineMetrics = OnlineMetrics(),
+                       val backdropPath: String? = null) {
     fun findEntry(identity: OnlineIdentity): OnlineEntry? = lines.firstOrNull { it.id == identity.lineId }
         ?.entries?.firstOrNull { it.supported && it.identity == identity }
     fun episodeDirections(identity: OnlineIdentity): Set<OnlineEpisodeDirection> =
@@ -291,8 +295,13 @@ data class OnlineDetail(val source: OnlineSource, val item: OnlineCatalogItem, v
                 }
                 require(catalogLines <= MAX_LINES && catalogEntries <= MAX_CATALOG_ENTRIES)
             }
+            val poster = value.artwork(source.id, item.id)
+            // Decorative leases are optional, source-bound and never reused from offline snapshots.
+            val backdrop = (value.opt("backdrop_path") as? String)?.takeIf {
+                tasks == null && it != poster && it.isCatalogueArtwork(source.id)
+            }
             return OnlineDetail(source, item, value.string("description", 8192), value.string("year", 32), lines,
-                value.list("attribution", 32).map(OnlineAttribution::fromJson), value.artwork(source.id, item.id), OnlineMetrics.fromJson(value))
+                value.list("attribution", 32).map(OnlineAttribution::fromJson), poster, OnlineMetrics.fromJson(value), backdrop)
         }
     }
 }

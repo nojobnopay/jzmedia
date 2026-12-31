@@ -4,6 +4,8 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -17,6 +19,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.jzmedia.tv.data.JzApi
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
@@ -33,7 +36,8 @@ class LocalEpisodeInteractionTest {
                     if (request.method != "GET") writes.incrementAndGet()
                     val offset = request.requestUrl?.queryParameter("offset")?.toInt() ?: 0
                     val files = (offset + 1..minOf(51, offset + 50)).joinToString {
-                        """{"id":$it,"episode":$it,"season":1,"episode_end":${if (it == 51) 52 else it}}"""
+                        val progress = if (it <= 2) ""","progress":{"position":80,"duration":400}""" else ""
+                        """{"id":$it,"episode":$it,"season":1,"episode_end":${if (it == 51) 52 else it}$progress}"""
                     }
                     return MockResponse().setBody("""{"season":1,"show_title":"合成剧集","episode_count":51,
                         "total":51,"distinct_count":52,"last_played_episode_id":1,"has_more":${offset == 0},
@@ -73,6 +77,13 @@ class LocalEpisodeInteractionTest {
             waitFor("51–52", focused = true)
             press("定位上次观看")
             waitFor("01", focused = true)
+            rule.onNodeWithText("01").assertIsSelected()
+            device.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT)
+            waitFor("02", focused = true)
+            rule.onNodeWithText("02").assertIsNotSelected()
+            rule.onNodeWithText("01").assertIsSelected()
+            val context = rule.onNodeWithText("S01 · E02", substring = true).fetchSemanticsNode().boundsInRoot
+            assertTrue(context.bottom <= rule.onNodeWithText("02").fetchSemanticsNode().boundsInRoot.top)
             assertEquals(0, writes.get())
         }
     }

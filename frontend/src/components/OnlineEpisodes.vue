@@ -2,45 +2,63 @@
   <section class="online-episode-picker" aria-label="选择播放条目" data-online-episodes>
     <header class="online-episode-heading">
       <h3>{{ kind === 'tv' ? '选集播放' : '播放版本' }}<span>{{ entries.length }} {{ kind === 'tv' ? '集' : '项' }}</span></h3>
+      <slot name="lines" />
+    </header>
+    <div class="online-episode-status">
+      <span v-if="readyCount && kind === 'tv'" class="online-episode-summary" data-online-episode-summary>
+        <AppIcon name="check-circle" :size="17" />
+        {{ pageReady ? `本页 ${readyCount} 集均已缓存` : `本页已缓存 ${readyCount} 集` }}
+      </span>
+      <slot name="status" />
+    </div>
+    <div v-if="entries.length > 1 || lastIndex >= 0" class="online-episode-controls">
       <div class="online-episode-tools">
         <JzField v-if="entries.length > 1" id="online-episode-order" label="排序"><template #default="field"><select :id="field.id" :value="order" :disabled="busy" data-online-entry-order @change="changeOrder($event.target.value)"><option value="asc">正序</option><option value="desc">倒序</option></select></template></JzField>
-        <JzButton v-if="lastIndex >= 0" :disabled="busy" data-online-locate-last @click="locateLast">定位上次观看</JzButton>
+        <JzButton v-if="lastIndex >= 0" variant="ghost" icon="history" :disabled="busy" data-online-locate-last @click="locateLast">定位上次观看</JzButton>
       </div>
-      <div v-if="groups.length > 1 && kind === 'tv'" class="online-episode-jump">
+      <div v-if="groups.length > 1 && kind === 'tv'" class="jz-episode-jump online-episode-jump">
         <input :value="jump" type="text" inputmode="numeric" maxlength="8" aria-label="定位集号" placeholder="集号"
           :disabled="busy" :aria-invalid="!!jumpError" data-online-entry-jump
           @input="jump = $event.target.value; jumpError = ''" @keydown.enter.prevent="jumpToEpisode" />
-        <JzButton :disabled="busy || !jump.trim()" data-online-entry-go @click="jumpToEpisode">跳转</JzButton>
+        <JzButton variant="ghost" :disabled="busy || !jump.trim()" data-online-entry-go @click="jumpToEpisode">跳转</JzButton>
         <span v-if="jumpError" role="alert">{{ jumpError }}</span>
       </div>
-    </header>
+    </div>
     <OnlineEpisodePager v-if="groups.length > 1" :groups="groups" :index="groupIndex" :busy="busy" @change="changeGroup" />
     <div v-if="visibleEntries.length" class="online-entries online-episode-grid" data-online-visible-entries>
-      <div v-for="row in visibleEntries" :key="row.index" class="online-entry">
-        <JzButton :ref="button => setEntryButton(row.index, button)" :data-online-entry="row.entry.label" :data-online-entry-index="row.index"
-          :data-located="row.index === highlight || undefined"
-          :data-online-entry-current="row.index === currentIndex ? true : undefined" :data-online-entry-last="row.index === lastIndex ? true : undefined"
-          :aria-current="row.index === currentIndex ? 'true' : undefined" :disabled="busy || playbackDisabled || !playable(row.entry)"
-          :variant="row.index === currentIndex ? 'primary' : 'secondary'" @click="play(row.entry)">
-          <span class="online-episode-label">{{ row.entry.label }}</span>
-          <span v-if="row.cacheState" class="online-episode-marker" :data-online-entry-cache="row.cacheState">{{ onlineCacheState(row.cacheState) }}</span>
-          <span v-if="row.index === currentIndex" class="online-episode-marker">正在播放</span>
-          <span v-else-if="row.index === lastIndex" class="online-episode-marker">上次观看</span>
-        </JzButton>
-        <span v-if="!playable(row.entry)" class="online-episode-unsupported">{{ reasonLabel(row.entry.reason) }}</span>
-      </div>
+      <JzButton v-for="row in visibleEntries" :key="row.index" :ref="button => setEntryButton(row.index, button)"
+        class="online-entry" :data-online-entry="row.entry.label" :data-online-entry-index="row.index"
+        :data-located="row.index === highlight || undefined" :data-state="row.cache?.state"
+        :data-online-entry-current="row.index === currentIndex || undefined" :data-online-entry-last="row.index === lastIndex || undefined"
+        :aria-current="row.index === currentIndex ? 'true' : undefined" :disabled="busy || playbackDisabled || !row.playable"
+        :aria-label="row.description" :title="row.description" @click="play(row.entry)">
+        <span class="online-episode-label">{{ row.entry.label }}</span>
+        <AppIcon v-if="row.cache?.state === 'ready' && kind === 'tv' && !pageReady"
+          class="online-entry-check" data-online-entry-cache="ready" name="check" :size="15" />
+        <span v-if="row.watch || row.cacheLabel || !row.playable" class="online-episode-marker">
+          <span v-if="row.watch">{{ row.watch }}</span>
+          <span v-if="row.cacheLabel" :data-online-entry-cache="row.cache.state">{{ row.cacheLabel }}</span>
+          <span v-if="!row.playable">不可播放</span>
+        </span>
+        <span v-if="row.progress" class="online-entry-progress" :class="{ 'is-download': row.downloading }"
+          :style="{ width: row.progress + '%' }" aria-hidden="true" />
+      </JzButton>
     </div>
     <p v-else class="online-episode-empty">当前线路暂无播放条目。</p>
+    <p v-for="group in unsupported" :key="group.reason" class="online-episode-unsupported">
+      {{ group.labels.join('、') }}（{{ group.reason }}）
+    </p>
   </section>
 </template>
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import AppIcon from './AppIcon.vue'
 import JzButton from './JzButton.vue'
 import JzField from './JzField.vue'
 import OnlineEpisodePager from './OnlineEpisodePager.vue'
 import { ONLINE_EPISODE_GROUP_SIZE, onlineEpisodeGroups, onlineEpisodeNumberIndex, onlineEntryIndex, onlineEntryPlayable, onlineEntryReason } from '../onlineEpisodes.js'
-import { onlineCacheState } from '../onlineCache.js'
+import { onlineCachePercent, onlineCacheProgress, onlineCacheState } from '../onlineCache.js'
 import '../styles/onlineEpisodes.css'
 
 const props = defineProps({
@@ -53,6 +71,7 @@ const props = defineProps({
   playbackDisabled: Boolean,
   currentIdentity: { type: Object, default: null },
   lastIdentity: { type: Object, default: null },
+  lastProgress: { type: Object, default: null },
   reasonLabel: { type: Function, default: onlineEntryReason },
 })
 const emit = defineEmits(['play'])
@@ -64,7 +83,35 @@ const lastIndex = computed(() => onlineEntryIndex(props.entries, props.lastIdent
 const groups = computed(() => onlineEpisodeGroups(props.entries, order.value))
 const visibleEntries = computed(() => {
   const rows = groups.value.find(group => group.index === groupIndex.value)?.entries || []
-  return rows.map(row => ({ ...row, cacheState: props.cacheLookup(row.entry.identity)?.state }))
+  return rows.map(({ entry, index }) => {
+    const cache = props.cacheLookup(entry.identity)
+    const downloading = cache?.state === 'downloading'
+    const state = cache ? onlineCacheState(cache.state) : ''
+    const readyIcon = cache?.state === 'ready' && props.kind === 'tv'
+    const cacheLabel = readyIcon ? '' : downloading ? ['缓存中', onlineCachePercent(cache)].join(' ').trim() : state
+    const watch = index === currentIndex.value ? '正在播放' : index === lastIndex.value ? '上次观看' : ''
+    const allowed = playable(entry)
+    const reason = allowed ? '' : props.reasonLabel(entry.reason)
+    const description = [entry.label, watch, cacheLabel || state, reason].filter(Boolean).join('，')
+    const progress = downloading ? onlineCacheProgress(cache) * 100 : index === lastIndex.value ? watchedPercent.value : 0
+    return { entry, index, cache, cacheLabel, watch, playable: allowed, reason, description, downloading, progress }
+  })
+})
+const watchedPercent = computed(() => {
+  const last = props.lastProgress
+  if (!last || !Number.isFinite(last.position) || !(last.duration > 0)) return 0
+  return last.completed ? 100 : Math.min(100, Math.max(0, last.position / last.duration * 100))
+})
+const readyCount = computed(() => visibleEntries.value.filter(row => row.cache?.state === 'ready').length)
+const pageReady = computed(() => readyCount.value === visibleEntries.value.length)
+const unsupported = computed(() => {
+  const groups = new Map()
+  for (const { entry, reason } of visibleEntries.value) {
+    if (!reason) continue
+    if (!groups.has(reason)) groups.set(reason, [])
+    groups.get(reason).push(entry.label)
+  }
+  return Array.from(groups, ([reason, labels]) => ({ reason, labels }))
 })
 const buttons = new Map()
 let interacted = false, locating = 0, disposed = false

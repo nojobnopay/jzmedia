@@ -1,6 +1,7 @@
 <template>
   <div class="media-backdrop" aria-hidden="true">
     <img v-if="src && failed !== src" :key="src" :src="src" alt="" decoding="async" @error="failed = $event.currentTarget.getAttribute('src')" />
+    <slot />
     <div class="backdrop-shade"></div>
   </div>
 </template>
@@ -10,7 +11,7 @@ defineProps({ src: { type: String, default: '' } })
 const failed = ref('')
 </script>
 <style scoped>
-.media-backdrop { position: absolute; inset: 0; overflow: hidden; z-index: -1; background: var(--jz-surface-2); pointer-events: none; }
+.media-backdrop { position: absolute; inset: 0; overflow: hidden; z-index: -1; background: var(--jz-bg); pointer-events: none; }
 .media-backdrop img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
 .backdrop-shade {
   position: absolute; inset: 0;

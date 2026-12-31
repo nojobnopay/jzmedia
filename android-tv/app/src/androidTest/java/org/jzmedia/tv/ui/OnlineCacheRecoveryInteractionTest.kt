@@ -2,12 +2,15 @@ package org.jzmedia.tv.ui
 
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.tv.material3.MaterialTheme
 import okhttp3.mockwebserver.Dispatcher
@@ -16,6 +19,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.jzmedia.tv.data.*
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
@@ -23,6 +27,30 @@ import java.util.concurrent.atomic.AtomicReference
 
 class OnlineCacheRecoveryInteractionTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun completionDoesNotMoveFailureCountFromTheTopRightOfThePoster() {
+        val api = JzApi("http://127.0.0.1/")
+        val id = OnlineIdentity("src_" + "1".repeat(32), "itm_" + "2".repeat(32),
+            "episode", "ep_" + "4".repeat(32), "ln_" + "3".repeat(32))
+        val downloading = OnlineCacheEntry(id, "downloading", "第3集", downloadedBytes = 60, totalBytes = 100)
+        val item = OnlineCacheItem(id.itemId, id.sourceId, "测试剧集", "合成片源", 1, 3,
+            mapOf("failed" to 1, "downloading" to 1), activeEntry = downloading)
+        val snapshot = mutableStateOf(item)
+        rule.setContent {
+            MaterialTheme(typography = TvTypography) {
+                OnlineCacheCard(api, snapshot.value, {}, Modifier.width(166.dp))
+            }
+        }
+        fun bounds(text: String) = rule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val failure = bounds("1 集失败")
+        assertTrue(failure.left > bounds("第3集").left)
+        assertTrue(failure.bottom < bounds("60%").top)
+        rule.runOnIdle {
+            snapshot.value = item.copy(readyCount = 2, activeEntry = null, stateCounts = mapOf("failed" to 1))
+        }
+        assertEquals(failure, bounds("1 集失败"))
+        assertTrue(failure.bottom < bounds("2/3 集").top)
+    }
 
     @Test fun cancelledUnlockDoesNotWriteAndConfirmedRetryRereadsTheServer() {
         val source = OnlineSource("src_" + "1".repeat(32), "测试", "maccms")

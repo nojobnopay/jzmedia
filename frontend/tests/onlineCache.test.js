@@ -171,6 +171,22 @@ test('the movie cover and line button show bytes received for an unknown file si
   assert.equal(ui.find(node => node.props['data-online-cache-fill'] !== undefined), undefined)
 })
 
+test('the failure badge stays separate from completion counts while downloading and selecting', async t => {
+  let entries = [entry(1), entry(2, 'failed'), entry(3, 'downloading')]
+  const ui = await component(t, 'OnlineCacheView', {}, async path => path === STORAGE_PATH ? storage : list(entries))
+  const badge = () => nodeText(ui.find(node => node.props.class?.includes('online-cache-badge')))
+  const progress = () => ui.find(node => node.props['data-online-cache-progress'] !== undefined)
+  assert.equal(badge(), '1 集失败')
+  assert.match(nodeText(progress()), /第3集.*50%.*1\/3 集.*512 B\/s/)
+  await click(button(ui, '批量选择'))
+  assert.equal(badge(), '1 集失败')
+  entries = [entry(1), entry(2, 'failed'), entry(3)]
+  await click(button(ui, '刷新缓存'))
+  assert.equal(progress(), undefined)
+  assert.equal(badge(), '1 集失败')
+  assert.match(nodeText(detailButton(ui)), /2\/3 集/)
+})
+
 test('a movie confirms just the selected line, without episode controls or a duplicate task', async t => {
   const calls = []
   const request = async (path, options) => {
@@ -206,6 +222,23 @@ test('movie cache groups and delete confirmation identify the selected version b
   assert.match(ui.text(), /即将删除“合成电影 · 标清”的缓存/)
   assert.doesNotMatch(ui.text(), /有播放会话的缓存|将停止正在下载的任务/)
   assert.ok(button(ui, '确认删除 1 项'))
+})
+
+test('the cache picker summarizes fully cached pages and keeps each disabled checkbox labelled', async t => {
+  const detail = show(52)
+  const entries = Array.from({ length: 51 }, (_, i) => entry(i + 1))
+  const ui = await component(t, 'OnlineCacheDialog', { detail, line: detail.lines[0], entries })
+  const summary = () => nodeText(ui.find(node => node.props['data-online-cache-selection'] !== undefined))
+  const ready = () => ui.all().filter(node => node.props['data-state'] === 'ready')
+  assert.match(summary(), /本页 50 集均已缓存/)
+  assert.equal(ready().length, 50)
+  assert.ok(ready().every(node => node.props.class === 'sr-only' && nodeText(node) === '已缓存'))
+  assert.ok(button(ui, '全选本页').props.disabled)
+  await selectPage(ui, 1)
+  assert.match(summary(), /本页可选 1 集/)
+  assert.equal(ready().length, 1)
+  assert.notEqual(ready()[0].props.class, 'sr-only')
+  assert.equal(button(ui, '全选本页').props.disabled, false)
 })
 
 test('cache dialog selects across 50-entry groups and submits the exact original episode IDs', async t => {
@@ -587,7 +620,7 @@ test('a poster retains failure counts, has one caption action and previews each 
   await flush()
   assert.deepEqual(details, ['合成长剧'])
   assert.ok(posterMark(ui))
-  assert.match(nodeText(detailButton(ui)), /1 项失败/)
+  assert.match(nodeText(detailButton(ui)), /1 集失败/)
   assert.match(nodeText(retryButton(ui, 'selected')), /重试所选失败项（1）/)
   await click(button(ui, '只选失败项'))
   assert.equal(detailButton(ui).props['aria-pressed'], 'mixed')
@@ -632,14 +665,14 @@ test('retry feedback stays in the batch bar with an actionable warning when refr
   await click(retryButton(ui, 'selected'))
   assert.match(nodeText(ui.find(node => node.props['data-online-cache-batch'] !== undefined)),
     /已选 0 部 · 0 项.*已重新排队 1 项.*状态可能已变化.*重新读取/)
-  assert.doesNotMatch(ui.text(), /1 项失败|缓存失败/)
+  assert.doesNotMatch(ui.text(), /1 集失败|缓存失败/)
   assert.match(ui.text(), /1 集等待缓存/)
   assert.equal(retryButton(ui, 'selected'), undefined)
   assert.equal(snapshots[0].items[0].entries[0].state, 'failed')
   assert.equal(snapshots.at(-1).items[0].entries[0].state, 'queued')
   assert.equal(snapshots.at(-1).items[0].entries[0].error_code, '')
   await click(button(ui, '重新读取'))
-  assert.doesNotMatch(ui.text(), /状态可能已变化|1 项失败/)
+  assert.doesNotMatch(ui.text(), /状态可能已变化|1 集失败/)
   assert.equal(reads, 3)
 })
 

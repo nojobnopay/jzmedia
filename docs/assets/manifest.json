@@ -936,54 +936,54 @@
     {
       "file": "screenshots/tv-online-cache.webp",
       "page": "user-guide/watch-online.md",
-      "scene": "服务器本地缓存海报墙与下载、失败、暂停和排队状态",
-      "verified_at": "2026-12-21",
-      "captured_at": "2026-12-21",
-      "app_version": "0.47.1-debug",
-      "source_commit": "33552c9140b64e3db3aed715d790556bcfa88cd9",
-      "source_state": "本地开发版，versionCode 96，独立测试包 org.jzmedia.tv.cachetrial1221，APK SHA-256 a56978f285b80eff4107aca925973001299f1f6401b68a9e169d166a7cabbea7",
-      "source": "雷电 9（23113RKC6C，Android 9）原生电视应用，连接本机隔离 Docker 服务器，使用模拟在线目录、合成媒体、缓存任务和原创虚构海报。",
-      "source_sha256": "651783a7825cba6dc0cda1cae0e0a0840dc7a50d388b93939ddb74878b1b7a7f",
-      "source_digest_scope": "独立测试包构建前的 Android 源文件和版本文件 SHA-256 清单",
+      "scene": "电视本地缓存海报墙，下载进度与失败数量同时显示",
+      "verified_at": "2026-12-31",
+      "captured_at": "2026-12-31",
+      "app_version": "0.52.3-debug",
+      "source_commit": "7394a54dca8a2ba9aad4db19ae226031fc337bc4",
+      "source_state": "独立应用 org.jzmedia.tv.polishtest，versionCode 106，APK SHA-256 dea281a289836e94896036c2f908ffffe0649ef36be26c7759c0ca107f959ce8，测试 APK SHA-256 7ccda6355331226498b718f6e98262bf0ce38dbcf69739a9895b4873ab9923f2",
+      "source": "雷电 9（Android 9，API 28，1920×1080，280 dpi）的 Android TV 原生组件。独立测试包内的 MockWebServer 提供隔离数据。截图仅含应用内容区。",
+      "source_sha256": "c8455613d96a710d7bba937df0d495199cf2c896f9394821a91fa2867d83cae7",
+      "source_digest_scope": "android-tv/app/src/main 下的文件、android-tv 和 app 的 build.gradle.kts 及 version.properties，按路径排序的 SHA-256 清单",
       "viewport": {
         "width": 1920,
-        "height": 1080,
+        "height": 1038,
         "unit": "device pixels"
       },
-      "recording_script": "ADB 遥控操作及 screencap -p 原生截屏（本次隔离联测的临时 probe.py）",
-      "fixtures": "本次联测的临时 fixture.py 与 design/demo-artwork/manifest.json",
-      "fixture_sha256": "80ebdc63ec81e07e7afeb34e00eb55f826b5d60e8aecf759a77492a6665e7fdf",
+      "recording_script": "临时 AndroidJUnitRunner 测试 PolishCaptureTest#realScreens，使用 Compose captureToImage 拍摄内容区",
+      "fixtures": "临时 PolishCaptureTest.kt 内的 152 集剧集与缓存状态、design/demo-artwork/manifest.json 原创演示海报和剧照",
+      "fixture_sha256": "cf5e97791beb98539b26dcc84425421b211be1532bd0d17a1d4eb0eecc8738bd",
       "artwork_sha256": "de2a622c5ac5d75f0a8c626251960579ab8b564d845268b6a5d81ec967fcc29e",
-      "capture_sha256": "67895161152424ee51242075cf242ae8cccd35dfa8a82c48cbf874a718433dc3",
+      "capture_sha256": "7818415f3e5c4b1f87ca9d639838cf76387ed36c90637068add7ec0ea6e1214e",
       "format": "FFmpeg libwebp quality 88",
-      "bytes": 273694,
-      "sha256": "0248d7b07b06c38b19f235b8c1457f13d73efcfe1aa0870f7ddcacc063fba45f"
+      "bytes": 270302,
+      "sha256": "ae983d12907599f7b3ca0d0dba8b52bbd77d01adf0f9da6dd0028925ae2d25cd"
     },
     {
       "file": "screenshots/tv-online-cache-episodes.webp",
       "page": "user-guide/watch-online.md",
-      "scene": "共 2000 集的剧集选集，焦点停留在正在下载的第 32 集",
-      "verified_at": "2026-12-21",
-      "captured_at": "2026-12-21",
-      "app_version": "0.47.1-debug",
-      "source_commit": "33552c9140b64e3db3aed715d790556bcfa88cd9",
-      "source_state": "本地开发版，versionCode 96，独立测试包 org.jzmedia.tv.cachetrial1221，APK SHA-256 a56978f285b80eff4107aca925973001299f1f6401b68a9e169d166a7cabbea7",
-      "source": "雷电 9（23113RKC6C，Android 9）原生电视应用，连接本机隔离 Docker 服务器，使用模拟在线目录、合成媒体、缓存任务和原创虚构海报。",
-      "source_sha256": "651783a7825cba6dc0cda1cae0e0a0840dc7a50d388b93939ddb74878b1b7a7f",
-      "source_digest_scope": "独立测试包构建前的 Android 源文件和版本文件 SHA-256 清单",
+      "scene": "152 集的演示剧，焦点位于缓存失败的第 24 集，工具栏下方显示状态",
+      "verified_at": "2026-12-31",
+      "captured_at": "2026-12-31",
+      "app_version": "0.52.3-debug",
+      "source_commit": "7394a54dca8a2ba9aad4db19ae226031fc337bc4",
+      "source_state": "独立应用 org.jzmedia.tv.polishtest，versionCode 106，APK SHA-256 dea281a289836e94896036c2f908ffffe0649ef36be26c7759c0ca107f959ce8，测试 APK SHA-256 7ccda6355331226498b718f6e98262bf0ce38dbcf69739a9895b4873ab9923f2",
+      "source": "雷电 9（Android 9，API 28，1920×1080，280 dpi）的 Android TV 原生组件。独立测试包内的 MockWebServer 提供隔离数据。截图仅含应用内容区。",
+      "source_sha256": "c8455613d96a710d7bba937df0d495199cf2c896f9394821a91fa2867d83cae7",
+      "source_digest_scope": "android-tv/app/src/main 下的文件、android-tv 和 app 的 build.gradle.kts 及 version.properties，按路径排序的 SHA-256 清单",
       "viewport": {
         "width": 1920,
-        "height": 1080,
+        "height": 1038,
         "unit": "device pixels"
       },
-      "recording_script": "ADB 遥控操作及 screencap -p 原生截屏（本次隔离联测的临时 probe.py）",
-      "fixtures": "本次联测的临时 fixture.py 与 design/demo-artwork/manifest.json",
-      "fixture_sha256": "80ebdc63ec81e07e7afeb34e00eb55f826b5d60e8aecf759a77492a6665e7fdf",
+      "recording_script": "临时 AndroidJUnitRunner 测试 PolishCaptureTest#realScreens，使用 Compose captureToImage 拍摄内容区",
+      "fixtures": "临时 PolishCaptureTest.kt 内的 152 集剧集与缓存状态、design/demo-artwork/manifest.json 原创演示海报和剧照",
+      "fixture_sha256": "cf5e97791beb98539b26dcc84425421b211be1532bd0d17a1d4eb0eecc8738bd",
       "artwork_sha256": "de2a622c5ac5d75f0a8c626251960579ab8b564d845268b6a5d81ec967fcc29e",
-      "capture_sha256": "fb6397cde5a4ad85f445a8330afb348fd7456d63354d9f044eacde3300608ec5",
+      "capture_sha256": "86e283d88c73ea3246eeb345bf1c5e33cb37cd41d449b23f66096a29c72bf53e",
       "format": "FFmpeg libwebp quality 88",
-      "bytes": 112510,
-      "sha256": "ffbf7fa2b4db1da656928cb55477fae046fe81d1b7bfc0bb69f3bfbb20fe9cb8"
+      "bytes": 123054,
+      "sha256": "f033449f37bf832bf17730b74e8b8b2d61bc16b8341ca69e4b6561d23cb25a64"
     },
     {
       "file": "screenshots/tv-online-category.webp",
@@ -1030,23 +1030,28 @@
     {
       "file": "screenshots/tv-online-detail.webp",
       "page": "user-guide/watch-online.md",
-      "scene": "虚构电影详情的播放和线路选择",
-      "verified_at": "2026-12-18",
-      "app_version": "0.46.2-debug",
-      "source_state": "本地开发版，versionCode 94，独立测试包 org.jzmedia.tv.searchtrial，APK SHA-256 6e36737aee4916951b47efdff18a7a3ee4cfffc25cc53a2fe2143bf15eb6d284",
-      "source": "雷电 9（23113RKC6C，Android 9）原生电视应用，独立应用标识连接本机 Docker 隔离 FastAPI/MacCMS，使用 AI 原创虚构海报。未在实体电视拍摄。",
+      "scene": "在线剧集详情、播放线路和续播入口",
+      "verified_at": "2026-12-31",
+      "captured_at": "2026-12-31",
+      "app_version": "0.52.3-debug",
+      "source_commit": "7394a54dca8a2ba9aad4db19ae226031fc337bc4",
+      "source_state": "独立应用 org.jzmedia.tv.polishtest，versionCode 106，APK SHA-256 dea281a289836e94896036c2f908ffffe0649ef36be26c7759c0ca107f959ce8，测试 APK SHA-256 7ccda6355331226498b718f6e98262bf0ce38dbcf69739a9895b4873ab9923f2",
+      "source": "雷电 9（Android 9，API 28，1920×1080，280 dpi）的 Android TV 原生组件。独立测试包内的 MockWebServer 提供隔离数据。截图仅含应用内容区。",
+      "source_sha256": "c8455613d96a710d7bba937df0d495199cf2c896f9394821a91fa2867d83cae7",
+      "source_digest_scope": "android-tv/app/src/main 下的文件、android-tv 和 app 的 build.gradle.kts 及 version.properties，按路径排序的 SHA-256 清单",
       "viewport": {
         "width": 1920,
-        "height": 1080,
+        "height": 1038,
         "unit": "device pixels"
       },
-      "recording_script": "scripts/online_fixture/tv_docs.py，ADB 遥控操作并使用 screencap -p 采集",
-      "fixtures": "scripts/online_fixture/tv_docs.py + design/demo-artwork/manifest.json",
-      "fixture_sha256": "159e96b4b952e283d54d70aa93aa403486b945ed90e6461fa82ced715efed433",
+      "recording_script": "临时 AndroidJUnitRunner 测试 PolishCaptureTest#realScreens，使用 Compose captureToImage 拍摄内容区",
+      "fixtures": "临时 PolishCaptureTest.kt 内的 152 集剧集与缓存状态、design/demo-artwork/manifest.json 原创演示海报和剧照",
+      "fixture_sha256": "cf5e97791beb98539b26dcc84425421b211be1532bd0d17a1d4eb0eecc8738bd",
       "artwork_sha256": "de2a622c5ac5d75f0a8c626251960579ab8b564d845268b6a5d81ec967fcc29e",
+      "capture_sha256": "9d6ded45cdd2ef879305a6e31d4df173389acab51a9eeb33d470be177cc403ab",
       "format": "FFmpeg libwebp quality 88",
-      "bytes": 57178,
-      "sha256": "80382945249a3653946da4e663184453f376f53e7fe40b6cc42b3c03f749b6d0"
+      "bytes": 111132,
+      "sha256": "9661f4ef64afc752b825812af2e875a88acfb7cb2a376c566e1fb547e2613168"
     },
     {
       "file": "illustrations/casting-devices.webp",
@@ -2380,29 +2385,6 @@
       "sha256": "02e51212eacd56602a32f9903c4edaa629e3dce871e8296c7ac967f6f64d53ff"
     },
     {
-      "file": "screenshots/movie-library.webp",
-      "page": "user-guide/find-movies.md",
-      "scene": "桌面主视觉、精确续播与海报墙",
-      "verified_at": "2026-12-26",
-      "app_version": "0.49.2",
-      "source_commit": "45afd9e",
-      "source_state": "当前工作区文档素材核对；源代码哈希 1b39789e3619330e422fa80df7c2747c494d5b4c97f0dfee663e66b6ada01f09",
-      "source": "真实 Vue 界面与全模拟 API；虚构影片及 AI 生成的原创电影海报、剧照与虚构人物肖像，不连接真实媒体、数据库或外网",
-      "viewport": {
-        "width": 1440,
-        "height": 1000,
-        "device_scale_factor": 1
-      },
-      "capture_mode": "viewport",
-      "recording_script": "node scripts/ui_visual_review.mjs --capture-docs --only movie-wall",
-      "fixtures": "scripts/fixtures/uiReviewData.mjs + design/demo-artwork/manifest.json",
-      "fixture_sha256": "b3d9afc774cc99f4004e172ebc4a2382553773239267d002f62d8c95d5286a95",
-      "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
-      "format": "WebP q86",
-      "bytes": 186512,
-      "sha256": "b9458e488feeece9fdcfe47c24f9b6ef290ab606e66e92c685c0368e51baf56b"
-    },
-    {
       "file": "screenshots/movie-filters.webp",
       "page": "user-guide/find-movies.md",
       "scene": "电影墙右侧的全部筛选面板、分组条件与固定应用操作",
@@ -2424,29 +2406,6 @@
       "format": "WebP q86",
       "bytes": 63932,
       "sha256": "f022996a43d5fc679ea2ebeb6cfd5e718752dd7f3d9471924a68daa8edf57136"
-    },
-    {
-      "file": "screenshots/mobile-library.webp",
-      "page": "user-guide/find-movies.md",
-      "scene": "390px 手机的搜索、继续观看、排序与三列海报墙",
-      "verified_at": "2026-12-12",
-      "app_version": "0.45.2",
-      "source_commit": "ff26b91",
-      "source_state": "当前工作区文档素材核对；源代码哈希 96b2b1b7fc9ea70f2decb0da764ec8320dceddd7f4592a8605fe8e126b7dc909",
-      "source": "真实 Vue 界面与全模拟 API；虚构影片及 AI 生成的原创电影海报、剧照与虚构人物肖像，不连接真实媒体、数据库或外网",
-      "viewport": {
-        "width": 390,
-        "height": 844,
-        "device_scale_factor": 1
-      },
-      "capture_mode": "viewport",
-      "recording_script": "node scripts/ui_visual_review.mjs --capture-docs --only movie-wall",
-      "fixtures": "scripts/fixtures/uiReviewData.mjs + design/demo-artwork/manifest.json",
-      "fixture_sha256": "b3d9afc774cc99f4004e172ebc4a2382553773239267d002f62d8c95d5286a95",
-      "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
-      "format": "WebP q86",
-      "bytes": 64098,
-      "sha256": "32199a0a473a8959e652c4f6e24123baf8ba45a21b3dcd6859ac598041d65810"
     },
     {
       "file": "screenshots/library-connection.webp",
@@ -2495,75 +2454,6 @@
       "sha256": "917ad25bd06a2ec1ba2fec0d9e093b8ba9746367158a45bbf3a47cf95b58c9f3"
     },
     {
-      "file": "screenshots/movie-detail.webp",
-      "page": "user-guide/movie-versions.md",
-      "scene": "电影详情、播放版本与继续观看入口",
-      "verified_at": "2026-12-12",
-      "app_version": "0.45.2",
-      "source_commit": "ff26b91",
-      "source_state": "当前工作区文档素材核对；源代码哈希 96b2b1b7fc9ea70f2decb0da764ec8320dceddd7f4592a8605fe8e126b7dc909",
-      "source": "真实 Vue 界面与全模拟 API；虚构影片及 AI 生成的原创电影海报、剧照与虚构人物肖像，不连接真实媒体、数据库或外网",
-      "viewport": {
-        "width": 1440,
-        "height": 1000,
-        "device_scale_factor": 1
-      },
-      "capture_mode": "full-page",
-      "recording_script": "node scripts/ui_visual_review.mjs --capture-docs --only movie-detail",
-      "fixtures": "scripts/fixtures/uiReviewData.mjs + design/demo-artwork/manifest.json",
-      "fixture_sha256": "b3d9afc774cc99f4004e172ebc4a2382553773239267d002f62d8c95d5286a95",
-      "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
-      "format": "WebP q86",
-      "bytes": 163490,
-      "sha256": "d39e210535eaeb3aa110d3e858862042d3ac40dfa14b4e33bc0e96e9b6806960"
-    },
-    {
-      "file": "screenshots/tv-show.webp",
-      "page": "user-guide/watch-tv.md",
-      "scene": "虚构剧集详情：SP、部分入库、未入库正季与未播出新季；入库范围为当前媒体库",
-      "verified_at": "2026-12-31",
-      "app_version": "0.52.3",
-      "source_commit": "89b7eca",
-      "source_state": "当前工作区剧集播出与入库界面",
-      "source": "真实 Vue 界面与全模拟 API；虚构剧集及 AI 生成的原创剧集海报、剧照与虚构人物肖像，不连接真实媒体、数据库或外网；不证明 TMDB 实际可用性",
-      "viewport": {
-        "width": 1440,
-        "height": 1000,
-        "device_scale_factor": 1
-      },
-      "capture_mode": "full-page",
-      "recording_script": "node scripts/smoke_tv_airing.mjs --capture-docs",
-      "fixtures": "scripts/smoke_tv_airing.mjs + scripts/fixtures/uiReviewData.mjs + design/demo-artwork/manifest.json",
-      "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
-      "fixture_sha256": "11e83413ba4fdbceb34fbdac509a2c2875614dce7a93905c9d0a0be57033c05a",
-      "format": "WebP q86",
-      "bytes": 199048,
-      "sha256": "f5b6617333b6fd8d25c7384313963afafddc31de5897783268d3d5c69ab8f780"
-    },
-    {
-      "file": "screenshots/tv-season.webp",
-      "page": "user-guide/watch-tv.md",
-      "scene": "季页保留本地分集与播放作用域，可切换全部分集查看缺集及其他视频库来源",
-      "verified_at": "2026-12-31",
-      "app_version": "0.52.3",
-      "source_commit": "89b7eca",
-      "source_state": "当前工作区剧集播出与入库界面",
-      "source": "真实 Vue 界面与全模拟 API；虚构剧集及 AI 生成的原创剧集海报、剧照与虚构人物肖像，不连接真实媒体、数据库或外网；不证明 TMDB 实际可用性",
-      "viewport": {
-        "width": 1440,
-        "height": 1000,
-        "device_scale_factor": 1
-      },
-      "capture_mode": "full-page",
-      "recording_script": "node scripts/smoke_tv_airing.mjs --capture-docs",
-      "fixtures": "scripts/smoke_tv_airing.mjs + scripts/fixtures/uiReviewData.mjs + design/demo-artwork/manifest.json",
-      "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
-      "fixture_sha256": "11e83413ba4fdbceb34fbdac509a2c2875614dce7a93905c9d0a0be57033c05a",
-      "format": "WebP q86",
-      "bytes": 126210,
-      "sha256": "35d2bcec1c79daae721e9ac89605538dc6a3541402ad7feae63bf9a9b20cde07"
-    },
-    {
       "file": "screenshots/movie-cast.webp",
       "page": "user-guide/movie-versions.md",
       "scene": "虚构电影的演职员头像墙与影片信息",
@@ -2610,14 +2500,129 @@
       "sha256": "e8116a596c0fceb2a67878feacc273ee661796aeeeb415a42ba9b86ec6975b39"
     },
     {
+      "file": "screenshots/movie-library.webp",
+      "page": "user-guide/find-movies.md",
+      "scene": "桌面主视觉、精确续播与海报墙",
+      "verified_at": "2026-12-31",
+      "app_version": "0.52.3",
+      "source_commit": "7394a54",
+      "source_state": "当前工作区文档素材核对；源代码哈希 9320a3f7dd20360706873533df03612be5f520eb93cfe0be1a7c4f279f0bd7d3",
+      "source": "真实 Vue 界面与全模拟 API；虚构影片及 AI 生成的原创电影海报、剧照与虚构人物肖像，不连接真实媒体、数据库或外网",
+      "viewport": {
+        "width": 1440,
+        "height": 1000,
+        "device_scale_factor": 1
+      },
+      "capture_mode": "viewport",
+      "recording_script": "node scripts/ui_visual_review.mjs --capture-docs --only movie-wall",
+      "fixtures": "scripts/fixtures/uiReviewData.mjs + design/demo-artwork/manifest.json",
+      "fixture_sha256": "b3d9afc774cc99f4004e172ebc4a2382553773239267d002f62d8c95d5286a95",
+      "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
+      "format": "WebP q86",
+      "bytes": 180294,
+      "sha256": "b7c196207923d588619dff251809532119d66e7bc2831260d3d42243ce0628b9"
+    },
+    {
+      "file": "screenshots/mobile-library.webp",
+      "page": "user-guide/find-movies.md",
+      "scene": "390px 手机的搜索、继续观看、排序与三列海报墙",
+      "verified_at": "2026-12-31",
+      "app_version": "0.52.3",
+      "source_commit": "7394a54",
+      "source_state": "当前工作区文档素材核对；源代码哈希 9320a3f7dd20360706873533df03612be5f520eb93cfe0be1a7c4f279f0bd7d3",
+      "source": "真实 Vue 界面与全模拟 API；虚构影片及 AI 生成的原创电影海报、剧照与虚构人物肖像，不连接真实媒体、数据库或外网",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "device_scale_factor": 1
+      },
+      "capture_mode": "viewport",
+      "recording_script": "node scripts/ui_visual_review.mjs --capture-docs --only movie-wall",
+      "fixtures": "scripts/fixtures/uiReviewData.mjs + design/demo-artwork/manifest.json",
+      "fixture_sha256": "b3d9afc774cc99f4004e172ebc4a2382553773239267d002f62d8c95d5286a95",
+      "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
+      "format": "WebP q86",
+      "bytes": 57500,
+      "sha256": "8fdc4cf89fcf62904b840dd65f230fca6d988adb4247cd5e15ddd7959ce0ba07"
+    },
+    {
+      "file": "screenshots/movie-detail.webp",
+      "page": "user-guide/movie-versions.md",
+      "scene": "电影详情、播放版本与继续观看入口",
+      "verified_at": "2026-12-31",
+      "app_version": "0.52.3",
+      "source_commit": "7394a54",
+      "source_state": "当前工作区文档素材核对；源代码哈希 9320a3f7dd20360706873533df03612be5f520eb93cfe0be1a7c4f279f0bd7d3",
+      "source": "真实 Vue 界面与全模拟 API；虚构影片及 AI 生成的原创电影海报、剧照与虚构人物肖像，不连接真实媒体、数据库或外网",
+      "viewport": {
+        "width": 1440,
+        "height": 1000,
+        "device_scale_factor": 1
+      },
+      "capture_mode": "full-page",
+      "recording_script": "node scripts/ui_visual_review.mjs --capture-docs --only movie-detail",
+      "fixtures": "scripts/fixtures/uiReviewData.mjs + design/demo-artwork/manifest.json",
+      "fixture_sha256": "b3d9afc774cc99f4004e172ebc4a2382553773239267d002f62d8c95d5286a95",
+      "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
+      "format": "WebP q86",
+      "bytes": 164330,
+      "sha256": "54215255f9b3fcd92f0bda07c7a769332e69e92cbf31ef98827593f330dd8821"
+    },
+    {
+      "file": "screenshots/tv-show.webp",
+      "page": "user-guide/watch-tv.md",
+      "scene": "虚构剧集详情、播出与入库状态、本地及官方季目录",
+      "verified_at": "2026-12-31",
+      "app_version": "0.52.3",
+      "source_commit": "7394a54",
+      "source_state": "当前工作区文档素材核对；源代码哈希 9320a3f7dd20360706873533df03612be5f520eb93cfe0be1a7c4f279f0bd7d3",
+      "source": "真实 Vue 界面与全模拟 API；虚构影片及 AI 生成的原创电影海报、剧照与虚构人物肖像，不连接真实媒体、数据库或外网",
+      "viewport": {
+        "width": 1440,
+        "height": 1000,
+        "device_scale_factor": 1
+      },
+      "capture_mode": "full-page",
+      "recording_script": "node scripts/ui_visual_review.mjs --capture-docs --only show-detail",
+      "fixtures": "scripts/fixtures/uiReviewData.mjs + design/demo-artwork/manifest.json",
+      "fixture_sha256": "b3d9afc774cc99f4004e172ebc4a2382553773239267d002f62d8c95d5286a95",
+      "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
+      "format": "WebP q86",
+      "bytes": 202004,
+      "sha256": "1072d69e6c6e375ba7881c5ba2db5fb0fda69534483053cf80feb1645128ee69"
+    },
+    {
+      "file": "screenshots/tv-season.webp",
+      "page": "user-guide/watch-tv.md",
+      "scene": "季页分集、剧照和播放状态",
+      "verified_at": "2026-12-31",
+      "app_version": "0.52.3",
+      "source_commit": "7394a54",
+      "source_state": "当前工作区文档素材核对；源代码哈希 9320a3f7dd20360706873533df03612be5f520eb93cfe0be1a7c4f279f0bd7d3",
+      "source": "真实 Vue 界面与全模拟 API；虚构影片及 AI 生成的原创电影海报、剧照与虚构人物肖像，不连接真实媒体、数据库或外网",
+      "viewport": {
+        "width": 1440,
+        "height": 1000,
+        "device_scale_factor": 1
+      },
+      "capture_mode": "full-page",
+      "recording_script": "node scripts/ui_visual_review.mjs --capture-docs --only season-detail",
+      "fixtures": "scripts/fixtures/uiReviewData.mjs + design/demo-artwork/manifest.json",
+      "fixture_sha256": "b3d9afc774cc99f4004e172ebc4a2382553773239267d002f62d8c95d5286a95",
+      "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
+      "format": "WebP q86",
+      "bytes": 243554,
+      "sha256": "783010a57e6cd7c5e6aaae561f1f9189859a822e846b6f3d65018c100cc2b4a4"
+    },
+    {
       "file": "screenshots/online-browse.webp",
       "page": "user-guide/watch-online.md",
       "scene": "在线浏览与推荐片单的评分和点击量",
       "verified_at": "2026-12-31",
       "app_version": "0.52.3",
-      "source_commit": "89b7eca36b3846fb9e981defc2fe8db9871ddcbd",
+      "source_commit": "7394a54dca8a2ba9aad4db19ae226031fc337bc4",
       "source_state": "当前工作区；前端源码及演示数据摘要见下",
-      "source_sha256": "1c554f2f1dbc719f52f8bf3c60a9b75452ccb072ac50990b4f195d154afcd388",
+      "source_sha256": "acf16ebc85e5c96ca9f2683ae34066a93172b369858c45e2282c59f12bb2765c",
       "source_digest_scope": [
         "frontend/src/**/*"
       ],
@@ -2629,10 +2634,10 @@
       },
       "recording_script": "node scripts/smoke_online_ui.mjs --capture-docs",
       "fixtures": "scripts/smoke_online_ui.mjs + scripts/fixtures/uiReviewData.mjs + design/demo-artwork/",
-      "fixture_sha256": "ac5a167e68a41303d31538c93fcf1d547a5eda042472578d70407945076c38d9",
+      "fixture_sha256": "de86080cacf132bbbf8cb2500090e3365398ec9fd4ed040efd34c13d1bd3bece",
       "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
-      "bytes": 176928,
-      "sha256": "604a689d4c3e707d3e1aa6b1c8124268dc2f9a8627d26f0a8dcb70afe6136bac"
+      "bytes": 174928,
+      "sha256": "2913f7249ab7017578fd93d8feb2f7de39895e34c5b974c04e6a8f043383670e"
     },
     {
       "file": "screenshots/online-mobile.webp",
@@ -2640,9 +2645,9 @@
       "scene": "手机浏览在线推荐片单的评分、点击量和周榜名次",
       "verified_at": "2026-12-31",
       "app_version": "0.52.3",
-      "source_commit": "89b7eca36b3846fb9e981defc2fe8db9871ddcbd",
+      "source_commit": "7394a54dca8a2ba9aad4db19ae226031fc337bc4",
       "source_state": "当前工作区；前端源码及演示数据摘要见下",
-      "source_sha256": "1c554f2f1dbc719f52f8bf3c60a9b75452ccb072ac50990b4f195d154afcd388",
+      "source_sha256": "acf16ebc85e5c96ca9f2683ae34066a93172b369858c45e2282c59f12bb2765c",
       "source_digest_scope": [
         "frontend/src/**/*"
       ],
@@ -2654,10 +2659,10 @@
       },
       "recording_script": "node scripts/smoke_online_ui.mjs --capture-docs",
       "fixtures": "scripts/smoke_online_ui.mjs + scripts/fixtures/uiReviewData.mjs + design/demo-artwork/",
-      "fixture_sha256": "ac5a167e68a41303d31538c93fcf1d547a5eda042472578d70407945076c38d9",
+      "fixture_sha256": "de86080cacf132bbbf8cb2500090e3365398ec9fd4ed040efd34c13d1bd3bece",
       "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
-      "bytes": 57172,
-      "sha256": "4b08eadee0965c1e1a6ee0dc3b62f242346fee3c219af9e3a1f5c3f13892aeab"
+      "bytes": 56620,
+      "sha256": "1f363a431f09645e9f2f14cd1f1f9d1649703bac7c850ccc5cbcb8791203425c"
     },
     {
       "file": "screenshots/online-records.webp",
@@ -2665,9 +2670,9 @@
       "scene": "在线收藏及继续观看、历史入口",
       "verified_at": "2026-12-31",
       "app_version": "0.52.3",
-      "source_commit": "89b7eca36b3846fb9e981defc2fe8db9871ddcbd",
+      "source_commit": "7394a54dca8a2ba9aad4db19ae226031fc337bc4",
       "source_state": "当前工作区；前端源码及演示数据摘要见下",
-      "source_sha256": "1c554f2f1dbc719f52f8bf3c60a9b75452ccb072ac50990b4f195d154afcd388",
+      "source_sha256": "acf16ebc85e5c96ca9f2683ae34066a93172b369858c45e2282c59f12bb2765c",
       "source_digest_scope": [
         "frontend/src/**/*"
       ],
@@ -2679,10 +2684,10 @@
       },
       "recording_script": "node scripts/smoke_online_ui.mjs --capture-docs",
       "fixtures": "scripts/smoke_online_ui.mjs + scripts/fixtures/uiReviewData.mjs + design/demo-artwork/",
-      "fixture_sha256": "ac5a167e68a41303d31538c93fcf1d547a5eda042472578d70407945076c38d9",
+      "fixture_sha256": "de86080cacf132bbbf8cb2500090e3365398ec9fd4ed040efd34c13d1bd3bece",
       "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
-      "bytes": 168192,
-      "sha256": "0c303d3364b8fdf52582a74056f65ed6ed149ed7c78fdf8b1c967f19ea336832"
+      "bytes": 167660,
+      "sha256": "663d540985d9bbfbf5f3388092dfd1d5815790fe1bfb4bf903c7285d7a457f90"
     },
     {
       "file": "screenshots/online-detail.webp",
@@ -2690,9 +2695,9 @@
       "scene": "在线详情的评分、点击量、续播、线路与分集",
       "verified_at": "2026-12-31",
       "app_version": "0.52.3",
-      "source_commit": "89b7eca36b3846fb9e981defc2fe8db9871ddcbd",
+      "source_commit": "7394a54dca8a2ba9aad4db19ae226031fc337bc4",
       "source_state": "当前工作区；前端源码及演示数据摘要见下",
-      "source_sha256": "1c554f2f1dbc719f52f8bf3c60a9b75452ccb072ac50990b4f195d154afcd388",
+      "source_sha256": "acf16ebc85e5c96ca9f2683ae34066a93172b369858c45e2282c59f12bb2765c",
       "source_digest_scope": [
         "frontend/src/**/*"
       ],
@@ -2704,10 +2709,10 @@
       },
       "recording_script": "node scripts/smoke_online_ui.mjs --capture-docs",
       "fixtures": "scripts/smoke_online_ui.mjs + scripts/fixtures/uiReviewData.mjs + design/demo-artwork/",
-      "fixture_sha256": "ac5a167e68a41303d31538c93fcf1d547a5eda042472578d70407945076c38d9",
+      "fixture_sha256": "de86080cacf132bbbf8cb2500090e3365398ec9fd4ed040efd34c13d1bd3bece",
       "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
-      "bytes": 88512,
-      "sha256": "a2bf0273e997b4d77b19f48f0e3611badd826dcb0bb313ee7a448ba9c044a3b2"
+      "bytes": 105184,
+      "sha256": "542d494175ddc5b24b821fdaf1d421efadcda8f7fa800bc56ea3c0d48b107cb0"
     },
     {
       "file": "screenshots/online-episodes.webp",
@@ -2715,9 +2720,9 @@
       "scene": "长剧集范围、排序与上次观看定位",
       "verified_at": "2026-12-31",
       "app_version": "0.52.3",
-      "source_commit": "89b7eca36b3846fb9e981defc2fe8db9871ddcbd",
+      "source_commit": "7394a54dca8a2ba9aad4db19ae226031fc337bc4",
       "source_state": "当前工作区；前端源码及演示数据摘要见下",
-      "source_sha256": "1c554f2f1dbc719f52f8bf3c60a9b75452ccb072ac50990b4f195d154afcd388",
+      "source_sha256": "acf16ebc85e5c96ca9f2683ae34066a93172b369858c45e2282c59f12bb2765c",
       "source_digest_scope": [
         "frontend/src/**/*"
       ],
@@ -2729,10 +2734,10 @@
       },
       "recording_script": "node scripts/smoke_online_ui.mjs --capture-docs",
       "fixtures": "scripts/smoke_online_ui.mjs + scripts/fixtures/uiReviewData.mjs + design/demo-artwork/",
-      "fixture_sha256": "ac5a167e68a41303d31538c93fcf1d547a5eda042472578d70407945076c38d9",
+      "fixture_sha256": "de86080cacf132bbbf8cb2500090e3365398ec9fd4ed040efd34c13d1bd3bece",
       "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
-      "bytes": 83208,
-      "sha256": "cab86618ccc0c81ed7849994be1d93948deaccb3020f307296f8b4587f009b29"
+      "bytes": 99546,
+      "sha256": "9d9059c00c4b700efbaa91f8a286edf3bdd8e0493de8b58484f1b67ebd6292a7"
     },
     {
       "file": "screenshots/online-hosts.webp",
@@ -2740,9 +2745,9 @@
       "scene": "媒体主机检查与确认对话框",
       "verified_at": "2026-12-31",
       "app_version": "0.52.3",
-      "source_commit": "89b7eca36b3846fb9e981defc2fe8db9871ddcbd",
+      "source_commit": "7394a54dca8a2ba9aad4db19ae226031fc337bc4",
       "source_state": "当前工作区；前端源码及演示数据摘要见下",
-      "source_sha256": "1c554f2f1dbc719f52f8bf3c60a9b75452ccb072ac50990b4f195d154afcd388",
+      "source_sha256": "acf16ebc85e5c96ca9f2683ae34066a93172b369858c45e2282c59f12bb2765c",
       "source_digest_scope": [
         "frontend/src/**/*"
       ],
@@ -2754,10 +2759,10 @@
       },
       "recording_script": "node scripts/smoke_online_ui.mjs --capture-docs",
       "fixtures": "scripts/smoke_online_ui.mjs + scripts/fixtures/uiReviewData.mjs + design/demo-artwork/",
-      "fixture_sha256": "ac5a167e68a41303d31538c93fcf1d547a5eda042472578d70407945076c38d9",
+      "fixture_sha256": "de86080cacf132bbbf8cb2500090e3365398ec9fd4ed040efd34c13d1bd3bece",
       "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
-      "bytes": 81472,
-      "sha256": "b9da8a6b5ff3a8a5edffb0777a83d89f8508680c18559d72d70e30f27b3b8ae5"
+      "bytes": 70328,
+      "sha256": "5fd1eaf8b998ec0af6c08d9048ae4df0cf75292216f99d59b22169835659b51c"
     },
     {
       "file": "screenshots/online-sources.webp",
@@ -2765,9 +2770,9 @@
       "scene": "在线点播开关与已启用来源列表",
       "verified_at": "2026-12-31",
       "app_version": "0.52.3",
-      "source_commit": "89b7eca36b3846fb9e981defc2fe8db9871ddcbd",
+      "source_commit": "7394a54dca8a2ba9aad4db19ae226031fc337bc4",
       "source_state": "当前工作区；前端源码及演示数据摘要见下",
-      "source_sha256": "1c554f2f1dbc719f52f8bf3c60a9b75452ccb072ac50990b4f195d154afcd388",
+      "source_sha256": "acf16ebc85e5c96ca9f2683ae34066a93172b369858c45e2282c59f12bb2765c",
       "source_digest_scope": [
         "frontend/src/**/*"
       ],
@@ -2779,10 +2784,10 @@
       },
       "recording_script": "node scripts/smoke_online_ui.mjs --capture-docs",
       "fixtures": "scripts/smoke_online_ui.mjs + scripts/fixtures/uiReviewData.mjs + design/demo-artwork/",
-      "fixture_sha256": "ac5a167e68a41303d31538c93fcf1d547a5eda042472578d70407945076c38d9",
+      "fixture_sha256": "de86080cacf132bbbf8cb2500090e3365398ec9fd4ed040efd34c13d1bd3bece",
       "artwork_sha256": "dafa20e9014abfc52403e658f2dfd0026079ba0a2e0a5741e0ded67575ccc96f",
-      "bytes": 62372,
-      "sha256": "e25b17e77b49cf15ae71a3b7199915b5f7189d4bd4bc9ac9131722744651cfb5"
+      "bytes": 61790,
+      "sha256": "8817de28095a80f62407802d43dd23f4f1c9d3cbc4091c7517e2356fc4e738e8"
     }
   ],
   "provenance_scope": "per_asset",
