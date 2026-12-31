@@ -49,10 +49,10 @@ _TIPS = (
     Tip("movie", "续播 继续观看 上次 看到一半", "电影页的“继续观看”会显示还没看完的影片。点卡片上的播放按钮，就能从上次的进度接着看。"),
     Tip("movie", "筛选 没看 未看 没有看过 评分 类型 地区 年份", "在电影页点“观看”可以挑未看影片。要同时选类型、年份或评分，打开“全部筛选”，选好后点“应用筛选”。"),
     Tip("movie", "智能搜索 找片 推荐电影 情节 片单", "在电影或剧集页点“智能搜索”，输入记得的情节或想看的作品类型，再点“找片”。拿到片单后可以继续追问。这个功能需要启用智能辅助。", False),
-    Tip("tv", "剧集 选集 下一集 续播 继续观看 上次", "在剧集页点海报，进入剧详情后选季，再从“已收藏”里点要看的分集。还没看完的剧也可以从“继续观看”接着播放。"),
+    Tip("tv", "剧集 选集 下一集 续播 继续观看 上次", "在剧集页点海报，进入剧详情后选季，在“已入库”里选集，也可以输入集号后点“跳转”。还没看完的剧也可以从“继续观看”接着播放。"),
     Tip("tv", "片名 剧名 搜索 关键词", "在剧集页的搜索框输入剧名，按回车或点放大镜。点结果里的剧海报就能选季、选集。"),
     Tip("tv", "完结 连载 筛选 未看 没看 没有看过", "在剧集页打开“全部筛选”，可以选连载中或已完结。用“观看”可以区分整剧已看完或未看完，点应用后生效。"),
-    Tip("tv", "缺集 缺季 播出 更新 全部分集", "在季详情切到“全部分集”，可以对照哪些集已收藏、尚未收藏或还没播出。在剧集页看到“最近播出”时，点“查看更新”可以展开新集列表。", False),
+    Tip("tv", "缺集 缺季 播出 更新 全部分集", "在季详情切到“全部分集”，可以对照哪些集已入库、尚未入库或还没播出。在剧集页看到“最近播出”时，点“查看更新”可以展开新集列表。", False),
     Tip("collections", "合集 搜索 搜索合集 合集名", "顶栏的“合集”可以按名字搜索。点合集卡片查看成员，再点海报进入影片详情。"),
     Tip("collections", "新建合集 创建合集 加入合集 建合集 建片单 多选", "在合集页点“新建合集”并填写名称。回到电影海报墙，勾选想收录的影片，再点“加入合集”。", False),
     Tip("collections", "补齐 系列 推荐合集", "展开“推荐与可补齐合集”可以查看库里的系列影片。“补齐”会把已在库中的同系列影片加入合集。", False),
@@ -60,7 +60,7 @@ _TIPS = (
     Tip("online", "上一集 下一集 切集 切换分集",
         "在 Android TV 播放在线或缓存剧集时，按遥控器上键或下键，左右选择“上一集”或“下一集”，按确定。"
         "只显示当前线路可播放的相邻集。从缓存播放时，相邻集没缓存会先询问是否联网。"
-        "网页可在剧集详情里开启“自动播放下一集”。", False),
+        "网页可在剧集详情里开启“在线连播（当前浏览器）”。", False),
     *_CACHE_TIPS,
     Tip("online", "继续观看 收藏 观看历史 记录 续播", "在线页的“我的记录”里有“继续观看”“我的收藏”和“观看历史”。续播会恢复当前设备、当前观看模式保存的在线进度。", False),
     Tip("online", "字幕 音轨 倍速 暂停 快进", "在线播放器可以暂停、跳转和调速。可用的字幕和音轨取决于片源和设备；遇到设备不支持的编码，可以回到详情换条线路。", False),
@@ -142,6 +142,23 @@ def _find(tips, text):
     return best if any(_tip_score(best, text)) else None
 
 
+def _prefer_manual(body, tip, topics, channel_question):
+    if not topics:
+        return False
+    if not tip:
+        return True
+    if channel_question:
+        return False
+    topic = topics[0]
+    # “本地缓存” matches the generic download tip twice. Give explicit
+    # recovery and TV navigation requests precedence over adding a download.
+    if topic["id"] == "online-cache-retry":
+        return True
+    if tip in _CACHE_TIPS:
+        return body.channel == "online" and topic["id"] == "online-tv-episodes"
+    return topic["id"] != "online-tv-episodes" and score(topic, body.question) > _tip_score(tip, body.question)[0]
+
+
 def _local(body, mode, tips, reason="", topics=(), advice=None):
     if reason and any(turn.answer.startswith(reason) for turn in body.history):
         reason = ""
@@ -164,9 +181,7 @@ def _local(body, mode, tips, reason="", topics=(), advice=None):
                 break
     if mode == "children" and (body.channel in {"online", "settings"} or (tip and not tip.children)):
         answer = "儿童模式可以在电影、剧集和合集里找想看的内容。你也可以叫我挥挥手，或者问我怎么选集。"
-    elif topics and (not tip or (not channel_question and tip not in _CACHE_TIPS
-                                 and topics[0]["id"] != "online-tv-episodes"
-                                 and score(topics[0], body.question) > _tip_score(tip, body.question)[0])):
+    elif _prefer_manual(body, tip, topics, channel_question):
         return {"mode": "local", "answer": reason + topics[0]["excerpt"], "reaction": None,
                 "topics": references(topics[:1])}
     elif mode != "children" and not topics and (problem_report(body.question) or "怎么办" in body.question):

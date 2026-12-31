@@ -22,6 +22,7 @@ const topics = [
   ['delete-files', 'sec-files', 'files', '删除与清理的区别', '核对删除和清理的影响', '删除 清理失效 移除文件 删除媒体库 磁盘文件 不可恢复'],
   ['online', 'sec-online', 'watch-online', 'step-1-打开在线点播', '启用在线点播', '在线视频源 在线点播 在线观看'],
   ['online-quality', 'sec-online', 'watch-online', '比较画质和换线', '比较在线视频画质', '在线画质 点播画质 在线视频模糊 点播模糊 比较画质 最高画质 画质优先'],
+  ['online-cache-retry', 'sec-online', 'watch-online', '批量重试失败的缓存', '批量重试失败的缓存', '批量重试 一起重试 全部重试 重试全部失败项 重试本剧 重试本片 重试失败项 缓存失败 缓存不了怎么重试 缓存重新排队 定位失败项'],
   ['online-cache', 'sec-online', 'watch-online', '提前缓存剧集到服务器', '缓存在线电影和剧集', '在线缓存 本地缓存 缓存电影 电影缓存 缓存剧集 剧集缓存 缓存电视剧 缓存按钮 缓存选项 缓存的选项 缓存入口'],
   ['online-tv-episodes', 'sec-online', 'watch-online', '在电视上切换缓存分集', '在电视上切换缓存分集', '上一集 下一集 切集 切换分集 切到上一集 切到下一集 播放上一集 播放下一集'],
   ['online-source', 'sec-online', 'watch-online', 'step-2-添加并启用来源', '添加并启用视频源', '视频源 添加来源 资源站 接口 MacCMS'],

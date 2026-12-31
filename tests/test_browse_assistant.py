@@ -34,7 +34,7 @@ def protect(client):
 @pytest.mark.parametrize("channel, question, expected", [
     ("movie", "电影怎么筛选？", "应用筛选"),
     ("movie", "怎么打开字幕？", "字幕与音轨"),
-    ("tv", "怎么选集？", "已收藏"),
+    ("tv", "怎么选集？", "已入库"),
     ("collections", "如何新建合集？", "加入合集"),
     ("online", "怎么续播？", "我的记录"),
     ("online", "怎么切字幕？", "片源和设备"),
@@ -52,6 +52,20 @@ def test_channel_help_before_model_setup(client, channel, question, expected):
     assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
     assert response.json() == {"answer": response.json()["answer"], "reaction": None, "mode": "local"}
     assert expected in response.json()["answer"] and settings.usage()["requests"] == 0
+
+
+@pytest.mark.parametrize("question", ["本地缓存失败了，怎么一起重试？", "本地缓存失败了怎么办？"])
+def test_cache_retry_help_explains_web_and_tv_actions(client, question):
+    result = ask(client, question, "online").json()
+    assert result["mode"] == "local" and result["topics"][0]["id"] == "online-cache-retry"
+    assert "重试全部失败项" in result["answer"] and "重试本剧失败项" in result["answer"]
+    assert settings.usage()["requests"] == 0
+
+
+def test_tv_episode_controls_take_precedence_over_the_generic_cache_tip(client):
+    result = ask(client, "电视上本地缓存怎么切到下一集？", "online").json()
+    assert result["mode"] == "local" and "遥控器" in result["answer"]
+    assert "下一集" in result["answer"] and "按确定" in result["answer"]
 
 
 def test_offline_conversation_can_follow_a_channel_switch(client):
@@ -169,7 +183,7 @@ def test_restricted_modes_do_not_contact_a_provider(client, monkeypatch, mode):
     assert ask(client, "小映，招招手！", "collections").json()["reaction"] == "wave"
     assert "search_media" not in ask(client, "我想要找一下周星驰踢足球的电影").json()
     answer = ask(client, "怎么选集？", "tv").json()
-    assert answer["mode"] == "local" and "已收藏" in answer["answer"]
+    assert answer["mode"] == "local" and "已入库" in answer["answer"]
     online = ask(client, "怎么在线看？", "online").json()
     if mode == "children":
         assert "儿童模式" in online["answer"] and "视频源" not in online["answer"]

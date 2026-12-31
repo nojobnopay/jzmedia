@@ -62,6 +62,8 @@ def test_live_resolution_question_opens_the_switching_guide(client):
     ("在线视频模糊，怎么选最高画质？", "online-quality", "画质与线路"),
     ("这部电影为什么没有缓存的选项？", "online-cache", "确认缓存"),
     ("电视上播放缓存的电视剧怎么切到下一集？", "online-tv-episodes", "遥控器"),
+    ("电视上怎么批量重试失败的缓存？", "online-cache-retry", "重试本剧失败项"),
+    ("本地缓存失败了怎么一起重试？", "online-cache-retry", "重试全部失败项"),
     ("小映怎么开启新对话？", "assistant-tips", "面板顶部"),
 ])
 def test_offline_assistant_finds_updated_help_after_pasting_a_link(client, question, topic, expected):
@@ -69,6 +71,8 @@ def test_offline_assistant_finds_updated_help_after_pasting_a_link(client, quest
     result = ask(client, question, section="sec-online", history=history).json()
     assert result["mode"] == "local" and result["topics"][0]["id"] == topic
     assert expected in result["answer"] and "media-box" not in str(result)
+    if topic == "online-tv-episodes":
+        assert "下一集" in result["answer"] and "按确定" in result["answer"]
 
 
 def test_local_history_and_topic_switch(client):
