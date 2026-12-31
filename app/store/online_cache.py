@@ -129,6 +129,35 @@ def get(task_id):
     return _find("SELECT * FROM online_cache_tasks WHERE id=?", (task_id,))
 
 
+def retry_rows(ids):
+    # A shared series snapshot and large HLS checkpoints are unnecessary to
+    # decide which tasks can be retried or which files need to be discarded.
+    with _read() as connection:
+        rows = connection.execute(
+            "SELECT id,state,json_extract(payload,'$.error_code') AS error_code,"
+            "json_extract(payload,'$.storage_identity') AS storage_identity,"
+            "json_extract(payload,'$.poster_name') AS poster_name FROM online_cache_tasks "
+            "WHERE id IN (SELECT value FROM json_each(?))", (json.dumps(ids),))
+        return {row["id"]: dict(row) for row in rows}
+
+
+def requeue(tasks, *, expected_state):
+    """Queue prepared tasks in one transaction, preserving resumable downloads."""
+    queued = set()
+    now = int(time.time())
+    with _connection() as connection:
+        for task_id, reset_package in tasks.items():
+            reset = (",'$.package',json('{}'),'$.downloaded_bytes',0,'$.total_bytes',NULL,"
+                     "'$.completed_resources',0,'$.total_resources',0") if reset_package else ""
+            updated = connection.execute(
+                "UPDATE online_cache_tasks SET state='queued',updated_at=?,"
+                f"payload=json_set(payload,'$.state','queued','$.error_code','','$.speed_bytes_per_second',0{reset}) "
+                "WHERE id=? AND state=?", (now, task_id, expected_state))
+            if updated.rowcount:
+                queued.add(task_id)
+    return queued
+
+
 def by_identity(identity_key):
     return _find("SELECT * FROM online_cache_tasks WHERE identity_key=?", (identity_key,))
 

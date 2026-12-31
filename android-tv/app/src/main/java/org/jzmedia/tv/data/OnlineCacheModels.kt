@@ -7,11 +7,14 @@ private val cacheStates = activeCacheStates + setOf("paused", "failed", "ready")
 
 private fun JSONObject.counter(name: String): Long = if (isNull(name)) 0 else integer(name)
 
-/** The server owns files and task management; TV only reads snapshots and plays ready entries. */
+private val cacheTaskId = Regex("oc_[0-9a-f]{32}")
+
+/** A task ID is required only for explicit retries, never for playback. */
 data class OnlineCacheEntry(
     val identity: OnlineIdentity, val state: String, val label: String = "", val lineLabel: String = "",
     val downloadedBytes: Long = 0, val totalBytes: Long = 0, val completedResources: Long = 0,
     val totalResources: Long = 0, val speedBytesPerSecond: Long = 0,
+    val taskId: String? = null,
 ) {
     // One file of unknown size gives no indication of the remaining work.
     val fraction: Float? get() = when {
@@ -34,7 +37,8 @@ data class OnlineCacheEntry(
             value.optionalString("line_label").orEmpty().also { require(it.length <= 512) },
             value.counter("downloaded_bytes"), value.counter("total_bytes"),
             value.counter("completed_resources"), value.counter("total_resources"),
-            value.optionalNumber("speed_bytes_per_second")?.also { require(it >= 0) }?.toLong() ?: 0)
+            value.optionalNumber("speed_bytes_per_second")?.also { require(it >= 0) }?.toLong() ?: 0,
+            value.optString("id").takeIf { cacheTaskId.matches(it) && value.optString("task_id", it) == it })
     }
 }
 
@@ -101,10 +105,17 @@ data class OnlineCacheLibrary(val enabled: Boolean, val items: List<OnlineCacheI
     }
 }
 
-data class OnlineCacheDetail(val detail: OnlineDetail, val externalId: String, val entries: List<OnlineCacheEntry>) {
+data class OnlineCacheDetail(val detail: OnlineDetail, val externalId: String, val entries: List<OnlineCacheEntry>,
+                             val supportsBatchRetry: Boolean = false) {
     private val byIdentity = entries.associateBy { it.identity }.also { require(it.size == entries.size) }
     private val readyCount = entries.count { it.state == "ready" }
     val hasActiveTasks = entries.any { it.state in activeCacheStates }
+    val failures = entries.filter { it.state == "failed" }
+    // Never submit a partial selection or an ambiguous ID, even on an older server.
+    val retryIds: List<String> = if (!supportsBatchRetry || failures.isEmpty()) emptyList() else {
+        val ids = failures.mapNotNull { it.taskId }.toSet()
+        if (ids.size == failures.size && entries.count { it.taskId in ids } == ids.size) ids.toList() else emptyList()
+    }
     fun entryFor(identity: OnlineIdentity?): OnlineCacheEntry? = byIdentity[identity]
     fun isReady(identity: OnlineIdentity): Boolean = entryFor(identity)?.state == "ready"
 
@@ -155,8 +166,9 @@ data class OnlineCacheDetail(val detail: OnlineDetail, val externalId: String, v
 
         fun fromJson(value: JSONObject): OnlineCacheDetail {
             checkEnabled(value)
-            val detail = OnlineDetail.fromJson(value.getJSONObject("detail"))
-            return OnlineCacheDetail(detail, checkedOnlineCatalogExternal(value.getString("external_id")), readEntries(value, detail))
+            val detail = OnlineDetail.fromCacheJson(value.getJSONObject("detail"), value.getJSONArray("entries"))
+            return OnlineCacheDetail(detail, checkedOnlineCatalogExternal(value.getString("external_id")), readEntries(value, detail),
+                value.opt("supports_batch_retry") == true)
         }
     }
 }

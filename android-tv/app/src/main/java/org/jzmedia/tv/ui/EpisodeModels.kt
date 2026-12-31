@@ -20,7 +20,7 @@ internal data class EpisodeButtonModel(
     val watched: Boolean,
 )
 
-internal fun episodeButtonModel(row: JSONObject, showVersion: Boolean): EpisodeButtonModel {
+internal fun episodeButtonModel(row: JSONObject, showVersion: Boolean, lastPlayedId: Long = 0): EpisodeButtonModel {
     val start = row.optInt("episode")
     val end = row.optInt("episode_end")
     val number = start.toString().padStart(2, '0') + if (end > start) "–${end.toString().padStart(2, '0')}" else ""
@@ -28,9 +28,11 @@ internal fun episodeButtonModel(row: JSONObject, showVersion: Boolean): EpisodeB
     val offline = !row.optBoolean("exists", true) || row.optInt("missing") == 1
     val position = row.optJSONObject("progress")?.optDouble("position", 0.0)?.takeIf { it.isFinite() && it > 0 } ?: 0.0
     val continuing = !watched && !offline && position > 0
+    val lastPlayed = lastPlayedId > 0 && row.optLong("id") == lastPlayedId
     val state = when {
         offline -> "离线"
         watched -> "已看"
+        lastPlayed -> "上次观看"
         continuing -> "续播"
         else -> ""
     }
@@ -40,6 +42,7 @@ internal fun episodeButtonModel(row: JSONObject, showVersion: Boolean): EpisodeB
         episodeTitle(row),
         if (showVersion || version > 1) "版本 $version" else "",
         if (offline) "文件离线" else "",
+        if (lastPlayed) "上次观看" else "",
         if (watched) "已看" else if (position > 0) "已观看 ${playbackTime(position)}" else "未看",
     ).filter { it.isNotBlank() }.joinToString(" · ")
     return EpisodeButtonModel(row.optLong("id"), number, badge, description, continuing, watched)

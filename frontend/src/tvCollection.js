@@ -9,13 +9,13 @@ export function tvEpisodeLabel(value) {
 }
 
 export function collectionLabel(value) {
-  if (value?.collection_state === 'uncollected') return '未收藏'
-  if (value?.collection_state === 'collected') return '已收藏'
-  return ({ numbering_unresolved: '分集编号待对照', match_review: '分集匹配需确认', coverage_incomplete: '收藏范围暂未确定' })[value?.collection_reason] || '资料待补全'
+  if (value?.collection_state === 'uncollected') return '未入库'
+  if (value?.collection_state === 'collected') return '已入库'
+  return ({ numbering_unresolved: '分集编号待对照', match_review: '分集匹配需确认', coverage_incomplete: '入库范围暂未确定' })[value?.collection_reason] || '资料待补全'
 }
 
 export function collectionBadge(value) {
-  if (value?.collection_state === 'uncollected') return '未收藏'
+  if (value?.collection_state === 'uncollected') return '未入库'
   if (value?.collection_state === 'uncertain' && ['numbering_unresolved', 'match_review'].includes(value.collection_reason)) return collectionLabel(value)
   return ''
 }
@@ -23,7 +23,7 @@ export function collectionBadge(value) {
 export function collectionExplanation(value) {
   if (value?.collection_state !== 'uncertain') return ''
   return ({
-    catalog_missing: '官方分集资料尚不完整；已有收藏仍保留，进入「全部分集」可补充目录，无需重新匹配。',
+    catalog_missing: '官方分集资料尚不完整；本地文件仍保留，进入「全部分集」可补充目录，无需重新匹配。',
     numbering_unresolved: '部分本地分集尚未对应官方编号；请查看本季分集编号与官方目录的对应关系。',
     match_review: '部分分集匹配尚未确认；请查看本季分集的匹配信息。',
     coverage_incomplete: '本剧部分分集的对应范围尚未确定，暂不判断这些季是否缺集。',
@@ -50,14 +50,14 @@ export function collectionCountText(value) {
     // to different official seasons, so its count cannot form that same ratio.
     if (hasOfficial && confirmed > 0) {
       const localText = local > confirmed ? ` · 本地 ${local} 集` : ''
-      return `已确认收藏 ${confirmedText}${localText}`
+      return `已确认入库 ${confirmedText}${localText}`
     }
     const officialText = hasOfficial ? ` · 官方 ${official} 集` : ''
-    if (local > 0) return `已收藏 ${local} 集${officialText}`
-    if (confirmed > 0) return `已确认收藏 ${confirmed} 集`
-    return `收藏信息待补全${officialText}`
+    if (local > 0) return `已入库 ${local} 集${officialText}`
+    if (confirmed > 0) return `已确认入库 ${confirmed} 集`
+    return `入库信息待补全${officialText}`
   }
-  return `已收藏 ${confirmedText}`
+  return `已入库 ${confirmedText}`
 }
 
 export function checkedTime(value) {
@@ -69,7 +69,7 @@ export function checkedTime(value) {
 
 export function airingErrorText(value) {
   const code = typeof value === 'string' ? value : value?.code || value?.message || ''
-  if (/^404\s+not found\s*$/i.test(code)) return '服务端尚未提供播出与收藏接口，请更新并重启服务后重试（404）'
+  if (/^404\s+not found\s*$/i.test(code)) return '服务端尚未提供播出与入库接口，请更新并重启服务后重试（404）'
   return ({ not_configured: '尚未配置 TMDB 凭据', invalid_credentials: 'TMDB 凭据无效，请在在线资料服务中检查配置',
     rate_limited: '资料服务暂时限制请求，稍后会重试', timeout: '资料服务请求超时',
     unavailable: '资料服务暂时不可用', invalid_response: '资料服务返回的内容暂时无法使用',

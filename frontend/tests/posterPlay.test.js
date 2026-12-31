@@ -48,7 +48,7 @@ test('季详情页集卡：中央播放键只播本集，卡片其余区域进�
     '有片源才显示中央播放键')
   assert.match(season, /class="poster-play"[\s\S]{0,300}@click\.stop="play\(e\)"/,
     '播放键必须 stop 冒泡只播放，不进详情')
-  assert.match(season, /@click="openEpisode\(e\.id\)"/, '卡片其余区域进集详情')
+  assert.match(season, /@click="openEpisode\(e\.id, \$event\)"/, '卡片其余区域记录来源并进集详情')
 })
 
 test('季集卡 hover 显形：still-wrap 与 poster-wrap 同规则（桌面端可见中央 ▶）', () => {

@@ -41,6 +41,54 @@ class OnlineCacheApiTest {
     private fun request() = OnlinePlaybackRequest(identity(1), "Show · 第1集", "show_1", scopeToken = scope,
         autoplay = true, localCache = true)
 
+    private fun taskId(n: Int) = "oc_" + "%032x".format(n)
+    private fun retrySnapshot() = cache(listOf("failed", "ready", "failed")).put("supports_batch_retry", true).also {
+        val rows = it.getJSONArray("entries")
+        for (index in 0 until rows.length()) rows.getJSONObject(index).put("id", taskId(index))
+    }
+
+    @Test fun retryOnlySubmitsCurrentFailuresAndVerifiesIndividualResults() = runBlocking {
+        MockWebServer().use { server ->
+            val client = api(server)
+            val snapshot = OnlineCacheDetail.fromJson(retrySnapshot())
+            assertEquals(listOf(taskId(0), taskId(2)), snapshot.retryIds)
+            fun result(id: Int, retried: Boolean) = JSONObject().put("id", taskId(id)).put("retried", retried)
+            server.enqueue(reply(JSONObject().put("results", JSONArray().put(result(2, false)).put(result(0, true)))))
+            assertEquals(1, client.retryFailedCache(snapshot))
+            val request = server.takeRequest()
+            assertEquals("POST", request.method)
+            assertEquals("/prefix/api/online/cache/tasks/retry", request.path)
+            assertEquals("write-token", request.getHeader("X-Api-Token"))
+            assertEquals("device-token", request.getHeader("X-Viewing-Session"))
+            assertEquals(JSONArray(snapshot.retryIds).toString(), JSONObject(request.body.readUtf8()).getJSONArray("ids").toString())
+            for (foreign in listOf(0, 1)) {
+                server.enqueue(reply(JSONObject().put("results", JSONArray().put(result(0, true)).put(result(foreign, true)))))
+                try { client.retryFailedCache(snapshot); fail("Duplicate or unrelated result") }
+                catch (e: ApiException) { assertEquals("invalid_online_response", e.code) }
+            }
+            assertEquals(3, server.requestCount)
+        }
+    }
+
+    @Test fun retryDisabledForLegacyMissingOrAmbiguousIdsAndProtectedSessions() = runBlocking {
+        val legacy = retrySnapshot().also { it.remove("supports_batch_retry") }
+        assertTrue(OnlineCacheDetail.fromJson(legacy).retryIds.isEmpty())
+        val snapshot = OnlineCacheDetail.fromJson(retrySnapshot())
+        for (id in listOf(taskId(1), taskId(2), "../invalid", "")) {
+            val row = retrySnapshot()
+            row.getJSONArray("entries").getJSONObject(0).put("id", id)
+            assertTrue(snapshot.withProgress(row.put("item_id", item)).retryIds.isEmpty())
+        }
+        MockWebServer().use { server ->
+            for (mode in listOf("children", "normal", "private")) {
+                val locked = OnlineApi(JzApi(server.url("/").toString(), viewing = ViewingSession(mode, enabled = true)))
+                try { locked.retryFailedCache(snapshot); fail("No management access") }
+                catch (e: ApiException) { assertEquals(403, e.status) }
+            }
+            assertEquals(0, server.requestCount)
+        }
+    }
+
     @Test fun libraryRequestsOnlySeriesSummariesAndReadsOlderServersOnTheSameRequest() = runBlocking {
         MockWebServer().use { server ->
             val counts = mapOf("ready" to 1, "downloading" to 1, "queued" to 1)

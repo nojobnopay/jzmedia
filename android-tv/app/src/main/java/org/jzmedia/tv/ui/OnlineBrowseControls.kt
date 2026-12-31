@@ -75,7 +75,7 @@ internal fun OnlineBrowseToolbar(section: String, searchingTitle: Boolean, sourc
 @Composable
 internal fun OnlineFilters(tree: OnlineTaxonomy, categoryId: String, year: String, source: OnlineSource,
                            searchMode: Boolean, onCategory: () -> Unit, onYear: () -> Unit,
-                           onSource: () -> Unit, focus: (String) -> Modifier) {
+                           onSource: () -> Unit, onClear: () -> Unit, focus: (String) -> Modifier) {
     val unsupported = searchMode && !source.searchFiltersSupported
     val hasCategories = source.browseSupported && !unsupported && tree.channels.isNotEmpty()
     val hasYear = source.browseSupported && !unsupported && (searchMode || source.yearFilterSupported)
@@ -87,6 +87,8 @@ internal fun OnlineFilters(tree: OnlineTaxonomy, categoryId: String, year: Strin
         }
         if (hasYear) TvAction(if (year.isBlank()) "全部年份" else "${year}年", onYear,
             focus("online:year").rowEdge(first = !hasCategories), selected = year.isNotBlank(), icon = "chevron-down")
+        if (categoryId.isNotBlank() || year.isNotBlank())
+            TvAction("清空筛选", onClear, focus("online:clear-filters"), icon = "close")
         TvAction("来源 · ${source.name}", onSource,
             focus("online:source-button").rowEdge(first = !hasCategories && !hasYear, last = true).widthIn(max = 200.dp),
             icon = "chevron-down", maxLines = 1)

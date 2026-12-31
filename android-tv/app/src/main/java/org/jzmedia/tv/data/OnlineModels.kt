@@ -9,6 +9,7 @@ private val EPISODE_ID = Regex("ep_[0-9a-f]{32}")
 private val LINE_ID = Regex("ln_[0-9a-f]{32}")
 private val CATALOG_ID = Regex("[A-Za-z0-9_-]{1,128}")
 private val ARTWORK_PATH = Regex("/api/online/catalog/artwork/(src_[0-9a-f]{32})/[0-9a-f]{32}")
+private const val MAX_LINES = 16
 private const val MAX_LINE_ENTRIES = 2000
 private const val MAX_CATALOG_ENTRIES = 8000
 internal val ONLINE_OPAQUE = Regex("[A-Za-z0-9_-]{32,128}")
@@ -227,8 +228,12 @@ data class OnlineEntry(val label: String, val identity: OnlineIdentity?, val tra
     } }
 }
 data class OnlineLine(val id: String, val label: String, val entries: List<OnlineEntry>) {
-    companion object { fun fromJson(value: JSONObject) = OnlineLine(value.string("id").also { require(LINE_ID.matches(it)) },
-        value.string("label", 512), value.list("entries", MAX_LINE_ENTRIES).map(OnlineEntry::fromJson)) }
+    companion object {
+        fun fromJson(value: JSONObject) = parse(value, MAX_LINE_ENTRIES)
+        internal fun parse(value: JSONObject, maxEntries: Int) =
+            OnlineLine(value.string("id").also { require(LINE_ID.matches(it)) },
+                value.string("label", 512), value.list("entries", maxEntries).map(OnlineEntry::fromJson))
+    }
 }
 data class OnlineAttribution(val label: String, val url: String) {
     companion object { fun fromJson(value: JSONObject) = OnlineAttribution(value.string("label", 512), value.string("url", 2048)) }
@@ -252,18 +257,44 @@ data class OnlineDetail(val source: OnlineSource, val item: OnlineCatalogItem, v
         return entries.getOrNull(index + direction.offset)?.takeIf { it.supported && it.identity != identity && it.identity?.kind == "episode"
             && it.identity.sourceId == identity.sourceId && it.identity.itemId == identity.itemId && it.identity.lineId == identity.lineId }
     }
-    companion object { fun fromJson(value: JSONObject): OnlineDetail {
-        val source = OnlineSource.fromJson(value.getJSONObject("source"))
-        val item = OnlineCatalogItem.fromJson(value.getJSONObject("item"))
-        val rawLines = value.list("lines", 16)
-        require(item.sourceId == source.id &&
-            rawLines.sumOf { it.getJSONArray("entries").length().toLong() } <= MAX_CATALOG_ENTRIES.toLong())
-        val lines = rawLines.map(OnlineLine::fromJson)
-        require(lines.flatMap { it.entries }.all { it.identity == null || it.identity.sourceId == source.id && it.identity.itemId == item.id })
-        require(lines.all { line -> line.entries.all { it.identity == null || it.identity.lineId == line.id } })
-        return OnlineDetail(source, item, value.string("description", 8192), value.string("year", 32), lines,
-            value.list("attribution", 32).map(OnlineAttribution::fromJson), value.artwork(source.id, item.id), OnlineMetrics.fromJson(value))
-    } }
+    companion object {
+        fun fromJson(value: JSONObject): OnlineDetail = parse(value, null)
+        internal fun fromCacheJson(value: JSONObject, entries: JSONArray): OnlineDetail = parse(value, entries)
+
+        private fun parse(value: JSONObject, tasks: JSONArray?): OnlineDetail {
+            val source = OnlineSource.fromJson(value.getJSONObject("source"))
+            val item = OnlineCatalogItem.fromJson(value.getJSONObject("item"))
+            val extra = tasks?.length() ?: 0
+            require(item.sourceId == source.id && extra <= MAX_CATALOG_ENTRIES)
+            val rawLines = value.list("lines", MAX_LINES + extra)
+            val total = rawLines.sumOf { it.getJSONArray("entries").length().toLong() }
+            require(total <= MAX_CATALOG_ENTRIES + extra)
+            val lines = rawLines.map { OnlineLine.parse(it, MAX_LINE_ENTRIES + extra) }
+            require(lines.all { line -> line.entries.all { entry ->
+                val id = entry.identity
+                id == null || id.sourceId == source.id && id.itemId == item.id && id.lineId == line.id
+            } })
+            if (tasks != null && (lines.size > MAX_LINES || total > MAX_CATALOG_ENTRIES ||
+                    lines.any { it.entries.size > MAX_LINE_ENTRIES })) {
+                // A merged snapshot can retain older episodes or whole lines. Each exact
+                // task identity can account for at most one entry beyond the live limits.
+                val retained = (0 until extra).mapTo(mutableSetOf()) {
+                    OnlineIdentity.fromJson(tasks.getJSONObject(it).getJSONObject("identity"))
+                }
+                var catalogLines = 0
+                var catalogEntries = 0
+                for (line in lines) {
+                    val count = line.entries.count { it.identity == null || !retained.remove(it.identity) }
+                    require(count <= MAX_LINE_ENTRIES)
+                    if (count > 0 || line.entries.isEmpty()) catalogLines++
+                    catalogEntries += count
+                }
+                require(catalogLines <= MAX_LINES && catalogEntries <= MAX_CATALOG_ENTRIES)
+            }
+            return OnlineDetail(source, item, value.string("description", 8192), value.string("year", 32), lines,
+                value.list("attribution", 32).map(OnlineAttribution::fromJson), value.artwork(source.id, item.id), OnlineMetrics.fromJson(value))
+        }
+    }
 }
 
 private val ALTERNATIVE_TOKEN = Regex("[A-Za-z0-9_-]{12,128}")

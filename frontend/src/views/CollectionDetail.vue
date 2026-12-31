@@ -1,11 +1,13 @@
 <template>
   <EmptyState v-if="!c" :state="loadErr ? 'error' : 'loading'"
     :title="loadErr ? '合集加载失败' : '正在加载合集'" :text="loadErr || '请稍候…'" :retry="!!loadErr" @retry="load">
-    <router-link v-if="loadErr" to="/collections">返回合集列表</router-link>
+    <router-link v-if="loadErr" :to="browseOrigin(route.path) || '/collections'"
+      @click.capture="followBrowseBack($event, router, route.path)">返回合集列表</router-link>
   </EmptyState>
   <div v-else class="page media-detail collection-detail">
     <header class="collection-heading">
-      <router-link to="/collections" class="back-link"><AppIcon name="back" :size="18" />合集</router-link>
+      <router-link :to="browseOrigin(route.path) || '/collections'" class="back-link"
+        @click.capture="followBrowseBack($event, router, route.path)"><AppIcon name="back" :size="18" />合集</router-link>
       <ActionMenu v-if="!isChildren" label="管理合集">
         <JzButton @click="toggleEdit" type="button" variant="ghost" icon="edit">{{ editing ? '结束编辑' : '编辑合集与成员' }}</JzButton>
         <JzButton @click="openDelete" :disabled="busy" type="button" variant="ghost" icon="delete">删除合集</JzButton>
@@ -24,7 +26,8 @@
     </div>
     <div class="grid">
       <div v-for="m in c.members" :key="m.id" class="card">
-        <router-link class="collection-member" :to="'/m/' + m.id">
+        <router-link class="collection-member" :data-browse-id="m.id" :to="browseTarget('/m/' + m.id)"
+          @click.capture="rememberBrowseLink($event, '/m/' + m.id)">
           <div class="poster-wrap"><img v-if="m.poster_path" :src="posterUrl(m.poster_path)" loading="lazy" alt="" />
             <ArtworkPlaceholder v-else class="no-poster" kind="poster" :label="m.title" /></div>
           <div class="t">{{ m.title }} <span v-if="m.year">({{ m.year }})</span><span v-if="m.version_count > 1"> · {{ m.version_count }} 个版本</span></div>
@@ -56,9 +59,10 @@ import ActionMenu from '../components/ActionMenu.vue'
 import MediaOverview from '../components/MediaOverview.vue'
 import JzButton from '../components/JzButton.vue'
 import JzDialog from '../components/JzDialog.vue'
-import { ref, onMounted, onUnmounted, watch } from 'vue'
+import { nextTick, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, posterUrl } from '../api.js'
+import { browseOrigin, browseSnapshot, browseTarget, followBrowseBack, rememberBrowseLink, restoreBrowsePosition } from '../browseHistory.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -76,6 +80,7 @@ async function load() {
   const seq = ++loadSeq
   const id = route.params.id
   if (c.value && String(c.value.id) !== String(id)) c.value = null
+  const snapshot = !c.value && browseSnapshot()
   loadErr.value = ''
   try {
     const data = await api('/api/collections/' + id)
@@ -85,6 +90,11 @@ async function load() {
   } catch (e) {
     if (seq !== loadSeq) return
     loadErr.value = e && /404/.test(String(e.message)) ? '合集不存在或已删除' : ('加载失败：' + e.message)
+    return
+  }
+  if (snapshot) {
+    await nextTick()
+    if (seq === loadSeq && browseSnapshot() === snapshot) restoreBrowsePosition(snapshot)
   }
 }
 function toggleEdit() {
@@ -121,12 +131,15 @@ function openDelete() {
 }
 async function removeCol() {
   if (busy.value) return
+  const seq = loadSeq
   busy.value = true
   deleteError.value = ''
   try {
     await api('/api/collections/' + route.params.id, { method: 'DELETE' })
+    if (seq !== loadSeq) return
     armDel.value = false
-    await router.push('/collections')
+    if (browseOrigin(route.path)) router.back()
+    else await router.push('/collections')
   } catch (e) {
     deleteError.value = '删除失败：' + e.message
   } finally {

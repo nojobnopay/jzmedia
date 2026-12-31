@@ -2,14 +2,16 @@
   <div ref="frame" class="assistant-launcher-frame" :class="{ 'assistant-launcher-raised': raised }"
     @click.stop @pointerdown.stop @dblclick.stop>
     <div v-if="open && modal" class="assistant-chat-backdrop" aria-hidden="true" @click.self="!busy && emit('toggle')"></div>
-    <JzButton ref="button" class="assistant-launcher" variant="ghost" icon-only
-      :data-motion="phase" :data-paused="pageHidden || undefined" :style="style" :aria-label="label" :aria-expanded="open"
-      :aria-controls="open ? panelId : undefined" aria-describedby="assistant-position-help"
-      :title="open ? '收起小映' : label" :disabled="busy"
-      @pointerdown="start" @pointermove="move" @pointerup="finish" @pointercancel="cancel" @lostpointercapture="cancel"
-      @keydown="positionKey" @click="activate">
-      <SettingsAssistantProjector :phase="phase" :paused="pageHidden" :style="{ '--projector-lean': lean + 'deg' }" />
-    </JzButton>
+    <Teleport to="#phone-nav-assistant" :disabled="!inNav">
+      <JzButton ref="button" class="assistant-launcher" :class="{ 'assistant-launcher--nav': inNav }" variant="ghost" icon-only
+        :data-motion="phase" :data-paused="pageHidden || undefined" :style="inNav ? undefined : style" :aria-label="label" :aria-expanded="open"
+        :aria-controls="open ? panelId : undefined" :aria-describedby="inNav ? undefined : 'assistant-position-help'"
+        :title="open ? '收起小映' : label" :disabled="busy"
+        @pointerdown="start" @pointermove="move" @pointerup="finish" @pointercancel="cancel" @lostpointercapture="cancel"
+        @keydown="positionKey" @click="activate">
+        <SettingsAssistantProjector :phase="phase" :paused="pageHidden" :style="{ '--projector-lean': lean + 'deg' }" />
+      </JzButton>
+    </Teleport>
     <div v-if="placement" class="assistant-chat-window" :data-edge="placement.edge" :style="windowStyle">
       <slot v-if="open" />
       <p v-else class="assistant-tip-bubble assistant-glass" role="status">{{ tip }}</p>
@@ -26,7 +28,7 @@ import { placeAssistant } from '../settingsAssistantPlacement.js'
 
 const props = defineProps({ open: Boolean, modal: Boolean, motion: { type: String, default: 'idle' }, busy: Boolean, section: String,
   label: { type: String, default: '问设置助手' }, panelId: { type: String, default: 'settings-assistant-panel' },
-  browse: Boolean, raised: Boolean, tip: String })
+  browse: Boolean, raised: Boolean, inNav: Boolean, tip: String })
 const emit = defineEmits(['toggle', 'position'])
 const key = 'jz.settings-assistant.position'
 function loadPosition() {
@@ -103,8 +105,13 @@ function measure() {
   const bottom = Math.max(area.top, Math.min(area.bottom, viewBottom - 8) - size)
   const top = Math.min(bottom, Math.max(area.top, vy + 8, (nav?.bottom || 0) + 8, (header?.bottom || 0) + 8))
   bounds = { left, right, top, bottom, size }
+  if (props.inNav) {
+    const rect = el.getBoundingClientRect()
+    point.value = rect.bottom > vy && rect.top < viewBottom ? { x: rect.x, y: rect.y } : null
+    return
+  }
   const selectors = props.browse
-    ? '.back-to-top, .floatbar, .browse-heading, .browse-toolbar, .wall-sort, .online-search, .collection-search'
+    ? '.back-to-top, .floatbar, .online-cache-manage, .online-episode-picker, .online-line-options, .online-pagination, .season-list-views, .browse-heading, .browse-toolbar, .wall-sort, .online-search, .collection-search'
     : '.back-to-top, .settings-form-actions, #sec-files .fs-selection-summary, #sec-files .fs-toolbar'
   obstacles = props.raised ? [] : [...document.querySelectorAll(selectors)].map(node => node.getBoundingClientRect())
     .filter(box => box.width && box.height && box.bottom > top && box.top < bottom + size)
@@ -115,7 +122,7 @@ function schedule() {
   if (!animation) animation = window.requestAnimationFrame(measure)
 }
 function start(event) {
-  if (event.button !== 0 || !event.isPrimary || props.busy) return
+  if (props.inNav || event.button !== 0 || !event.isPrimary || props.busy) return
   measure()
   if (!bounds) return
   stopSettling()
@@ -184,7 +191,7 @@ function moveToCorner(corner) {
   park()
 }
 function positionKey(event) {
-  if (event.altKey || event.metaKey || event.ctrlKey || !bounds) return
+  if (props.inNav || event.altKey || event.metaKey || event.ctrlKey || !bounds) return
   const { side, height } = saved.value
   const step = 40 / Math.max(40, bounds.bottom - bounds.top)
   switch (event.key) {
@@ -216,11 +223,17 @@ onMounted(() => {
   // File selections and form drafts can change sticky actions without scrolling.
   observer = new window.MutationObserver(schedule)
   const content = document.getElementById('main-content')
+  // The jump button is a sibling of the main region and can move above a toolbar.
+  const app = document.getElementById('app')
+  if (app) observer.observe(app, { childList: true })
   if (content) observer.observe(content, { subtree: true, childList: true, attributes: true,
     attributeFilter: ['class', 'hidden', 'open', 'style'] })
   measure()
 })
-watch(() => [props.section, props.open, props.modal, props.browse, props.raised], () => { if (bounds) schedule() }, { flush: 'post' })
+watch(() => [props.section, props.open, props.modal, props.browse, props.raised, props.inNav], () => {
+  if (props.inNav && gesture) releaseGesture(false)
+  if (bounds) measure()
+}, { flush: 'post' })
 onBeforeUnmount(() => {
   stopSettling()
   ownerDocument?.removeEventListener('visibilitychange', syncVisibility)
@@ -271,4 +284,8 @@ onBeforeUnmount(() => {
 .assistant-launcher :deep(.projector-character) { width: 100%; height: 100%; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 32%)); }
 .launcher-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 700px) { .assistant-launcher.jz-button { width: 48px; height: 48px; } }
+.assistant-launcher.jz-button.assistant-launcher--nav {
+  position: static; width: var(--jz-touch-target); height: var(--jz-touch-target);
+  padding: 4px; touch-action: manipulation;
+}
 </style>

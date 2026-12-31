@@ -150,7 +150,7 @@ async function checkTaskIcon(button, name) {
     resolveIcon(name).map(path => path.d))
 }
 async function startManaging(dialog, select) {
-  await select(dialog.getByRole('button', { name: '管理', exact: true }))
+  await select(dialog.getByRole('button', { name: '多选', exact: true }))
   await dialog.locator('button[data-online-cache-entry][aria-pressed="false"]').first().waitFor()
   assert.equal(await dialog.locator('[data-online-cache-play]').count(), 0)
   assert.equal(await dialog.getByRole('button', { name: /删除所选/, disabled: false }).count(), 0)
@@ -303,7 +303,7 @@ async function checkMovieCache(base, width) {
     await select(line)
     assert.equal(await line.getAttribute('aria-pressed'), 'true')
     assert.ok(await management.getByRole('button', { name: /删除所选.*1.*项/ }).isEnabled())
-    await select(management.getByRole('button', { name: '取消管理', exact: true }))
+    await select(management.getByRole('button', { name: '退出多选', exact: true }))
     assert.equal(await line.getAttribute('aria-pressed'), null)
     assert.equal(requests.some(row => row.key === '/api/online/sessions' || row.key.endsWith('/delete')), false)
     await closeManagement(card, phone)
@@ -389,6 +389,7 @@ async function checkPosterMark(poster, state) {
 async function checkBulkCache(base, width) {
   reset()
   extraItems = makeBulkItems()
+  entries[0].in_use = true
   const phone = width < 700
   const context = await browser.newContext({ viewport: { width, height: 900 }, isMobile: phone, hasTouch: phone, reducedMotion: 'reduce' })
   const page = await context.newPage()
@@ -450,7 +451,25 @@ async function checkBulkCache(base, width) {
     assert.equal(await main.locator('[data-online-cache-detail] img').evaluate(image => image.naturalWidth), 600)
     const longTitle = extraItems[3]
     await itemCard(page, longTitle.item_id).getByRole('heading', { name: longTitle.title, exact: true }).waitFor()
-    if (phone) await checkPhoneTargets(page.locator('[data-online-cache-view]'))
+    if (phone) {
+      await checkPhoneTargets(page.locator('[data-online-cache-view]'))
+      await page.locator('#phone-nav-assistant button').waitFor({ state: 'attached' })
+    }
+    const widths = width === 390 ? [375, 430, width] : [width]
+    for (const viewportWidth of widths) {
+      await page.setViewportSize({ width: viewportWidth, height: 900 })
+      const hit = await items.evaluateAll(async cards => {
+        const columns = cards.filter(card => card.offsetTop === cards[0].offsetTop).length
+        const button = cards[columns * 6 - 1].querySelector('[data-online-cache-toggle]')
+        const rect = button.getBoundingClientRect()
+        window.scrollBy({ top: rect.top + rect.height / 2 - (innerHeight - 36), behavior: 'instant' })
+        for (let frame = 0; frame < 4; frame++) await new Promise(resolve => requestAnimationFrame(resolve))
+        const { x, y, width, height } = button.getBoundingClientRect()
+        return button.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+      })
+      assert.ok(hit, 'Rightmost management button is reachable near the lower edge at ' + viewportWidth + 'px')
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+    }
 
     // Simulate HLS with no byte total. Only a background list refresh may advance the card.
     const polled = page.waitForResponse(listResponse)
@@ -467,7 +486,7 @@ async function checkBulkCache(base, width) {
     assert.equal(await marks.count(), BULK_ITEMS + 1)
     assert.equal(await page.locator('[data-online-cache-play]').count(), 0)
     await checkPosterMark(poster, 'false')
-    await select(poster)
+    await select(main.locator('.card-title'))
     await checkPosterMark(poster, 'true')
     const selection = await openManagement(main, phone)
     await select(taskButton(selection, 'cache_1'))
@@ -482,9 +501,22 @@ async function checkBulkCache(base, width) {
     await checkPosterMark(poster, 'true')
     assert.equal(await page.locator('[data-online-cache-detail][aria-pressed="true"]').count(), 2)
     await screenshot(page, 'cache-batch', width)
+    const batchBar = page.locator('[data-online-cache-batch]')
+    assert.match(await batchBar.innerText(), /已选 2 部.*6 项/)
+    assert.equal(await items.locator('.online-cache-badge.is-failed').count(), 3)
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await page.waitForTimeout(250)
+    const barRect = await batchBar.boundingBox()
+    assert.ok(barRect.y > 0 && barRect.y + barRect.height <= 901, 'Batch actions stay in the viewport at the last card')
+    await screenshot(page, 'cache-batch-end', width)
+    await select(batchBar.locator('summary'))
     await select(page.getByRole('button', { name: '删除所选 6 项', exact: true }))
     const deleting = page.getByRole('dialog', { name: '删除本地缓存' })
     assert.match(await deleting.innerText(), /共 6 项，占用 105.0 MiB/)
+    assert.match(await deleting.innerText(), /有播放会话的缓存（1 项）/)
+    assert.match(await deleting.innerText(), /将停止正在下载的任务（1 项）/)
+    assert.equal(await deleting.locator('[data-online-cache-delete-work]').count(), 2)
+    await screenshot(page, 'cache-confirm-scope', width)
     await select(deleting.getByRole('button', { name: '保留缓存' }))
     assert.equal(await poster.getAttribute('aria-pressed'), 'true')
     assert.equal(await movie.getAttribute('aria-pressed'), 'true')
@@ -495,6 +527,12 @@ async function checkBulkCache(base, width) {
     await checkPosterMark(singlePoster, 'false')
     assert.equal(requests.some(row => row.key === '/api/online/sessions' || row.key.startsWith('/api/online/cache/items/')), false,
       'Poster and circle clicks only change the selection')
+    await select(batchBar.locator('summary'))
+    await select(batchBar.getByRole('button', { name: '只选失败项', exact: true }))
+    assert.match(await batchBar.innerText(), /已选 3 部.*5 项/)
+    await select(batchBar.locator('summary'))
+    await select(batchBar.getByRole('button', { name: '全选所有作品', exact: true }))
+    assert.match(await batchBar.innerText(), /已选 65 部.*5079 项/)
     await select(page.getByRole('button', { name: '取消选择', exact: true }))
     assert.equal(await page.locator('[data-online-cache-detail][aria-pressed]').count(), 0)
     assert.equal(await marks.count(), 0)
@@ -596,7 +634,7 @@ async function checkBulkCache(base, width) {
     for (const number of [1, 2]) assert.equal(await episode(number).getAttribute('aria-pressed'), 'true')
     await jumpTo(1999)
     await screenshot(page, 'cache-2000-selected', width)
-    await select(dialog.getByRole('button', { name: '取消管理', exact: true }))
+    await select(dialog.getByRole('button', { name: '退出多选', exact: true }))
     await checkPage(1999)
     assert.equal(await dialog.locator('button[data-online-cache-entry][aria-pressed]').count(), 0)
     assert.equal(requests.some(row => row.method === 'POST' && (row.key.startsWith('/api/online/cache/') || row.key === '/api/online/sessions')), false,
@@ -678,6 +716,189 @@ async function checkBulkCache(base, width) {
     console.log(`PASS cache list ${width}px: ${BULK_ITEMS + 1} groups, ${metrics.columns} columns, ${metrics.fully_visible_cards} full cards, no initial episode rows, cached reopening`)
   } finally { reopenGate.resolve(); await context.close() }
 }
+async function checkEpisodePicker(page, width, select) {
+  const picker = page.locator('[data-online-episodes]')
+  const create = page.locator('[data-online-cache-create]')
+  const dialog = page.getByRole('dialog', { name: '缓存到本地' })
+  const option = n => dialog.locator(`[data-online-cache-select="${n - 1}"]`)
+  function pager(container) {
+    const nav = container.locator('.online-episode-pager')
+    return {
+      previous: nav.getByRole('button', { name: '上一页', exact: true }),
+      next: nav.getByRole('button', { name: '下一页', exact: true }),
+      range: nav.locator('select'),
+    }
+  }
+  const view = pager(picker), cache = pager(dialog)
+  const first = () => picker.locator('[data-online-entry]').first().getAttribute('data-online-entry')
+  await view.next.waitFor()
+  assert.ok(await view.previous.isDisabled())
+  await select(view.next)
+  assert.equal(await first(), '第51集')
+  await select(view.next)
+  assert.ok(await view.next.isDisabled())
+  assert.equal(await first(), '第101集')
+  await select(view.previous)
+  assert.equal(await view.range.inputValue(), '1')
+  const jump = picker.locator('[data-online-entry-jump]')
+  await jump.fill('122')
+  await jump.press('Enter')
+  assert.equal(await view.range.inputValue(), '2')
+  assert.equal(await picker.locator('[data-located]').getAttribute('data-online-entry'), '第122集')
+  await jump.fill('999')
+  await select(picker.locator('[data-online-entry-go]'))
+  await picker.getByText('未找到该集').waitFor()
+  assert.equal(await view.range.inputValue(), '2')
+  await picker.locator('[data-online-entry-order]').selectOption('desc')
+  assert.ok(await view.previous.isDisabled())
+  assert.equal(await first(), '第123集')
+  await select(view.next)
+  assert.equal(await first(), '第100集')
+  await picker.locator('[data-online-entry="第51集"]').scrollIntoViewIfNeeded()
+  await select(view.next)
+  await select(view.previous)
+  assert.equal(await first(), '第100集')
+  assert.ok(await picker.locator('[data-online-entry]').first().evaluate(button =>
+    button.getBoundingClientRect().top >= document.querySelector('.online-episode-pager').getBoundingClientRect().bottom - 1))
+  if (width < 700) await checkPhoneTargets(picker)
+  await picker.evaluate(node => node.scrollIntoView({ block: 'start', behavior: 'instant' }))
+  await screenshot(page, 'episode-pages', width)
+
+  await select(create)
+  await dialog.waitFor()
+  assert.ok(await dialog.evaluate(node => node.contains(document.activeElement)))
+  assert.equal(await cache.range.inputValue(), '1')
+  assert.equal(await dialog.locator('[data-online-cache-select]').first().getAttribute('data-online-cache-select'), '99')
+  await select(cache.next)
+  assert.ok(await cache.next.isDisabled())
+  assert.equal(await cache.range.inputValue(), '0')
+  await select(cache.previous)
+  await select(cache.previous)
+  assert.ok(await cache.previous.isDisabled())
+  await option(122).check()
+  await select(cache.next)
+  await select(dialog.getByRole('button', { name: '全选本页' }))
+  // 51–54 already have tasks, and 55 is unsupported. The other page's 122 stays selected.
+  for (const n of [51, 52, 53, 54, 55]) assert.ok(await option(n).isDisabled() && !await option(n).isChecked())
+  assert.equal(await dialog.locator('[data-online-cache-select]:checked').count(), 45)
+  assert.match(await dialog.locator('[data-online-cache-submit]').innerText(), /46/)
+  if (width < 700) await checkPhoneTargets(dialog)
+  assert.ok(await dialog.locator('.jz-dialog-body').evaluate(node => node.scrollWidth <= node.clientWidth + 1))
+  await screenshot(page, 'episode-selection', width)
+  await select(dialog.getByRole('button', { name: '取消本页' }))
+  assert.equal(await dialog.locator('[data-online-cache-select]:checked').count(), 0)
+  await select(cache.previous)
+  assert.ok(await option(122).isChecked())
+  await option(101).scrollIntoViewIfNeeded()
+  await select(cache.next)
+  assert.ok(await option(100).evaluate(input => input.getBoundingClientRect().top >=
+    document.querySelector('[data-online-cache-dialog] .online-episode-pager').getBoundingClientRect().bottom - 1))
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  if (width > 700) assert.ok(await create.evaluate(node => document.activeElement === node))
+  assert.equal(await first(), '第100集')
+  assert.equal(requests.some(row => row.method === 'POST' && row.key.startsWith('/api/online/cache/')), false)
+  await select(create)
+  await select(dialog.getByRole('button', { name: '全选本页' }))
+  await select(cache.previous)
+  await option(122).check()
+  await select(dialog.locator('[data-online-cache-submit]'))
+  await dialog.waitFor({ state: 'hidden' })
+  const expected = [...Array.from({ length: 45 }, (_, i) => identity(i + 56).episode_id), identity(122).episode_id]
+  const writes = requests.filter(row => row.key === '/api/online/cache/tasks')
+  assert.equal(writes.length, 1)
+  assert.deepEqual(writes[0].body.episode_ids.toSorted(), expected)
+}
+
+async function checkRetryScopes(base, width) {
+  reset()
+  const phone = width < 700, select = control => phone ? control.tap() : control.click()
+  const context = await browser.newContext({ viewport: { width, height: 900 }, isMobile: phone, hasTouch: phone, reducedMotion: 'reduce' })
+  const page = await context.newPage(), gate = Promise.withResolvers(), writes = []
+  const alternate = { ...entry(1, 'failed', ITEM, 'cache_alt'), line_label: '备用线路',
+    identity: { ...identity(124), line_id: 'ln_' + '4'.repeat(32) } }
+  entries.push(entry(51, 'ready'), entry(52, 'queued'), entry(53, 'paused'), entry(54, 'failed'), entry(123, 'failed'), alternate)
+  const snapshot = structuredClone(detail)
+  snapshot.lines[0].entries[54] = { label: '第55集', supported: false, reason: 'unsupported_transport', identity: null }
+  snapshot.lines.push({ id: alternate.identity.line_id, label: alternate.line_label,
+    entries: [{ label: alternate.label, supported: true, transport: 'mp4', identity: alternate.identity }] })
+  extraItems = [[123, [2, 123]], [4, [3, 4]], [3, [3]]].map(([length, failed], i) => {
+    const id = 'itm_' + String(i + 3).repeat(32), asset = artwork['show-' + (i + 1)]
+    const rows = Array.from({ length }, (_, n) => entry(n + 1, failed.includes(n + 1) ? 'failed' : 'ready', id, `show_${i}_${n + 1}`))
+    return cacheItem(id, asset.title, rows, 'retry-' + i, poster(id, asset))
+  })
+  const retryPath = '/api/online/cache/tasks/retry'
+  const retryButton = (container, scope) => container.locator(`[data-online-cache-retry="${scope}"]`)
+  const wall = page.locator('[data-online-cache-view]')
+  const [long, mixed] = extraItems.map(item => itemCard(page, item.item_id))
+  try {
+    page.setDefaultTimeout(12000)
+    page.on('pageerror', error => report.errors.push(String(error)))
+    page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()) })
+    await context.route('**/*', async route => {
+      const url = new URL(route.request().url())
+      if (url.origin !== base) { report.unexpected.push(url.href); return route.abort() }
+      if (url.pathname === '/api/online/cache/items/' + ITEM)
+        return route.fulfill({ json: { enabled: true, detail: snapshot, external_id: 'fixture-show', entries } })
+      if (url.pathname !== retryPath) return route.continue()
+      const { ids } = route.request().postDataJSON()
+      writes.push(ids.toSorted())
+      await gate.promise
+      const tasks = entries.concat(...extraItems.map(item => item.entries))
+      const results = ids.map(id => {
+        const task = tasks.find(row => row.task_id === id)
+        if (task?.state !== 'failed') return { id, retried: false, error_code: 'online_cache_action_unavailable' }
+        if (id === 'cache_123' && writes.length === 1) return { id, retried: false, error_code: 'online_cache_storage_unavailable' }
+        Object.assign(task, { state: 'queued', error_code: '' })
+        return { id, retried: true, error_code: '' }
+      })
+      return route.fulfill({ json: { results } })
+    })
+    await page.goto(base + '/online?view=cache')
+    await select(itemCard(page, ITEM).locator('.card-title'))
+    await checkEpisodePicker(page, width, select)
+    const line = retryButton(page, 'line')
+    const sent = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === retryPath)
+    await select(line)
+    await sent
+    assert.ok(await line.isDisabled())
+    gate.resolve()
+    await page.locator('[data-online-retry-result]:visible').filter({ hasText: '缓存目录不可用' }).waitFor()
+    await page.locator('[data-online-entry="第54集"] [data-online-entry-cache="queued"]').waitFor()
+    assert.deepEqual(writes, [['cache_123', 'cache_3', 'cache_54']])
+    await select(page.getByRole('button', { name: '返回本地缓存', exact: true }))
+    await itemCard(page, ITEM).locator('[data-online-cache-summary]').filter({ hasText: '2 集缓存失败' }).waitFor()
+    const manager = await openManagement(long, phone)
+    assert.ok((await checkEpisodePage(manager, 'show_0_1', 123)).pages > 1)
+    await select(retryButton(manager, 'item'))
+    await manager.locator('[data-online-cache-entry="show_0_2"][data-online-cache-state="queued"]').waitFor()
+    await closeManagement(long, phone)
+    await openManagement(mixed, phone)
+    await startManaging(manager, select)
+    await select(taskButton(manager, 'show_1_1'))
+    await select(taskButton(manager, 'show_1_3'))
+    if (phone) await checkPhoneTargets(manager)
+    await screenshot(page, 'retry-selected', width)
+    await select(retryButton(manager, 'selected'))
+    await manager.locator('[data-online-cache-entry="show_1_3"][data-online-cache-state="queued"]').waitFor()
+    await closeManagement(mixed, phone)
+    await select(wall.getByRole('button', { name: '批量选择', exact: true }))
+    await select(mixed.locator('[data-online-cache-detail]'))
+    await select(retryButton(wall, 'selected'))
+    await mixed.locator('[data-online-cache-summary]').filter({ hasText: '2 集等待缓存' }).waitFor()
+    const cancel = wall.getByRole('button', { name: '取消选择', exact: true })
+    if (await cancel.isVisible()) await select(cancel)
+    await screenshot(page, 'retry-all', width)
+    await select(retryButton(wall, 'all'))
+    await wall.locator('[data-online-cache-summary]').filter({ hasText: '缓存失败' }).first().waitFor({ state: 'hidden' })
+    assert.deepEqual(writes.slice(1), [['show_0_123', 'show_0_2'], ['show_1_3'], ['show_1_4'], ['cache_123', 'cache_alt', 'show_2_3']])
+    assert.deepEqual(entries.slice(0, 4).map(row => row.state), ['ready', 'paused', 'queued', 'downloading'])
+    assert.equal(requests.some(row => row.key === '/api/online/sessions' || row.key.endsWith('/actions') || row.key.endsWith('/delete')), false)
+    report.checks.push({ case: 'episode-selection-and-retry', width, reverse_order: true, page_selection: 46, partial_failure: true, retry_batches: writes })
+    console.log(`PASS episode selection and retry ${width}px: ordered pages, page selection, current line, title, selected and all failures`)
+  } finally { gate.resolve(); await context.close() }
+}
+
 async function command(executable, args) {
   const child = spawn(executable, args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
   let stdout = '', stderr = ''
@@ -774,6 +995,7 @@ try {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${server.address().port}`
   browser = await chromium.launch({ headless: true })
+  for (const width of [1440, 390, 320]) await checkRetryScopes(base, width)
   for (const width of [1440, 390, 320]) await checkBulkCache(base, width)
   for (const width of [1440, 390, 320]) await checkMovieCache(base, width)
   for (const width of [1440, 390]) {
@@ -842,7 +1064,7 @@ try {
     assert.ok(await management.getByRole('button', { name: /删除所选.*3.*集/ }).isEnabled())
     if (phone) await checkPhoneTargets(management)
     await screenshot(page, 'cache-tasks-selected', width)
-    await select(management.getByRole('button', { name: '取消管理', exact: true }))
+    await select(management.getByRole('button', { name: '退出多选', exact: true }))
     assert.equal(await management.locator('[data-online-cache-entry][aria-pressed]').count(), 0)
     assert.equal(requests.some(row => row.method === 'POST' && (row.key.startsWith('/api/online/cache/') || row.key === '/api/online/sessions')), false)
     await select(active)
@@ -890,7 +1112,7 @@ try {
     await openManagement(card, phone)
     assert.equal(await management.locator('[data-online-cache-play="cache_1"]').isDisabled(), true)
     await startManaging(management, select)
-    await select(management.getByRole('button', { name: '全选', exact: true }))
+    await select(management.getByRole('button', { name: '全选本剧', exact: true }))
     assert.equal(await management.locator('[data-online-cache-entry][aria-pressed="true"]').count(), 6)
     const deleteSelected = management.getByRole('button', { name: /删除所选.*6.*集/ })
     await select(deleteSelected)

@@ -4,11 +4,12 @@
       <div class="collections-heading"><h1>合集</h1><span v-if="!loading && !loadError">{{ loadedQuery ? '找到 ' : '' }}{{ items.length }} 个合集</span></div>
       <JzButton v-if="!isChildren" :disabled="creating" icon="plus" :aria-expanded="createOpen" aria-controls="collection-create" @click="createOpen = !createOpen">新建合集</JzButton>
     </header>
-    <form class="bar collection-search" role="search" aria-label="搜索合集" @submit.prevent="load"><input ref="searchInput" v-model="q" aria-label="搜索合集" placeholder="搜合集名" /><JzButton type="submit" icon="search">搜索</JzButton></form>
+    <form class="bar collection-search" role="search" aria-label="搜索合集" @submit.prevent="load(q.trim())"><input ref="searchInput" v-model="q" aria-label="搜索合集" placeholder="搜合集名" /><JzButton type="submit" icon="search">搜索</JzButton></form>
+    <p v-if="!loading && !loadError && loadedQuery && q.trim() !== loadedQuery" class="jz-dim" role="status">当前搜索「{{ loadedQuery }}」</p>
     <form v-show="createOpen" id="collection-create" class="bar collection-create" @submit.prevent="create"><input ref="nameInput" v-model="name" :disabled="creating" aria-label="新合集名称" placeholder="新建合集名，如 周星驰合集" /><JzButton :disabled="!name.trim()" :loading="creating" type="submit" icon="plus">创建</JzButton><JzButton :disabled="creating" type="button" @click="createOpen = false">取消</JzButton></form>
     <p v-if="msg" role="status">{{ msg }}</p>
     <EmptyState v-if="loading" state="loading" title="正在加载合集" text="请稍候…" />
-    <EmptyState v-else-if="loadError" state="error" title="合集加载失败" :text="loadError" retry @retry="load" />
+    <EmptyState v-else-if="loadError" state="error" title="合集加载失败" :text="loadError" retry @retry="load()" />
     <EmptyState v-else-if="!items.length" :state="loadedQuery ? 'no-results' : 'empty'"
       :title="loadedQuery ? '没有符合条件的合集' : '还没有合集'"
       :text="loadedQuery ? '试试其他合集名，或清除搜索条件。' : isChildren ? '当前儿童模式下没有可见的合集。' : viewing.mode === 'private' ? '隐私模式下还没有包含可见影片的合集。' : '创建一个合集，或在海报墙多选影片后加入合集。'">
@@ -16,7 +17,8 @@
       <JzButton icon="plus" v-else-if="!isChildren" variant="primary" @click="createOpen = true">新建合集</JzButton>
     </EmptyState>
     <div v-else class="grid poster-wall collections-grid" @keydown="movePosterFocus">
-      <router-link v-for="c in items" :key="c.id" class="card collection-card" :to="'/c/' + c.id">
+      <router-link v-for="c in items" :key="c.id" class="card collection-card" :data-browse-id="c.id"
+        :to="browseTarget('/c/' + c.id)" @click.capture="rememberList($event, c.id)">
         <div class="poster-wrap"><img v-if="c.cover" :src="posterUrl(c.cover)" loading="lazy" alt="" /><ArtworkPlaceholder v-else class="cover-empty" kind="collection" :label="c.name" /></div>
         <div class="collection-card-body"><h2>{{ c.name }}</h2><span>{{ c.member_count }} 部影片</span></div>
       </router-link>
@@ -27,7 +29,10 @@
       <section v-if="topups.length"><h3>可补齐</h3><div class="grid collection-action-grid">
         <div v-for="t in topups" :key="t.collection_id" class="card tp-card">
           <div class="t">《{{ t.name }}》有 {{ t.new_count }} 部新片</div><div class="t sub">{{ t.new_members.map(m => m.title).join(' / ') }}</div>
-          <div class="bar"><JzButton @click="topUp(t)" :disabled="topping" :loading="topping && toppingCollection === t.collection_id" type="button">补齐合集</JzButton><router-link :to="'/c/' + t.collection_id">查看合集</router-link></div>
+          <div class="bar"><JzButton @click="topUp(t)" :disabled="topping" :loading="topping && toppingCollection === t.collection_id" type="button">补齐合集</JzButton>
+            <router-link :data-browse-focus="'topup-' + t.collection_id" :to="browseTarget('/c/' + t.collection_id)"
+              @click.capture="rememberList($event, t.collection_id)">查看合集</router-link>
+          </div>
         </div>
       </div></section>
       <section v-if="suggest.length"><div class="bar"><h3>推荐合集</h3><JzButton @click="acceptAll" :disabled="accepting" :loading="accepting && acceptingSeries === null" type="button">全部接受（{{ suggest.length }}）</JzButton></div>
@@ -60,6 +65,7 @@ import JzButton from '../components/JzButton.vue'
 import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import { api, posterUrl } from '../api.js'
 import { movePosterFocus } from '../posterFocus.js'
+import { browseSnapshot, browseTarget, rememberBrowseLink, restoreBrowsePosition } from '../browseHistory.js'
 import { currentMediaId, mediaParam, loadLibs, onLibChange } from '../libraries.js'
 import { usePolling } from '../usePolling.js'
 
@@ -75,6 +81,7 @@ const items = ref([])
 const loading = ref(true)
 const loadError = ref('')
 const loadedQuery = ref('')
+let requestedQuery = ''
 let loadSeq = 0
 let disposed = false
 const msg = ref('')
@@ -364,9 +371,12 @@ async function topUp(t) {
   }
 }
 
-async function load() {
+function rememberList(event, id) {
+  rememberBrowseLink(event, '/c/' + id, { query: loadedQuery.value, draft: q.value, seriesOpen: seriesOpen.value })
+}
+async function load(query = requestedQuery) {
   const seq = ++loadSeq
-  const query = q.value.trim()
+  requestedQuery = query
   loading.value = true
   loadError.value = ''
   msg.value = ''
@@ -385,7 +395,7 @@ async function load() {
     if (seq === loadSeq && !disposed) loading.value = false
   }
 }
-function clearSearch() { q.value = ''; load() }
+function clearSearch() { q.value = ''; load('') }
 
 async function create() {
   const n = name.value.trim()
@@ -447,10 +457,25 @@ onMounted(async () => {
     acceptingSeries.value = null
     topping.value = false
     toppingCollection.value = null
-    load()
+    seriesOpen.value = false
+    q.value = loadedQuery.value = ''
+    load('')
     loadSuggest()
   })
-  await Promise.all([load(), loadSuggest(), resumeBackfill()])
+  const snapshot = browseSnapshot()
+  if (snapshot) {
+    q.value = snapshot.draft
+    seriesOpen.value = snapshot.seriesOpen
+  }
+  const pending = load(snapshot?.query || '')
+  const seq = loadSeq
+  const recommendations = loadSuggest()
+  void resumeBackfill()
+  if (!snapshot) return
+  await pending
+  if (snapshot.seriesOpen) await recommendations
+  await nextTick()
+  if (!disposed && seq === loadSeq && !loadError.value && browseSnapshot() === snapshot) restoreBrowsePosition(snapshot)
 })
 onUnmounted(() => {
   disposed = true

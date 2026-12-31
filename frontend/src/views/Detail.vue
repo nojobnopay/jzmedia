@@ -4,7 +4,10 @@
       <MediaBackdrop :src="m.tmdb_id ? scopedArtworkUrl(`/api/movies/${m.id}/backdrop?tmdb=${m.tmdb_id}`) : ''" />
       <div class="hero-inner">
         <div class="topbar">
-          <router-link :to="aiNavigationContext(route.path)?.origin || browseReturn('/', currentMediaId())" class="back-link"><AppIcon name="back" :size="16" />{{ aiNavigationContext(route.path) ? '返回片单' : '电影' }}</router-link>
+          <router-link :to="backLink.to" class="back-link"
+            @click.capture="backLink.collection && followBrowseBack($event, router, route.path)">
+            <AppIcon name="back" :size="16" />{{ backLink.label }}
+          </router-link>
           <span class="top-right">
             <span v-if="savedFlash" class="saved-flash">已保存</span>
             <span v-if="regionNote" class="saved-flash" style="color:var(--jz-warn)">{{ regionNote }}</span>
@@ -211,7 +214,10 @@
       </div>
     </div>
   </div>
-  <EmptyState v-if="!m" :state="loadErr ? 'error' : 'loading'" :title="loadErr ? '影片资料加载失败' : '正在加载影片'" :text="loadErr || '正在读取影片资料…'" :retry="!!loadErr" @retry="load" />
+  <EmptyState v-if="!m" :state="loadErr ? 'error' : 'loading'" :title="loadErr ? '影片资料加载失败' : '正在加载影片'" :text="loadErr || '正在读取影片资料…'" :retry="!!loadErr" @retry="load">
+    <router-link v-if="loadErr" :to="backLink.to"
+      @click.capture="backLink.collection && followBrowseBack($event, router, route.path)">{{ backLink.label }}</router-link>
+  </EmptyState>
 </template>
 <script setup>
 import { aiNavigationContext } from '../aiDiscoveryNav.js'
@@ -219,7 +225,7 @@ import ContentPolicyButton from '../components/ContentPolicyButton.vue'
 import { isChildren, viewing, ensureManagement } from '../viewing.js'
 import ArtworkPlaceholder from '../components/ArtworkPlaceholder.vue'
 
-import { browseReturn } from '../browseHistory.js'
+import { browseOrigin, browseReturn, followBrowseBack } from '../browseHistory.js'
 
 import PlayerIcon from '../components/PlayerIcon.vue'
 import JzButton from '../components/JzButton.vue'
@@ -252,6 +258,13 @@ import { currentMediaId, isRemoteVideoLib } from '../libraries.js'
 
 const route = useRoute()
 const router = useRouter()
+const backLink = computed(() => {
+  const ai = aiNavigationContext(route.path)
+  if (ai) return { to: ai.origin, label: '返回片单' }
+  const collection = browseOrigin(route.path)
+  if (collection) return { to: collection, label: '返回合集', collection: true }
+  return { to: browseReturn('/', currentMediaId()), label: '电影' }
+})
 let disposed = false
 let loadGeneration = 0
 let mediaGeneration = 0

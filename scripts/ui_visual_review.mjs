@@ -126,7 +126,7 @@ async function captureDocs() {
     ['library-connection','settings-libraries',1440,'user-guide/libraries.md','媒体库连接及分组视频库条目'],
     ['library-new','library-new',1440,'user-guide/libraries.md','独立的新建媒体库任务表单与返回列表入口'],
     ['movie-detail','movie-detail',1440,'user-guide/movie-versions.md','电影详情、播放版本与继续观看入口'],
-    ['tv-show','show-detail',1440,'user-guide/watch-tv.md','虚构剧集详情、播出与收藏状态、本地及官方季目录'],
+    ['tv-show','show-detail',1440,'user-guide/watch-tv.md','虚构剧集详情、播出与入库状态、本地及官方季目录'],
     ['tv-season','season-detail',1440,'user-guide/watch-tv.md','季页分集、剧照和播放状态'],
     ['upload-movie','upload-dialog',1440,'user-guide/files.md','电影上传目标与固定底部操作'],
     ['upload-tv','tv-upload-dialog',1440,'user-guide/files.md','剧集散文件上传、所属剧与季号'],

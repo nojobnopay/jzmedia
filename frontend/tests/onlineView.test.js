@@ -88,6 +88,27 @@ function categoryRows(path) {
   return { ...rows, page: Number(params.get('page') || 1), page_count: 2, total: 40, categories: hierarchy }
 }
 
+test('results jump directly to a page and empty filters can be cleared without dropping a draft', async t => {
+  const calls = []
+  const { ui } = await setup(t, async path => {
+    if (path.endsWith('/sources')) return taxonomySources()
+    calls.push(path)
+    const value = categoryRows(path)
+    return path.includes('year=2025') ? { ...value, total: 0, items: [], page_count: 1 } : value
+  })
+  const control = key => ui.find(node => node.props['data-online-' + key] !== undefined)
+  control('page-jump').props.onChange({ target: { value: '2' } }); await flush()
+  assert.equal(new URL(calls.at(-1), 'https://jzmedia.invalid').searchParams.get('page'), '2')
+  control('year').props.onChange({ target: { value: '2025' } }); await flush()
+  const field = () => ui.find(node => node.props.id === 'online-query')
+  field().props.onInput({ target: { value: '未提交' } })
+  control('empty-reset').props.onClick(); await flush()
+  assert.equal(control('empty-reset'), undefined)
+  assert.ok(control('page-jump'))
+  assert.equal(control('year').props.value, '')
+  assert.equal(field().props.value, '未提交')
+})
+
 test('a failed new year cannot paginate using a previous year count until retry succeeds', async t => {
   let failing = true
   const calls = []
@@ -2456,6 +2477,109 @@ const cachedEpisode = (ep, state = 'ready') => ({ id: 'cache_' + ep, task_id: 'c
 function cacheSnapshot(entries = [cachedEpisode(EP1)]) { return { external_id: 'movie-1', detail: show(), entries } }
 function cacheListing(entries = [cachedEpisode(EP1)]) { return { enabled: true,
   items: [{ item_id: ITEM, source_id: SOURCE_A, external_id: 'movie-1', title: '合成剧集', source_name: '来源 A', ready_count: entries.filter(entry => entry.state === 'ready').length, total_count: entries.length, entries }] } }
+
+test('opening the cache picker twice waits for the same fresh task list before allowing selection', async t => {
+  const refresh = deferred()
+  let reads = 0
+  const { ui } = await setup(t, async () => { throw new Error('no provider reads') }, {
+    routeQuery: { view: 'cache', cache_item: ITEM },
+    cacheRequest: async path => {
+      assert.equal(path, '/api/online/cache/items/' + ITEM)
+      return ++reads === 1 ? cacheSnapshot() : refresh.promise
+    },
+  })
+  const open = () => ui.find(node => node.props['data-online-cache-create'] !== undefined)
+  const picker = () => ui.find(node => node.props['data-online-cache-dialog'] !== undefined)
+  open().props.onClick(); open().props.onClick(); await flush()
+  assert.equal(reads, 2)
+  assert.equal(open().props['aria-disabled'], true)
+  assert.equal(open().props.disabled, false, 'keep the dialog trigger focusable while waiting')
+  assert.equal(picker(), undefined)
+  refresh.resolve(cacheSnapshot([cachedEpisode(EP1), cachedEpisode(EP2, 'queued')]))
+  await flush()
+  assert.ok(picker())
+  assert.equal(ui.find(node => node.props['data-online-cache-select'] === 1).props.disabled, true)
+})
+
+test('a successful retry remains queued if refreshing the cache snapshot fails', async t => {
+  const failed = cachedEpisode(EP1, 'failed')
+  let reads = 0
+  const { ui } = await setup(t, async () => { throw new Error('no provider reads') }, {
+    routeQuery: { view: 'cache', cache_item: ITEM },
+    cacheRequest: async path => {
+      if (path === '/api/online/cache/tasks/retry') return { results: [{ id: failed.task_id, retried: true, error_code: '' }] }
+      assert.equal(path, '/api/online/cache/items/' + ITEM)
+      if (++reads > 1) throw { status: 503 }
+      return cacheSnapshot([failed])
+    },
+  })
+  const retry = () => ui.find(node => node.props['data-online-cache-retry'] === 'line')
+  await retry().props.onClick(); await flush()
+  assert.equal(reads, 2)
+  assert.equal(retry(), undefined)
+  assert.ok(ui.find(node => node.props['data-online-entry-cache'] === 'queued'))
+  assert.match(ui.text(), /已重新排队 1 项/)
+  assert.match(ui.text(), /暂时无法刷新缓存状态/)
+})
+
+test('a late cached resume record cannot undo a manual line change or abort its batch retry', async t => {
+  const history = deferred(), retry = deferred()
+  const other = { ...cachedEpisode(EP1, 'failed'), id: 'cache_alt', task_id: 'task_alt', identity: { ...identity(EP1), line_id: ALT_LINE } }
+  let signal
+  const { ui, players } = await setup(t, async () => { throw new Error('no provider reads') }, {
+    routeQuery: { view: 'cache', cache_item: ITEM },
+    stateRequest: async path => path.includes('/library?') ? { items: [], total: 0, offset: 0, scope_token: SCOPE } : history.promise,
+    cacheRequest: async (path, options) => {
+      if (path === '/api/online/cache/items/' + ITEM) return { ...cacheSnapshot([cachedEpisode(EP1), other]), detail: multiLineShow() }
+      assert.equal(path, '/api/online/cache/tasks/retry')
+      signal = options.signal
+      return retry.promise
+    },
+  })
+  chooseDetailLine(ui, ALT_LINE); await flush()
+  ui.find(node => node.props['data-online-cache-retry'] === 'line').props.onClick(); await flush()
+  history.resolve(itemState({ last_progress: savedProgress(identity(EP1)) })); await flush()
+  assert.equal(ui.find(node => node.props['data-online-line'] === ALT_LINE).props['aria-pressed'], true)
+  assert.equal(signal.aborted, false)
+  retry.resolve({ results: [{ id: other.task_id, retried: true, error_code: '' }] }); await flush()
+  assert.match(ui.text(), /已重新排队 1 项/)
+  assert.equal(players.length, 0)
+})
+
+test('a late batch retry cannot overwrite another line’s busy state or refresh a locked detail', async t => {
+  const first = cachedEpisode(EP1, 'failed')
+  const other = { ...first, id: 'cache_alt', task_id: 'task_alt', identity: { ...first.identity, line_id: ALT_LINE } }
+  const writes = []
+  let reads = 0
+  const { ui, viewing } = await setup(t, async () => { throw new Error('no provider reads') }, {
+    routeQuery: { view: 'cache', cache_item: ITEM }, cacheRequest: async (path, options) => {
+      if (path === '/api/online/cache/items/' + ITEM) {
+        reads++
+        return { ...cacheSnapshot([first, other]), detail: multiLineShow() }
+      }
+      const pending = deferred()
+      writes.push({ pending, signal: options.signal, ids: JSON.parse(options.body).ids })
+      return pending.promise
+    },
+  })
+  const retry = () => ui.find(node => node.props['data-online-cache-retry'] === 'line')
+  const complete = write => write.pending.resolve({ results: write.ids.map(id => ({ id, retried: true, error_code: '' })) })
+  retry().props.onClick(); await flush()
+  assert.equal(retry().props.disabled, true)
+  chooseDetailLine(ui, ALT_LINE); await flush()
+  assert.equal(writes[0].signal.aborted, true)
+  assert.equal(retry().props.disabled, false)
+  retry().props.onClick(); await flush()
+  assert.deepEqual(writes.map(write => write.ids), [[first.task_id], [other.task_id]])
+  complete(writes[0]); await flush()
+  assert.equal(retry().props.disabled, true)
+  assert.doesNotMatch(ui.text(), /已重新排队/)
+  viewing.locallyLocked = true; await flush()
+  assert.equal(writes[1].signal.aborted, true)
+  complete(writes[1]); await flush()
+  assert.equal(reads, 1)
+  assert.doesNotMatch(ui.text(), /已重新排队|合成剧集/)
+})
 
 test('detail progress retries a failed read, shows the active episode and stops polling when ready', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })

@@ -774,6 +774,50 @@ def test_probe_failed_mp4_retry_fetches_new_entity(monkeypatch):
     assert cache.asset_path(row["id"], "entry.mp4").read_bytes() == b"repaired movie"
 
 
+def test_batch_retry_cleans_invalid_package_but_skips_inaccessible_storage(monkeypatch):
+    first = task()
+    key = first["id"]
+    ledger.update(key, state="failed", error_code="online_cache_probe_failed", downloaded_bytes=42, total_bytes=42,
+                  package={"files": ["entry.mp4"]}, poster_name="poster.jpg", storage_identity=cache_files.identity())
+    cache_files.directory(key, create=True)
+    cache_files.atomic_bytes(key, "entry.mp4", b"bad")
+    cache_files.atomic_bytes(key, "poster.jpg", b"poster")
+    other = "oc_" + "b" * 32
+    identity = {**first["identity"], "episode_id": "ep_" + "b" * 32}
+    ledger.insert({**first, "id": other, "identity": identity, "state": "failed",
+                   "error_code": "online_cache_corrupt", "storage_identity": "wrong-mount"}, cache._key(identity))
+    result = cache.retry_failed([other, key])
+    assert result["results"] == [
+        {"id": other, "retried": False, "error_code": "online_cache_storage_unavailable"},
+        {"id": key, "retried": True, "error_code": ""},
+    ]
+    assert ledger.get(other)["state"] == "failed"
+    assert not (cache_files.directory(key) / "entry.mp4").exists()
+    assert cache_files.path(key, "poster.jpg").read_bytes() == b"poster"
+    ready = ledger.get(key)
+    assert ready["state"] == "queued" and ready["package"] == {}
+    assert ready["downloaded_bytes"] == 0 and ready["total_bytes"] is None
+    install(monkeypatch, first, {"https://cache.example.invalid/entry.mp4": b"repaired movie"})
+    assert cache.run_next()
+    assert cache.asset_path(key, "entry.mp4").read_bytes() == b"repaired movie"
+
+
+def test_batch_retry_checks_failed_state_again_at_update(monkeypatch):
+    key = task()["id"]
+    ledger.update(key, state="failed", error_code="online_cache_network_failed")
+    read = ledger.retry_rows
+
+    def changed(ids):
+        rows = read(ids)
+        ledger.update(key, state="paused", error_code="online_cache_space_low")
+        return rows
+
+    monkeypatch.setattr(ledger, "retry_rows", changed)
+    assert cache.retry_failed([key])["results"] == [
+        {"id": key, "retried": False, "error_code": "online_cache_action_unavailable"}]
+    assert ledger.get(key)["state"] == "paused" and ledger.get(key)["error_code"] == "online_cache_space_low"
+
+
 def test_probe_failed_hls_retry_redownloads_even_when_manifest_is_unchanged(monkeypatch):
     row = task("hls")
     url = "https://cache.example.invalid/entry.m3u8"

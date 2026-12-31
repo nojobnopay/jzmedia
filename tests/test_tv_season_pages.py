@@ -83,6 +83,38 @@ def test_season_next_partial_first(two_seasons):
     assert store.season_next_episode(sid, 9) is None
 
 
+def test_season_last_played_tracks_progress_beyond_the_page_and_only_in_selected_version(two_seasons):
+    sid, lid = two_seasons["sid"], two_seasons["lib"]["id"]
+    path = f"/api/tv/shows/{sid}/seasons/1?limit=1"
+    assert client.get(path).json()["last_played_episode_id"] is None
+    second = two_seasons["e12"]
+    alternate = store.upsert_episode(sid, lid, "测试剧/测试剧-V2-S01E03.mkv", 1, 3, "三")
+    store.save_progress(second, 60, 3600, kind="episode")
+    store.save_progress(alternate, 90, 3600, kind="episode")
+    store.save_progress(two_seasons["e21"], 120, 3600, kind="episode")
+    assert client.get(path).json()["last_played_episode_id"] == alternate
+    first_version = client.get(f"{path}&version=1").json()
+    assert [item["id"] for item in first_version["episodes"]] == [two_seasons["e11"]]
+    assert first_version["last_played_episode_id"] == second
+    assert first_version["next_episode"]["progress"]["position"] == 60
+    assert client.get(f"{path}&version=2").json()["last_played_episode_id"] == alternate
+    store.mark_season_watched(sid, 1, True)
+    assert client.get(path).json()["last_played_episode_id"] is None
+
+
+def test_season_index_is_optional_ordered_and_respects_versions(two_seasons):
+    sid, lid = two_seasons["sid"], two_seasons["lib"]["id"]
+    path = f"/api/tv/shows/{sid}/seasons/1?limit=1&offset=1"
+    merged = store.upsert_episode(sid, lid, "测试剧/测试剧-V2-S01E01-E03.mkv", 1, 1, "合并", episode_end=3)
+    assert "episode_index" not in client.get(path).json()
+    result = client.get(f"{path}&include_index=1").json()
+    assert result["episode_index"] == [[two_seasons["e11"], 1, 1], [merged, 1, 3], [two_seasons["e12"], 2, 2]]
+    assert [row["id"] for row in result["episodes"]] == [merged]
+    alternate = client.get(f"{path}&version=2&include_index=1").json()
+    assert alternate["episodes"] == []
+    assert alternate["episode_index"] == [[merged, 1, 3]]
+
+
 def test_season_watched(two_seasons):
     sid = two_seasons["sid"]
     store.save_progress(two_seasons["e11"], 600, 3600, kind="episode")

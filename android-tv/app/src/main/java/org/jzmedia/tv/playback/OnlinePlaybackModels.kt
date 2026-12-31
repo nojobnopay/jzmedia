@@ -63,8 +63,8 @@ data class OnlinePlaybackRequest(val identity: OnlineIdentity, val title: String
                                  val position: Double = 0.0, val scopeToken: String,
                                  val writerRevision: Long = 0, val autoplay: Boolean = false,
                                  val localCache: Boolean = false, val preparedSession: PendingOnlineSession? = null,
-                                 val episodeDirections: Set<OnlineEpisodeDirection> =
-                                     if (identity.kind == "episode") OnlineEpisodeDirection.entries.toSet() else emptySet()) {
+                                 // null means the target's order is unknown, e.g. after changing source.
+                                 val episodeDirections: Set<OnlineEpisodeDirection>? = null) {
     init {
         require(position.isFinite() && position >= 0)
         require(writerRevision >= 0)

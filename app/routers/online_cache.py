@@ -7,9 +7,9 @@ import time
 from contextlib import closing
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
@@ -18,6 +18,7 @@ from ..network.guard import NetworkOperation, NetworkOperationError, operation_c
 from ..network.policy import NetworkPolicyError
 from ..online import cache, catalog, providers, service
 from ..online.models import EpisodeId, ItemId, LineId, SourceId
+from .online import _management_access
 
 
 HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
@@ -46,7 +47,7 @@ class ActionBody(_Body):
     action: Literal["pause", "resume", "retry"]
 
 
-class DeleteBody(_Body):
+class CacheIdsBody(_Body):
     ids: list[CacheId] = Field(min_length=1, max_length=20000)
 
 
@@ -90,12 +91,41 @@ def _access(request, *, require_enabled=True):
     return access
 
 
+def _can_check_usage(request, response):
+    # Unlike deletion the list is also available without management access.
+    # Do not challenge ordinary readers or reveal other devices' activity.
+    context = getattr(request.state, "viewing_context", None)
+    if context is not None and not context.management:
+        return False
+    try:
+        _management_access(request, response)
+    except HTTPException as error:
+        if error.status_code == 401:
+            return False
+        raise
+    return True
+
+
 @router.get("/items")
-def items(request: Request, include_storage: bool = True, include_entries: bool = True):
-    _access(request, require_enabled=False)
-    # Encode the already-public JSON data once on this request's worker thread.
+def items(request: Request, response: Response, include_storage: bool = True, include_entries: bool = True):
+    access = _access(request, require_enabled=False)
     listing = cache.list_items(include_storage=include_storage, include_entries=include_entries)
-    return JSONResponse({**listing, "enabled": service._state()["enabled"]})
+    check_usage = include_entries and bool(listing["items"]) and _can_check_usage(request, response)
+    sessions = service.registry.active_cache_sessions() if check_usage else ()
+    # Recheck the caller and all playback grants in one snapshot after the
+    # potentially slow storage scan. Cached playback survives disabling a source.
+    state = service._state(owners=(access.owner, *(session.owner for session in sessions)))
+    now = time.time()
+    if not service._access_valid(access, state, now):
+        raise service.PlaybackError("online_access_revoked", 401)
+    if check_usage and (not state["protected"] or state["sessions"][access.owner]["management_until"] > now):
+        active = {session.cache_id for session in sessions
+                  if state["enabled"] and service._access_valid(session.context, state, now)
+                  and session.owner == session.context.owner and not session.cancelled.is_set()}
+        for item in listing["items"]:
+            for entry in item["entries"]:
+                entry["in_use"] = entry["id"] in active
+    return JSONResponse({**listing, "enabled": state["enabled"]})
 
 
 @router.get("/storage")
@@ -107,7 +137,12 @@ def storage(request: Request):
 @router.get("/items/{item_id}")
 def item(item_id: ItemId, request: Request):
     _access(request, require_enabled=False)
-    return {**cache.item_detail(item_id), "enabled": service._state()["enabled"]}
+    return _item_detail(item_id)
+
+
+def _item_detail(item_id):
+    # Route availability only. The POST still requires management access.
+    return {**cache.item_detail(item_id), "enabled": service._state()["enabled"], "supports_batch_retry": True}
 
 
 @router.get("/items/{item_id}/progress")
@@ -131,7 +166,7 @@ def lookup(request: Request, source_id: SourceId,
     # and a series when the caller has only supplied the external ID.
     if len(rows) != 1:
         raise cache.CacheError("online_cache_not_found", 404)
-    return {**cache.item_detail(rows[0]["id"]), "enabled": service._state()["enabled"]}
+    return _item_detail(rows[0]["id"])
 
 
 @router.post("/tasks", status_code=202)
@@ -152,8 +187,14 @@ def action(task_id: CacheId, body: ActionBody, request: Request):
     return cache.action(task_id, body.action)
 
 
+@router.post("/tasks/retry")
+def retry(body: CacheIdsBody, request: Request):
+    _access(request)
+    return cache.retry_failed(body.ids)
+
+
 @router.post("/entries/delete")
-def delete(body: DeleteBody, request: Request):
+def delete(body: CacheIdsBody, request: Request):
     _access(request, require_enabled=False)
     return cache.delete(body.ids, before_delete=service.registry.close_cache)
 

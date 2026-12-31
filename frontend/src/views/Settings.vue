@@ -183,7 +183,7 @@
         <h3>显示偏好</h3>
         <div class="slider-row"><label for="font-size">字体大小 <b>{{ prefs.fontSize }} px</b></label><input id="font-size" type="range" :min="DISPLAY_FIELDS.fontSize.min" :max="DISPLAY_FIELDS.fontSize.max" :step="DISPLAY_FIELDS.fontSize.step" v-model.number="prefs.fontSize" @input="saveDisplay" /></div>
         <div class="slider-row"><label for="poster-size">海报大小 <b>{{ prefs.posterMin }} px</b></label><input id="poster-size" type="range" :min="DISPLAY_FIELDS.posterMin.min" :max="DISPLAY_FIELDS.posterMin.max" :step="DISPLAY_FIELDS.posterMin.step" v-model.number="prefs.posterMin" @input="saveDisplay" /><span class="hint">越小，每行显示越多</span></div>
-        <div class="settings-form"><label for="tv-updates-preference">剧集更新推荐</label><select id="tv-updates-preference" v-model="prefs.tvUpdates" @change="saveDisplay"><option value="weekly">每周提醒一次</option><option value="off">关闭推荐</option></select><p class="hint">仅影响当前浏览器。剧集海报页推荐已播但尚未收藏的新集；关闭后仍可在详情页查看播出资料。</p></div>
+        <div class="settings-form"><label for="tv-updates-preference">剧集更新推荐</label><select id="tv-updates-preference" v-model="prefs.tvUpdates" @change="saveDisplay"><option value="weekly">每周提醒一次</option><option value="off">关闭推荐</option></select><p class="hint">仅影响当前浏览器。剧集海报页推荐已播但尚未入库的新集；关闭后仍可在详情页查看播出资料。</p></div>
         <div class="bar"><JzButton @click="resetDisplay" type="button" icon="undo">恢复默认显示</JzButton><span v-if="displayMsg" role="status">{{ displayMsg }}</span></div>
       </section>
 

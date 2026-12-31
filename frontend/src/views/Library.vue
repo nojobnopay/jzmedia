@@ -113,7 +113,7 @@
     <ContentPolicyButton kind="movie" :ids="[...selectedIds]" compact @saved="onPolicySaved" />
     <JzButton variant="ghost" size="compact" @click="selectAllVisible" :disabled="!items.length" :title="`全选已加载的 ${items.length} 部（不含未加载页）`" type="button">
       <AppIcon name="check-circle" :size="18" />
-      <span>全选</span>
+      <span>全选已加载</span>
     </JzButton>
     <JzButton variant="ghost" size="compact" @click="batchWatched(true)" :disabled="batching" title="标为已看" type="button">
       <AppIcon name="eye" :size="18" />

@@ -40,6 +40,7 @@
             <span class="dim">{{ show.watched_count }}/{{ show.episode_count }} 已看</span>
             <span v-if="busy" class="dim">处理中…</span>
           </div>
+          <TvSeasonAutoplay v-if="Number(show.episode_count) > 0" :enabled="autoplay" @change="setAutoplay" />
           <p v-if="playbackNotice" class="page-feedback" role="status">{{ playbackNotice }}</p>
           <p v-else-if="nextEp && !nextEp.exists" class="page-feedback" role="status">{{ epNo(nextEp) }} 的文件不可用，请检查媒体库连接或选择其他集。</p>
           <MediaOverview :text="show.overview || ''" />
@@ -83,7 +84,7 @@
     </div>
     <section v-if="seasonCards.length" class="card-block season-sec">
       <h2 id="show-seasons" class="section-heading jump-heading" tabindex="-1">选择剧季 <span>{{ seasonCards.length }}</span></h2>
-      <p v-if="collection" class="season-scope">收藏按当前媒体库统计；已看和继续观看对应当前视频库的本地文件。</p>
+      <p v-if="collection" class="season-scope">入库集数按当前媒体库统计。已看和继续观看只记录当前视频库的文件。</p>
       <p v-for="note in collectionNotes" :key="note" class="season-scope collection-explanation">{{ note }}</p>
       <div class="season-grid">
         <article v-for="s in seasonCards" :key="s.season" class="season-card">
@@ -97,7 +98,7 @@
             <span v-if="seasonProgress(s.season).done" class="season-done"><AppIcon name="check" :size="14" />已看</span>
           </div>
           <div class="season-name">{{ s.name || seasonLabel(s.season) }}</div>
-          <div class="season-card-meta">{{ s.collection_state ? collectionCountText(s) : `已收藏 ${seasonStat(s.season).distinct} 集` }}</div>
+          <div class="season-card-meta">{{ s.collection_state ? collectionCountText(s) : `已入库 ${seasonStat(s.season).distinct} 集` }}</div>
           <div v-if="s.airing_state" class="season-card-meta">{{ airingLabel(s) }}<template v-if="s.airing_state === 'upcoming' && s.air_date"> · {{ s.air_date }}</template></div>
           <div v-if="seasonStat(s.season).distinct > 0" class="season-card-meta">本地 {{ seasonProgress(s.season).watched }}/{{ seasonProgress(s.season).total }} 已看<template v-if="seasonStat(s.season).versions > 1"> · {{ seasonStat(s.season).versions }} 版本</template></div>
           <div v-if="seasonContinue(s.season)" class="season-ct">{{ seasonContinue(s.season) }}</div>
@@ -161,6 +162,7 @@ import EmptyState from '../components/EmptyState.vue'
 import AiMatchSuggestions from '../components/AiMatchSuggestions.vue'
 import { isAiExternalCandidate } from '../aiMatch.js'
 import { useEpisodeAutoplay } from '../episodePlayback.js'
+import TvSeasonAutoplay from '../components/TvSeasonAutoplay.vue'
 import { episodeDisplayTitle } from '../episodeTitles.js'
 import { currentMediaId, loadLibs, switchMedia } from '../libraries.js'
 import { browseReturn } from '../browseHistory.js'
@@ -234,7 +236,7 @@ function matchViewingContext() {
   return [viewing.mode, viewing.enabled, viewing.management_unlocked, viewing.generation, viewing.revision].join('|')
 }
 const playing = ref(null)
-const { onEnded, notice: playbackNotice } = useEpisodeAutoplay(playing, () => [route.path, route.params.id], api)
+const { onEnded, notice: playbackNotice, autoplay, setAutoplay } = useEpisodeAutoplay(playing, () => [route.path, route.params.id], api)
 const busy = ref(false)
 const matchOpen = ref(false)
 const renameOpen = ref(false)

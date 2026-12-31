@@ -85,9 +85,11 @@ async function component(t, name, props, request, events = {}) {
     vue, '../viewing.js': { viewing, refreshViewing: async () => viewing, ensureManagement: async () => true },
     '../onlineCache.js': { ...cache, createOnlineCacheClient: options => cache.createOnlineCacheClient({ ...options, request }) },
     './JzDialog.vue': dialog,
+    './ActionMenu.vue': { default: { setup: (_props, { slots }) => () => Vue.h('details', slots.default()) } },
     './OnlineArtwork.vue': { default: { setup: () => () => Vue.h('div') } },
   })
   const ui = renderHarness(target, { ...props, ...events })
+  ui.viewing = viewing
   t.after(() => ui.app.unmount())
   await flush()
   return ui
@@ -130,7 +132,7 @@ async function closeEntries(ui) {
   await flush()
 }
 async function selectForDeletion(ui, id) {
-  await click(button(ui, '管理'))
+  await click(button(ui, '多选'))
   await click(taskButton(ui, id))
   assert.equal(taskButton(ui, id).props['aria-pressed'], true)
 }
@@ -199,8 +201,10 @@ test('movie cache groups and delete confirmation identify the selected version b
   await openEntries(ui)
   assert.match(nodeText(taskButton(ui, 'alt')), /标清/)
   await selectForDeletion(ui, 'alt')
+  assert.ok(button(ui, '全选本片'))
   await click(button(ui, '删除所选 1 项'))
   assert.match(ui.text(), /即将删除“合成电影 · 标清”的缓存/)
+  assert.doesNotMatch(ui.text(), /有播放会话的缓存|将停止正在下载的任务/)
   assert.ok(button(ui, '确认删除 1 项'))
 })
 
@@ -212,7 +216,7 @@ test('cache dialog selects across 50-entry groups and submits the exact original
   assert.equal(ui.all().filter(node => node.props['data-online-cache-select'] !== undefined).length, 50)
   assert.equal(ui.find(node => node.props['data-online-cache-select'] === 0).props.disabled, true)
   ui.find(node => node.props['data-online-cache-select'] === 1).props['onUpdate:modelValue']([identity(2).episode_id])
-  ui.find(node => node.props['data-online-cache-group'] !== undefined).props['onUpdate:modelValue'](2); await flush()
+  await selectPage(ui, 2)
   assert.equal(ui.all().filter(node => node.props['data-online-cache-select'] !== undefined).length, 23)
   ui.find(node => node.props['data-online-cache-select'] === 122).props['onUpdate:modelValue']([identity(2).episode_id, identity(123).episode_id]); await flush()
   await ui.find(node => node.props['data-online-cache-submit'] !== undefined).props.onClick(); await flush()
@@ -243,8 +247,8 @@ test('cache list pauses and resumes a task, preserves partial delete failures an
   await click(taskButton(ui, 'cache_2'))
   assert.equal(taskButton(ui, 'cache_2').props['data-online-cache-state'], 'paused')
   assert.deepEqual(writes.map(row => row.body.action), ['resume', 'pause'])
-  await click(button(ui, '管理'))
-  await click(button(ui, '全选'))
+  await click(button(ui, '多选'))
+  await click(button(ui, '全选本剧'))
   await click(button(ui, '删除所选 3 集'))
   assert.equal(writes.length, 2)
   assert.match(ui.text(), /其他设备也会失去/)
@@ -259,6 +263,26 @@ test('cache list pauses and resumes a task, preserves partial delete failures an
   assert.match(ui.text(), /共 2 集，占用 2.0 KiB/)
 })
 
+test('an unrecognized delete receipt cannot expand the confirmed selection on retry', async t => {
+  const writes = []
+  let reads = 0
+  const ui = await component(t, 'OnlineCacheView', {}, async (path, options) => {
+    if (path === STORAGE_PATH) return storage
+    if (path === LIST_PATH) { reads++; return list([entry(1), entry(2)]) }
+    writes.push(JSON.parse(options.body).ids)
+    return { results: [{ id: 'cache_2', deleted: false, error_code: 'online_cache_in_use' }] }
+  })
+  await openEntries(ui)
+  await selectForDeletion(ui, 'cache_1')
+  await click(button(ui, '删除所选 1 集'))
+  await click(button(ui, '确认删除 1 集'))
+  assert.equal(button(ui, '确认删除 1 集'), undefined)
+  assert.match(ui.text(), /无法核对删除结果/)
+  await click(button(ui, '关闭并刷新缓存'))
+  assert.equal(reads, 2)
+  assert.deepEqual(writes, [['cache_1']])
+})
+
 test('disabling online playback keeps cache inspection, pause and confirmed deletion available', async t => {
   const ui = await component(t, 'OnlineCacheView', {}, async path => path === STORAGE_PATH ? storage
     : { ...list([entry(1), entry(2, 'paused'), entry(3, 'failed'), entry(4, 'downloading')]), enabled: false })
@@ -266,9 +290,9 @@ test('disabling online playback keeps cache inspection, pause and confirmed dele
   await openEntries(ui)
   for (const id of ['cache_1', 'cache_2', 'cache_3']) assert.equal(taskButton(ui, id).props.disabled, true)
   assert.equal(taskButton(ui, 'cache_4').props.disabled, false)
-  await click(button(ui, '管理'))
+  await click(button(ui, '多选'))
   for (const id of ['cache_1', 'cache_2', 'cache_3']) assert.equal(taskButton(ui, id).props.disabled, false)
-  await click(button(ui, '全选'))
+  await click(button(ui, '全选本剧'))
   await click(button(ui, '删除所选 4 集'))
   assert.ok(ui.find(node => node.props['data-online-cache-delete-confirm'] !== undefined))
 })
@@ -307,7 +331,7 @@ test('the poster grid defers episode buttons and restores the active page across
   await closeEntries(ui)
   assert.deepEqual(visibleIds(ui), [])
   button(ui, '批量选择').props.onClick(); await flush()
-  button(ui, '全选').props.onClick(); await flush()
+  button(ui, '全选所有作品').props.onClick(); await flush()
   assert.ok(button(ui, '删除所选 123 集'))
 })
 
@@ -337,9 +361,37 @@ test('a 2,000-episode cache renders one page and keeps selections when paging or
   await jumpToEpisode(ui, 2000)
   assert.equal(taskButton(ui, 'cache_2000').props['aria-pressed'], true)
   assert.ok(button(ui, '删除所选 2 集'))
-  await click(button(ui, '取消管理'))
+  await click(button(ui, '退出多选'))
   assert.equal(visibleIds(ui).at(-1), 'cache_2000')
   assert.deepEqual(played, [])
+})
+
+test('page selection skips deletions, retains other pages and describes the scope before deleting', async t => {
+  const entries = Array.from({ length: 55 }, (_, i) => entry(i + 1, i === 1 ? 'deleting' : i % 2 ? 'failed' : 'ready'))
+  const { ui, writes } = await cacheWithDeletion(t, entries)
+  await click(button(ui, '多选'))
+  await click(button(ui, '全选本页'))
+  assert.equal(taskButton(ui, 'cache_2').props['aria-pressed'], false)
+  assert.ok(button(ui, '删除所选 23 集'))
+  await selectPage(ui, 2)
+  await click(button(ui, '全选本页'))
+  await click(button(ui, '删除所选 30 集'))
+  const body = () => nodeText(ui.find(node => node.props.class === 'online-cache-confirm'))
+  assert.match(body(), /跨 2 页，共 30 集/)
+  assert.match(body(), /第1集、第3集/)
+  assert.doesNotMatch(body(), /第2集|第25集/)
+  await click(button(ui, '保留缓存'))
+  assert.equal(taskButton(ui, 'cache_55').props['aria-pressed'], true)
+  await click(button(ui, '取消本页'))
+  assert.ok(button(ui, '删除所选 23 集'))
+  await showFailures(ui, true)
+  await click(button(ui, '全选失败项'))
+  assert.ok(button(ui, '删除所选 26 集'))
+  await click(button(ui, '取消全选失败项'))
+  assert.equal(button(ui, '删除所选 0 集').props.disabled, true)
+  await showFailures(ui, false)
+  assert.ok(button(ui, '删除所选 12 集'))
+  assert.deepEqual(writes, [])
 })
 
 test('a partial cache jumps by the padded episode label and leaves the page intact for missing episodes', async t => {
@@ -370,7 +422,7 @@ test('deleting the last page of failures returns to the nearest page without aff
   const failures = Array.from({ length: 97 }, (_, index) => entry(index + 2, 'failed'))
   const { ui, writes } = await cacheWithDeletion(t, [entry(1), ...failures])
   await showFailures(ui, true)
-  await click(button(ui, '管理'))
+  await click(button(ui, '多选'))
   const pageSize = visibleIds(ui).length
   const lastPage = Math.ceil(failures.length / pageSize) - 1
   await selectPage(ui, lastPage)
@@ -412,11 +464,17 @@ test('each cache button performs its own action until management turns it into a
     assert.equal(task.props['aria-pressed'], undefined)
   }
   assert.match(taskButton(ui, 'cache_3').props['aria-label'], /^暂停缓存/)
+  assert.match(nodeText(taskButton(ui, 'cache_2')), /重试/)
+  assert.match(nodeText(taskButton(ui, 'cache_3')), /暂停 · 50%/)
+  assert.match(nodeText(taskButton(ui, 'cache_4')), /继续缓存/)
+  assert.match(nodeText(taskButton(ui, 'cache_5')), /排队 · 暂停/)
   assert.equal(taskButton(ui, 'cache_6').props.disabled, true)
   assert.equal(button(ui, '完成'), undefined)
   assert.equal(button(ui, '删除整剧'), undefined)
   assert.equal(button(ui, '删除'), undefined)
-  await click(button(ui, '管理'))
+  await click(button(ui, '多选'))
+  assert.match(nodeText(taskButton(ui, 'cache_2')), /缓存失败/)
+  assert.doesNotMatch(nodeText(taskButton(ui, 'cache_2')), /重试/)
   for (const task of entries.slice(0, -1)) {
     const button = taskButton(ui, task.id)
     assert.equal(button.props['aria-pressed'], false)
@@ -431,11 +489,11 @@ test('each cache button performs its own action until management turns it into a
   assert.ok(button(ui, '删除所选 4 集'))
   assert.deepEqual(played, [])
   assert.deepEqual(writes, [])
-  await click(button(ui, '取消管理'))
+  await click(button(ui, '退出多选'))
   assert.equal(button(ui, '删除所选 4 集'), undefined)
-  await click(button(ui, '管理'))
+  await click(button(ui, '多选'))
   assert.equal(taskButton(ui, 'cache_1').props['aria-pressed'], false)
-  await click(button(ui, '取消管理'))
+  await click(button(ui, '退出多选'))
   await click(taskButton(ui, 'cache_1'))
   assert.deepEqual(played, [[ITEM, 'cache_1']])
   assert.equal(taskButton(ui, 'cache_1'), undefined)
@@ -491,13 +549,182 @@ test('a poster with no selectable entries stays disabled in batch mode', async t
   const ui = await component(t, 'OnlineCacheView', {}, async path => path === STORAGE_PATH ? storage : list([entry(1, 'deleting')]))
   await click(button(ui, '批量选择'))
   assert.equal(detailButton(ui).props.disabled, true)
-  await click(button(ui, '全选'))
+  assert.equal(button(ui, '全选所有作品').props.disabled, true)
   assert.equal(detailButton(ui).props['aria-pressed'], false)
   assert.deepEqual(iconPaths(posterMark(ui)), [])
   assert.equal(button(ui, '删除所选 0 集').props.disabled, true)
   await click(button(ui, '取消选择'))
   assert.equal(detailButton(ui).props.disabled, false)
   assert.match(nodeText(detailButton(ui)), /正在删除/)
+})
+
+const retryButton = (ui, scope) => ui.find(node => node.props['data-online-cache-retry'] === scope)
+const retried = id => ({ id, retried: true, error_code: '' })
+
+test('a poster retains failure counts, has one caption action and previews each selected work and line', async t => {
+  const second = 'itm_' + '9'.repeat(32)
+  const listing = list([entry(1, 'downloading'), entry(2, 'failed'),
+    { ...entry(3), identity: { ...identity(3), line_id: 'ln_' + '9'.repeat(32) }, line_label: '备用线路', in_use: true }])
+  const extra = { ...movieTask, id: 'extra', task_id: 'extra', identity: { ...movie, item_id: second }, in_use: true }
+  listing.items.push({ ...listing.items[0], item_id: second, title: '合成电影', kind: 'movie',
+    total_count: 1, ready_count: 1, entries: [extra] })
+  const details = []
+  const ui = await component(t, 'OnlineCacheView', {}, async path => {
+    assert.ok([LIST_PATH, STORAGE_PATH].includes(path))
+    return path === STORAGE_PATH ? storage : listing
+  }, { onDetail: item => details.push(item.title) })
+  const card = ui.find(node => node.props['data-online-cache-item'] === ITEM)
+  const focus = []
+  detailButton(ui).focus = options => focus.push(options)
+  const clickText = () => card.props.onClick({ target: { closest: () => null } })
+  clickText()
+  card.props.onClick({ target: { closest: () => detailButton(ui) } })
+  assert.deepEqual(focus, [{ preventScroll: true }])
+  assert.deepEqual(details, ['合成长剧'])
+  assert.ok(button(ui, '分集管理') && button(ui, '线路管理'))
+  await click(button(ui, '批量选择'))
+  clickText()
+  await flush()
+  assert.deepEqual(details, ['合成长剧'])
+  assert.ok(posterMark(ui))
+  assert.match(nodeText(detailButton(ui)), /1 项失败/)
+  assert.match(nodeText(retryButton(ui, 'selected')), /重试所选失败项（1）/)
+  await click(button(ui, '只选失败项'))
+  assert.equal(detailButton(ui).props['aria-pressed'], 'mixed')
+  await click(button(ui, '全选所有作品'))
+  const bar = () => nodeText(ui.find(node => node.props['data-online-cache-batch'] !== undefined))
+  assert.match(bar(), /已选 2 部 · 4 项/)
+  assert.match(button(ui, '删除所选 4 项').props.class, /jz-button--danger/)
+  await click(button(ui, '删除所选 4 项'))
+  const works = ui.all().filter(node => node.props['data-online-cache-delete-work'] !== undefined)
+  assert.equal(works.length, 2)
+  assert.match(nodeText(works[0]), /合成长剧 · 3 集.*高清 · 第1集、第2集.*备用线路 · 第3集/)
+  assert.match(nodeText(works[1]), /合成电影 · 1 条线路.*高清/)
+  assert.match(ui.text(), /有播放会话的缓存（2 项）合成长剧 · 备用线路 · 第3集合成电影 · 高清/)
+  assert.match(ui.text(), /将停止正在下载的任务（1 项）合成长剧 · 高清 · 第1集/)
+  Object.assign(ui.viewing, { enabled: true, management_unlocked: true })
+  await flush()
+  assert.match(ui.text(), /有播放会话的缓存（2 项）/)
+  ui.viewing.management_unlocked = false
+  await flush()
+  assert.doesNotMatch(ui.text(), /有播放会话的缓存/)
+  assert.match(ui.text(), /将停止正在下载的任务（1 项）合成长剧 · 高清 · 第1集/)
+  await click(button(ui, '保留缓存'))
+  assert.match(bar(), /已选 2 部 · 4 项/)
+  await click(button(ui, '清空选择'))
+  assert.match(bar(), /已选 0 部 · 0 项/)
+})
+
+test('retry feedback stays in the batch bar with an actionable warning when refresh fails', async t => {
+  let reads = 0
+  const snapshots = []
+  const failed = { ...entry(1, 'failed'), task_id: 'task_1', error_code: 'online_cache_disk_full' }
+  const ui = await component(t, 'OnlineCacheView', {}, async path => {
+    if (path === STORAGE_PATH) return storage
+    if (path === LIST_PATH) {
+      if (++reads === 2) throw { status: 409 }
+      return list([reads === 1 ? failed : { ...failed, state: 'queued', error_code: '' }])
+    }
+    return { results: [retried('task_1')] }
+  }, { onListed: value => snapshots.push(value) })
+  await click(button(ui, '批量选择'))
+  await click(button(ui, '只选失败项'))
+  await click(retryButton(ui, 'selected'))
+  assert.match(nodeText(ui.find(node => node.props['data-online-cache-batch'] !== undefined)),
+    /已选 0 部 · 0 项.*已重新排队 1 项.*状态可能已变化.*重新读取/)
+  assert.doesNotMatch(ui.text(), /1 项失败|缓存失败/)
+  assert.match(ui.text(), /1 集等待缓存/)
+  assert.equal(retryButton(ui, 'selected'), undefined)
+  assert.equal(snapshots[0].items[0].entries[0].state, 'failed')
+  assert.equal(snapshots.at(-1).items[0].entries[0].state, 'queued')
+  assert.equal(snapshots.at(-1).items[0].entries[0].error_code, '')
+  await click(button(ui, '重新读取'))
+  assert.doesNotMatch(ui.text(), /状态可能已变化|1 项失败/)
+  assert.equal(reads, 3)
+})
+
+test('batch retry validates the selection before authorization and discards a late unlock', async () => {
+  const permission = deferred(), calls = []
+  let unlocks = 0
+  const client = cache.createOnlineCacheClient({
+    authorize: () => { unlocks++; return permission.promise },
+    request: async path => { calls.push(path) },
+  })
+  await assert.rejects(client.retryFailed([entry(1), entry(2, 'paused')]), /invalid cache selection/)
+  await assert.rejects(client.retryFailed([{ ...entry(1, 'failed'), task_id: '../other' }]), /invalid cache selection/)
+  assert.equal(unlocks, 0)
+  const pending = client.retryFailed([entry(1, 'failed')])
+  assert.equal(unlocks, 1)
+  client.close()
+  permission.resolve(true)
+  assert.equal(await pending, null)
+  assert.deepEqual(calls, [])
+})
+
+test('batch retry prevents duplicate writes and leaves only unsuccessful and unaffected selections checked', async t => {
+  const response = deferred(), writes = []
+  let rows = [entry(1), { ...entry(2, 'failed'), task_id: 'task_2' }, entry(3, 'failed')]
+  const ui = await component(t, 'OnlineCacheView', {}, async (path, options) => {
+    if (path === STORAGE_PATH) return storage
+    if (path === LIST_PATH) return list(rows)
+    writes.push([path, JSON.parse(options.body).ids])
+    return response.promise
+  })
+  await openEntries(ui)
+  await click(button(ui, '多选'))
+  await click(button(ui, '全选本剧'))
+  await showFailures(ui, true)
+  const retry = retryButton(ui, 'selected')
+  retry.props.onClick()
+  retry.props.onClick()
+  await flush()
+  assert.equal(retry.props.disabled, true)
+  assert.deepEqual(writes, [['/api/online/cache/tasks/retry', ['task_2', 'cache_3']]])
+  rows = [rows[0], { ...rows[1], state: 'queued' }, rows[2]]
+  response.resolve({ results: [retried('task_2'), { id: 'cache_3', retried: false, error_code: 'online_cache_disk_full' }] })
+  await flush()
+  assert.match(ui.text(), /已重新排队 1 项，1 项未加入。.*磁盘空间不足/)
+  assert.deepEqual(visibleIds(ui), ['cache_3'])
+  assert.match(nodeText(retryButton(ui, 'selected')), /重试所选失败项（1）/)
+  await showFailures(ui, false)
+  assert.deepEqual(visibleIds(ui).map(id => taskButton(ui, id).props['aria-pressed']), [true, false, true])
+})
+
+test('batch retry rejects a success receipt for a different task without clearing the selection', async t => {
+  let changes = 0
+  const ui = await component(t, 'OnlineCacheView', {}, async path => {
+    if (path === STORAGE_PATH) return storage
+    if (path === LIST_PATH) return list([entry(1, 'failed'), entry(2, 'failed')])
+    return { results: [retried('cache_2')] }
+  }, { onChanged: () => changes++ })
+  await openEntries(ui)
+  await selectForDeletion(ui, 'cache_1')
+  await click(retryButton(ui, 'selected'))
+  assert.equal(changes, 0)
+  assert.match(ui.text(), /缓存操作未完成/)
+  assert.doesNotMatch(ui.text(), /已重新排队/)
+  assert.equal(taskButton(ui, 'cache_1').props['aria-pressed'], true)
+  assert.equal(retryButton(ui, 'selected').props.disabled, false)
+})
+
+test('batch retry ignores a late receipt when a capacity read revokes cache access', async t => {
+  const capacity = deferred(), response = deferred()
+  let signal, changes = 0, reads = 0
+  const ui = await component(t, 'OnlineCacheView', {}, async (path, options) => {
+    if (path === STORAGE_PATH) return capacity.promise
+    if (path === LIST_PATH) { reads++; return list([entry(1, 'failed')]) }
+    signal = options.signal
+    return response.promise
+  }, { onChanged: () => changes++ })
+  retryButton(ui, 'all').props.onClick(); await flush()
+  assert.equal(signal.aborted, false)
+  capacity.reject({ status: 403 }); await flush()
+  assert.equal(signal.aborted, true)
+  response.resolve({ results: [retried('cache_1')] }); await flush()
+  assert.equal(changes, 0)
+  assert.equal(reads, 1)
+  assert.match(ui.text(), /当前观看身份无法读取/)
+  assert.doesNotMatch(ui.text(), /合成长剧|已重新排队/)
 })
 
 test('retrying the final failure keeps the failed-only filter and never exposes another episode as a failed task', async t => {
@@ -698,4 +925,29 @@ test('cache deletion replaces an older capacity read', async t => {
   assert.match(ui.text(), /已用 0 B/)
   staleStorage.resolve(storage); await flush()
   assert.match(ui.text(), /已用 0 B/)
+})
+
+test('cache index matches the first valid entry with the full playback identity', () => {
+  const first = entry(1, 'failed')
+  const alternate = { ...entry(1), identity: { ...identity(1), line_id: 'ln_' + '5'.repeat(32) } }
+  const rows = [null, {}, { identity: { ...identity(1), extra: true } }, first, alternate, entry(1), movieTask]
+  const lookup = cache.indexOnlineCacheEntries(rows)
+  assert.equal(lookup(identity(1)), first)
+  assert.equal(lookup({ ...alternate.identity }), alternate)
+  assert.equal(lookup({ ...movie }), movieTask)
+  for (const miss of [null, {}, rows[2].identity, identity(2), { ...identity(1), line_id: null },
+    { ...identity(1), item_id: 'itm_' + '7'.repeat(32) }, { ...identity(1), source_id: 'src_' + '8'.repeat(32) }]) {
+    assert.equal(lookup(miss), null)
+    assert.equal(cache.onlineCachedEntry(rows, miss), null)
+  }
+})
+
+test('matching a long series reads each task identity once per snapshot', () => {
+  let reads = 0
+  const rows = Array.from({ length: 2000 }, (_, index) => ({
+    get identity() { reads++; return identity(index + 1) },
+  }))
+  const lookup = cache.indexOnlineCacheEntries(rows)
+  rows.forEach((row, index) => assert.equal(lookup(identity(index + 1)), row))
+  assert.equal(reads, rows.length)
 })

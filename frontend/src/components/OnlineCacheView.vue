@@ -1,13 +1,18 @@
 <template>
-  <section class="online-cache" aria-label="本地缓存" data-online-cache-view>
+  <section class="online-cache" aria-label="本地缓存" data-online-cache-view
+    :style="bulk ? { '--online-cache-bar-height': batchHeight + 'px' } : undefined">
     <div class="online-cache-tools online-cache-nav">
-      <JzButton variant="ghost" icon="arrow-left" @click="$emit('back')">返回在线浏览</JzButton>
-      <JzButton variant="ghost" icon="refresh" :loading="loading === 'refresh'" @click="refresh">刷新缓存</JzButton>
+      <JzButton variant="ghost" icon="arrow-left" :disabled="busy" @click="$emit('back')">返回在线浏览</JzButton>
+      <JzButton variant="ghost" icon="refresh" :loading="loading === 'refresh'" :disabled="busy" @click="refresh">刷新缓存</JzButton>
     </div>
     <header class="online-cache-heading">
       <h1 ref="title" tabindex="-1">本地缓存</h1>
       <span v-if="items.length">{{ items.length }} 部</span>
-      <JzButton v-if="items.length" size="compact" :disabled="busy" @click="toggleSelection">{{ bulk ? '取消选择' : '批量选择' }}</JzButton>
+      <div v-if="items.length" class="online-cache-tools">
+        <JzButton v-if="!bulk && enabled && allFailed.length" size="compact" icon="refresh" :disabled="busy" :loading="retrying && !managed"
+          data-online-cache-retry="all" @click="retry(allFailed)">重试全部失败项（{{ allFailed.length }}）</JzButton>
+        <JzButton size="compact" :disabled="busy" @click="toggleSelection">{{ bulk ? '退出多选' : '批量选择' }}</JzButton>
+      </div>
     </header>
     <div class="online-cache-storage" :aria-busy="storageLoading" data-online-cache-storage>
       <span>服务器磁盘 · 家庭共享</span>
@@ -21,17 +26,30 @@
       <JzButton v-if="storageError || storage?.ok === false" variant="ghost" size="compact" :loading="storageLoading" @click="loadStorage()">重试读取容量</JzButton>
     </div>
     <p v-if="loaded && !enabled" class="online-scope" role="status" data-online-cache-disabled>在线点播已关闭，可删除缓存；重新启用后观看。</p>
-    <p v-if="loaded && listError" class="online-cache-error" role="alert" data-online-cache-error>更新缓存列表失败。{{ listError }}</p>
+    <p v-if="loaded && listError && !bulk && !managed" class="online-cache-error" role="alert" data-online-cache-error>更新缓存列表失败，状态可能已变化。{{ listError }}</p>
     <OnlineSkeleton v-if="!loaded && !listError" label="正在读取本地缓存…" />
     <EmptyState v-else-if="!loaded" state="error" title="本地缓存读取失败" :text="listError" data-online-cache-error retry @retry="refresh" />
     <EmptyState v-else-if="!items.length" state="empty" title="还没有本地缓存" :text="enabled ? '打开在线详情，选择线路后点“缓存电影”或“缓存剧集”。' : '在线点播已关闭，重新启用后可添加缓存。'"><JzButton @click="$emit('back')">浏览在线内容</JzButton></EmptyState>
     <template v-else>
-      <div v-if="bulk" class="online-cache-tools">
-        <JzButton :disabled="busy" @click="selectAll">全选</JzButton>
-        <JzButton :disabled="busy || !selected.length" @click="selected = []">清空选择</JzButton>
-        <JzButton :disabled="busy || !selected.length" icon="trash" @click="confirmDelete(selected)">删除所选 {{ selected.length }} {{ batchUnit }}</JzButton>
+      <div v-if="bulk" ref="batchBar" class="floatbar online-cache-batch" data-online-cache-batch role="group" aria-label="缓存批量操作" :aria-busy="busy">
+        <span class="online-cache-batch-count" role="status">已选 {{ selectedItems.length }} 部 · {{ selected.length }} 项</span>
+        <div class="online-cache-batch-buttons">
+          <JzButton v-if="enabled && allFailed.length" :disabled="busy || !selectedFailures.length" icon="refresh" :loading="retrying && !managed"
+            data-online-cache-retry="selected" :aria-label="'重试所选失败项（' + selectedFailures.length + '）'"
+            @click="retry(selectedFailures)"><span>重试<span class="online-cache-batch-label">所选失败项</span>（{{ selectedFailures.length }}）</span></JzButton>
+          <ActionMenu label="更多" :inert="busy">
+            <JzButton variant="ghost" :disabled="busy || !allSelectable.length" @click="selected = allSelectable">全选所有作品</JzButton>
+            <JzButton v-if="allFailed.length" variant="ghost" :disabled="busy" @click="selected = allFailed.map(entry => entry.id)">只选失败项</JzButton>
+            <JzButton variant="ghost" :disabled="busy || !selected.length" @click="selected = []">清空选择</JzButton>
+            <JzButton variant="danger" :disabled="busy || !selected.length" icon="trash" @click="confirmDelete(selected)">删除所选 {{ selected.length }} {{ batchUnit }}</JzButton>
+          </ActionMenu>
+          <JzButton variant="ghost" :disabled="busy" aria-label="取消选择" @click="toggleSelection"><span>取消<span class="online-cache-batch-label">选择</span></span></JzButton>
+        </div>
+        <p v-if="!managed && retryResult" class="online-cache-result" role="status" data-online-retry-result>{{ retryResult }}</p>
+        <p v-if="!managed && listError" class="online-cache-error" role="alert" data-online-cache-error>列表未更新，状态可能已变化。<JzButton size="compact" :disabled="busy" @click="refresh">重新读取</JzButton></p>
       </div>
-      <div class="grid online-cache-items" :aria-busy="loading === 'refresh'">
+      <p v-else-if="!managed && retryResult" class="online-cache-result" role="status" data-online-retry-result>{{ retryResult }}</p>
+      <div class="grid online-cache-items" :inert="busy" :aria-busy="loading === 'refresh'" @keydown="movePosterFocus">
         <OnlineCacheCard v-for="item in items" :key="item.item_id" :item="item" :enabled="enabled" :retry-key="posterRetry"
           :selecting="bulk" :selected="selectedIds" @select="selectItem" @manage="manage(item)" @detail="openDetail" />
       </div>
@@ -44,33 +62,27 @@
             <span :style="{ visibility: jumpError ? 'hidden' : undefined }">{{ managed.source_name }} · {{ managed.ready_count }} / {{ managed.total_count }} {{ managed.kind === 'movie' ? '条线路' : '集' }}已缓存 · <span>{{ onlineCacheBytes(managedBytes) }}</span></span>
             <span v-if="jumpError" class="online-cache-error" role="alert">{{ jumpError }}</span>
           </p>
-          <JzButton size="compact" :disabled="busy" data-online-cache-edit @click="toggleEditing">{{ bulk ? '完成' : editing ? '取消管理' : '管理' }}</JzButton>
+          <JzButton size="compact" :disabled="busy" data-online-cache-edit @click="toggleEditing">{{ bulk ? '完成' : editing ? '退出多选' : '多选' }}</JzButton>
         </div>
         <div class="online-cache-tools">
-          <nav v-if="pages > 1" class="online-cache-pages" aria-label="缓存分页">
-            <JzButton aria-label="上一页" title="上一页" :disabled="!page" @click="changePage(page - 1)">
-              <AppIcon name="chevron-left" :size="16" /><span>上一页</span>
-            </JzButton>
-            <select aria-label="缓存条目范围" :value="page" @change="changePage(Number($event.target.value))">
-              <option v-for="n in pages" :key="n" :value="n - 1">{{ (n - 1) * size + 1 }}–{{ Math.min(n * size, displayed.length) }}</option>
-            </select>
-            <JzButton aria-label="下一页" title="下一页" :disabled="page === pages - 1" @click="changePage(page + 1)">
-              <span>下一页</span><AppIcon name="chevron-right" :size="16" />
-            </JzButton>
-            <span class="online-cache-page-count" aria-live="polite">{{ page + 1 }} / {{ pages }} 页</span>
-          </nav>
+          <div v-if="failedOnly || failedEntries.length" class="online-cache-failures">
+            <label class="online-cache-filter">
+              <input v-model="failedOnly" type="checkbox" :disabled="busy" />只看失败<template v-if="editing || !enabled">（{{ failedEntries.length }}）</template>
+            </label>
+            <JzButton v-if="enabled && !editing && failedEntries.length" size="compact" icon="refresh" :disabled="busy" :loading="retrying"
+              data-online-cache-retry="item" @click="retry(failedEntries)">重试失败项（{{ failedEntries.length }}）</JzButton>
+          </div>
           <div v-if="pages > 1 && managed.kind !== 'movie'" class="online-cache-jump">
-            <input :value="jump" type="text" inputmode="numeric" maxlength="8" aria-label="定位集号"
+            <input :value="jump" type="text" inputmode="numeric" maxlength="8" aria-label="定位集号" :disabled="busy"
               :aria-invalid="!!jumpError" placeholder="集号" data-online-cache-jump
               @input="jump = $event.target.value; jumpError = ''" @keydown.enter.prevent="locate" />
-            <JzButton data-online-cache-go :disabled="!jump.trim()" @click="locate">跳转</JzButton>
+            <JzButton data-online-cache-go :disabled="busy || !jump.trim()" @click="locate">跳转</JzButton>
           </div>
-          <label v-if="failedOnly || failedEntries.length" class="online-cache-filter">
-            <input v-model="failedOnly" type="checkbox" />只看失败（{{ failedEntries.length }}）
-          </label>
+          <OnlineEpisodePager v-if="pages > 1" class="online-cache-pages" cache :groups="groups" :index="page" :busy="busy" @change="changePage" />
         </div>
-        <p v-if="listError" class="online-cache-error" role="alert">{{ listError }} <JzButton size="compact" @click="refresh">刷新缓存</JzButton></p>
+        <p v-if="listError" class="online-cache-error" role="alert">列表未更新，状态可能已变化。{{ listError }} <JzButton size="compact" :disabled="busy" @click="refresh">刷新缓存</JzButton></p>
         <p v-if="actionError" class="online-cache-error" role="alert">{{ actionError }}</p>
+        <p v-if="retryResult" class="online-cache-result" role="status" data-online-retry-result>{{ retryResult }}</p>
         <p v-if="!displayed.length" role="status">没有失败任务。</p>
         <div v-else ref="grid" class="online-cache-episode-list" :class="{ 'has-lines': multipleLines && managed.kind !== 'movie' }">
           <OnlineCacheButton v-for="(entry, index) in visibleEntries" :key="entry.id" :entry="entry" :name="entryName(entry)"
@@ -81,22 +93,34 @@
         <p v-if="!editing && failureNote" class="online-cache-issue">{{ failureNote }}</p>
       </div>
       <template v-if="editing" #footer>
-        <JzButton variant="ghost" :disabled="busy || !deletableIds.length" @click="selectItem(deletableIds, !allSelected)">{{ allSelected ? '取消全选' : '全选' }}</JzButton>
-        <JzButton :disabled="busy || !managedSelected.length" icon="trash" @click="deleteSelection">删除所选 {{ managedSelected.length }} {{ managed.kind === 'movie' ? '项' : '集' }}</JzButton>
+        <div class="online-cache-selection-tools">
+          <JzButton v-if="pages > 1" variant="ghost" :disabled="busy || !pageIds.length" @click="selectItem(pageIds, !pageSelected)">{{ pageSelected ? '取消本页' : '全选本页' }}</JzButton>
+          <JzButton variant="ghost" :disabled="busy || !deletableIds.length" @click="selectItem(deletableIds, !allSelected)">{{ allSelected ? '取消全选' : '全选' }}{{ failedOnly ? '失败项' : managed.kind === 'movie' ? '本片' : '本剧' }}</JzButton>
+        </div>
+        <JzButton v-if="enabled && failedEntries.length" :disabled="busy || !selectedFailures.length" icon="refresh" :loading="retrying"
+          data-online-cache-retry="selected" :aria-label="'重试所选失败项（' + selectedFailures.length + '）'"
+          @click="retry(selectedFailures)"><span>重试<span class="online-cache-full-label">所选失败项</span>（{{ selectedFailures.length }}）</span></JzButton>
+        <JzButton variant="danger" :disabled="busy || !managedSelected.length" icon="trash" @click="deleteSelection">删除所选 {{ managedSelected.length }} {{ managed.kind === 'movie' ? '项' : '集' }}</JzButton>
       </template>
     </JzDialog>
-    <JzDialog v-if="deleting" title="删除本地缓存" :busy="busy" :focus-active="!viewing.prompt" @close="deleting = null">
-      <div class="online-cache-confirm"><p>{{ deleting.label ? '即将删除“' + deleting.label + '”的缓存。' : '即将删除所选缓存。' }}</p><p>共 {{ deleting.ids.length }} {{ deleting.unit }}，占用 {{ onlineCacheBytes(deleting.bytes) }}。</p><p>删除服务器上的缓存文件并取消对应下载任务，同一服务器的其他设备也会失去这些缓存。删除正在播放的内容会停止相关设备的播放。观看记录会保留。</p><p v-if="deleteError" class="online-cache-error" role="alert">{{ deleteError }}</p></div>
-      <template #footer><JzButton :disabled="busy" @click="deleting = null">保留缓存</JzButton><JzButton variant="danger" icon="trash" :loading="busy" :disabled="busy" data-online-cache-delete-confirm @click="remove">确认删除 {{ deleting.ids.length }} {{ deleting.unit }}</JzButton></template>
+    <JzDialog v-if="deleting" title="删除本地缓存" :busy="busy" :focus-active="!viewing.prompt" @close="dismissDeletion">
+      <OnlineCacheRemoval :selection="deleting" :error="deleteError" :show-sessions="!viewing.enabled || viewing.management_unlocked" />
+      <template #footer>
+        <JzButton :disabled="busy" @click="dismissDeletion">{{ deleting.unknown ? '关闭并刷新缓存' : '保留缓存' }}</JzButton>
+        <JzButton v-if="!deleting.unknown" variant="danger" icon="trash" :loading="busy" :disabled="busy" data-online-cache-delete-confirm @click="remove">确认删除 {{ deleting.ids.length }} {{ deleting.unit }}</JzButton>
+      </template>
     </JzDialog>
   </section>
 </template>
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { ensureManagement, refreshViewing, viewing } from '../viewing.js'
-import { createOnlineCacheClient, onlineCacheBytes, onlineCacheError } from '../onlineCache.js'
+import { createOnlineCacheClient, onlineCacheBytes, onlineCacheError, onlineRetrySummary } from '../onlineCache.js'
 import { useCachePages } from '../useCachePages.js'
-import AppIcon from './AppIcon.vue'
+import { movePosterFocus } from '../posterFocus.js'
+import ActionMenu from './ActionMenu.vue'
+import OnlineEpisodePager from './OnlineEpisodePager.vue'
+import OnlineCacheRemoval from './OnlineCacheRemoval.vue'
 import JzButton from './JzButton.vue'
 import JzDialog from './JzDialog.vue'
 import EmptyState from './EmptyState.vue'
@@ -104,22 +128,37 @@ import OnlineCacheButton from './OnlineCacheButton.vue'
 import OnlineCacheCard from './OnlineCacheCard.vue'
 import OnlineSkeleton from './OnlineSkeleton.vue'
 import '../styles/onlineCache.css'
+import '../styles/onlineEpisodes.css'
 const props = defineProps({ active: { type: Boolean, default: true }, initialList: { type: Object, default: null } })
 const emit = defineEmits(['back', 'detail', 'changed', 'listed'])
 const items = shallowRef(props.initialList?.items || []), enabled = ref(props.initialList?.enabled !== false)
 const loaded = ref(!!props.initialList), loading = ref(''), listError = ref('')
 const storage = ref(null), storageLoading = ref(false), storageError = ref(''), actionError = ref('')
-const selected = ref([]), busy = ref(false), deleting = ref(null), deleteError = ref(''), title = ref(null)
+const selected = ref([]), busy = ref(false), deleting = shallowRef(null), deleteError = ref(''), title = ref(null)
+const retrying = ref(false), retryResult = ref('')
 const bulk = ref(false), managedId = ref(''), failedOnly = ref(false), posterRetry = ref(0)
+const batchBar = ref(null), batchHeight = ref(0)
+watch(batchBar, (bar, _, cleanup) => {
+  if (!bar || typeof ResizeObserver === 'undefined') return
+  const measure = () => { batchHeight.value = bar.offsetHeight }
+  const observer = new ResizeObserver(measure)
+  observer.observe(bar)
+  measure()
+  cleanup(() => observer.disconnect())
+}, { flush: 'post' })
 const selectedIds = computed(() => new Set(selected.value))
-const batchUnit = computed(() => items.value.some(item => item.kind === 'movie'
-  && item.entries.some(entry => selectedIds.value.has(entry.id))) ? '项' : '集')
+const selectedItems = computed(() => items.value.filter(item => item.entries.some(entry => selectedIds.value.has(entry.id))))
+const batchUnit = computed(() => selectedItems.value.some(item => item.kind === 'movie') ? '项' : '集')
+const allSelectable = computed(() => items.value.flatMap(item => selectableIds(item.entries)))
 const editing = ref(false)
 const managed = computed(() => props.active && managedId.value && items.value.find(item => item.item_id === managedId.value))
 const managedEntries = computed(() => managed.value?.entries || [])
 const failedEntries = computed(() => managedEntries.value.filter(entry => entry.state === 'failed'))
+const allFailed = computed(() => items.value.flatMap(item => item.entries.filter(entry => entry.state === 'failed')))
+const selectedFailures = computed(() => (managed.value ? failedEntries.value : allFailed.value)
+  .filter(entry => selectedIds.value.has(entry.id)))
 const displayed = computed(() => failedOnly.value ? failedEntries.value : managedEntries.value)
-const { grid, size, page, pages, visibleEntries, changePage, remember, jump, jumpError, highlight, locate, anchors }
+const { grid, size, page, pages, groups, visibleEntries, changePage, remember, jump, jumpError, highlight, locate, anchors }
   = useCachePages(managedId, displayed, failedOnly)
 const multipleLines = computed(() => managedEntries.value.some(entry => entry.identity.line_id !== managedEntries.value[0].identity.line_id))
 const failureNote = computed(() => {
@@ -128,7 +167,10 @@ const failureNote = computed(() => {
   const code = failed[0]?.error_code
   return code && failed.every(entry => entry.error_code === code) ? onlineCacheError(code) : ''
 })
-const deletableIds = computed(() => displayed.value.filter(entry => entry.state !== 'deleting').map(entry => entry.id))
+function selectableIds(entries) { return entries.filter(entry => entry.state !== 'deleting').map(entry => entry.id) }
+const pageIds = computed(() => selectableIds(visibleEntries.value))
+const pageSelected = computed(() => !!pageIds.value.length && pageIds.value.every(id => selectedIds.value.has(id)))
+const deletableIds = computed(() => selectableIds(displayed.value))
 const managedSelected = computed(() => deletableIds.value.filter(id => selectedIds.value.has(id)))
 const allSelected = computed(() => !!deletableIds.value.length && managedSelected.value.length === deletableIds.value.length)
 const managedBytes = computed(() => totalBytes(managedEntries.value))
@@ -148,6 +190,7 @@ function manage(item) {
 }
 // Only the explicit poster-wall batch mode carries selections between titles.
 watch(managedId, id => {
+  retryResult.value = ''
   if (!id && !bulk.value) selected.value = []
 })
 function toggleEditing() {
@@ -173,6 +216,7 @@ async function openDetail(item, entry) {
   emit('detail', item, entry)
 }
 function toggleSelection() {
+  retryResult.value = ''
   bulk.value = !bulk.value
   selected.value = []
 }
@@ -190,7 +234,6 @@ watch(items, current => {
   if (!ids.size) bulk.value = false
   for (const id of anchors.keys()) if (id !== 'failed' && !ids.has(id)) anchors.delete(id)
 })
-function selectAll() { selected.value = items.value.flatMap(item => item.entries.filter(entry => entry.state !== 'deleting').map(entry => entry.id)) }
 function canRead() { return !disposed && props.active && !globalThis.document?.hidden }
 function currentList(turn) { return listGeneration === turn && canRead() }
 function accessDenied(problem) { return problem?.status === 401 || problem?.status === 403 }
@@ -199,7 +242,7 @@ function clearDeniedView() {
   client.cancel(); storageClient.cancelRead()
   items.value = []; loaded.value = false; selected.value = []; deleting.value = null
   storage.value = null; storageLoading.value = false; storageStartedAt = -Infinity
-  loading.value = ''; storageError.value = ''; actionError.value = ''
+  loading.value = ''; storageError.value = ''; actionError.value = ''; retryResult.value = ''
   listError.value = '当前观看身份无法读取本地缓存，请检查观看模式后重试。'
   emit('listed', null)
   schedule()
@@ -239,7 +282,7 @@ async function load({ replace = false, refreshStorage = false, background = fals
     if (!value || !currentList(turn)) return
     items.value = value.items; enabled.value = value.enabled !== false; loaded.value = true; emit('listed', value)
     if (selected.value.length) {
-      const ids = new Set(value.items.flatMap(item => item.entries.filter(entry => entry.state !== 'deleting').map(entry => entry.id)))
+      const ids = new Set(allSelectable.value)
       selected.value = selected.value.filter(id => ids.has(id))
     }
     void loadStorage({ ifDue: !refreshStorage })
@@ -274,19 +317,51 @@ function refresh() {
 }
 async function action(entry, operation) {
   if (busy.value || !enabled.value && operation !== 'pause') return
-  busy.value = true; actionError.value = ''; schedule()
+  busy.value = true; actionError.value = ''; retryResult.value = ''; schedule()
   try { const result = await client.action(entry.task_id || entry.id, operation); if (result && !disposed) { emit('changed'); await load({ replace: true }) } }
   catch (problem) { if (!disposed) actionError.value = onlineCacheError(problem) }
   finally { if (!disposed) { busy.value = false; schedule() } }
 }
+async function retry(entries) {
+  if (busy.value || !props.active || !enabled.value || !entries.length) return
+  busy.value = retrying.value = true
+  actionError.value = retryResult.value = ''
+  schedule()
+  try {
+    const results = await client.retryFailed(entries)
+    if (!results || disposed || !props.active) return
+    retryResult.value = onlineRetrySummary(results)
+    const retried = new Set(results.filter(row => row.retried).map(row => row.id))
+    if (retried.size) {
+      // The receipt is authoritative even if the following inventory read fails.
+      const queued = row => row.state === 'failed' && retried.has(row.task_id || row.id)
+      items.value = items.value.map(item => !item.entries.some(queued) ? item : { ...item,
+        entries: item.entries.map(row => queued(row) ? { ...row, state: 'queued', error_code: '', speed_bytes_per_second: 0 } : row) })
+      selectItem(entries.filter(queued).map(row => row.id), false)
+      emit('listed', { items: items.value, enabled: enabled.value })
+    }
+    emit('changed')
+    await load({ replace: true })
+  } catch (problem) {
+    if (!disposed && props.active) retryResult.value = onlineCacheError(problem)
+  } finally {
+    if (!disposed) { busy.value = retrying.value = false; schedule() }
+  }
+}
 function totalBytes(entries) {
   return entries.reduce((sum, entry) => sum + (Number.isFinite(entry.downloaded_bytes) ? Math.max(0, entry.downloaded_bytes) : 0), 0)
 }
-function deletion(ids, label) {
+function deletion(ids, label, source = items.value) {
   const targets = new Set(ids)
-  const entries = items.value.flatMap(item => item.entries.filter(entry => targets.has(entry.id)))
-  const unit = entries.some(entry => entry.identity.kind === 'movie') ? '项' : '集'
-  return { ids: [...targets], label, bytes: totalBytes(entries), unit }
+  const works = source.map(item => ({ ...item, entries: item.entries.filter(entry => targets.has(entry.id)) }))
+    .filter(item => item.entries.length)
+  const unit = works.some(item => item.kind === 'movie') ? '项' : '集'
+  const bytes = works.reduce((sum, item) => sum + totalBytes(item.entries), 0)
+  const pageNumbers = new Set()
+  if (managed.value) displayed.value.forEach((entry, index) => {
+    if (targets.has(entry.id)) pageNumbers.add(Math.floor(index / size.value))
+  })
+  return { ids: [...targets], label, bytes, unit, works, pages: pageNumbers.size }
 }
 function confirmDelete(ids, label = '') {
   if (busy.value || !ids.length) return
@@ -294,13 +369,26 @@ function confirmDelete(ids, label = '') {
   deleting.value = deletion(ids, label)
   deleteError.value = ''
 }
+function dismissDeletion() {
+  if (busy.value) return
+  const unknown = deleting.value?.unknown
+  deleting.value = null
+  if (unknown) refresh()
+}
 async function remove() {
-  if (!deleting.value || busy.value) return
+  if (!deleting.value || deleting.value.unknown || busy.value) return
   const selection = deleting.value
   busy.value = true; deleteError.value = ''
   try {
     const result = await client.remove(selection.ids)
-    if (!result || disposed) return
+    if (!result || disposed || deleting.value !== selection) return
+    const expected = new Set(selection.ids)
+    if (!Array.isArray(result.results) || result.results.length !== expected.size
+      || result.results.some(row => typeof row?.deleted !== 'boolean' || !expected.delete(row.id))) {
+      deleting.value = { ...selection, unknown: true }
+      deleteError.value = '无法核对删除结果，请刷新缓存后确认。'
+      return
+    }
     const failures = result.results.filter(row => !row.deleted)
     storageStartedAt = -Infinity
     void loadStorage({ replace: true })
@@ -308,7 +396,7 @@ async function remove() {
     if (disposed || deleting.value !== selection) return
     emit('changed')
     if (failures.length) {
-      deleting.value = deletion(failures.map(row => row.id), selection.label)
+      deleting.value = deletion(failures.map(row => row.id), selection.label, selection.works)
       deleteError.value = [...new Set(failures.map(row => onlineCacheError(row.error_code)))].join(' ')
     } else {
       deleting.value = null
@@ -330,7 +418,7 @@ function visibilityChanged() {
   }
 }
 watch(() => props.active, active => {
-  if (!active) { managedId.value = ''; deleting.value = null }
+  if (!active) { managedId.value = ''; deleting.value = null; retryResult.value = ''; client.cancel() }
   visibilityChanged()
 })
 watch(deleting, schedule)

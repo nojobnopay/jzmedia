@@ -45,6 +45,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,11 +62,12 @@ import org.jzmedia.tv.data.episodeTitle
 import org.jzmedia.tv.data.mediaRatingLabel
 import org.jzmedia.tv.data.mediaTitle
 import org.jzmedia.tv.data.posterPath
-import org.jzmedia.tv.data.queryPath
 import org.jzmedia.tv.data.rows
 import org.jzmedia.tv.data.text
 import org.jzmedia.tv.data.watchlistTarget
 import org.jzmedia.tv.playback.PlaybackRequest
+import org.jzmedia.tv.playback.LocalAutoplay
+import org.jzmedia.tv.playback.localAutoplayLabel
 import org.jzmedia.tv.playback.playbackTime
 import org.jzmedia.tv.playback.resumePosition
 import org.json.JSONArray
@@ -106,7 +108,7 @@ internal fun DetailHero(
 @Composable
 fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, navigate: (TvRoute) -> Unit,
                  play: (PlaybackRequest) -> Unit, onBack: () -> Unit, onProtection: (String, Long) -> Unit = { _, _ -> },
-                 mediaLibrary: Long = 0) {
+                 mediaLibrary: Long = 0, fromSeason: Boolean = false) {
     var data by remember { mutableStateOf<JSONObject?>(null) }
     var similar by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var error by remember { mutableStateOf("") }
@@ -120,10 +122,18 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
     var seasonVersion by rememberSaveable { mutableStateOf("") }
     var focusedEpisodeId by rememberSaveable { mutableStateOf(0L) }
     var focusAfterLoad by remember { mutableStateOf<String?>(null) }
+    var focusTicket by remember { mutableStateOf(0) }
     var requestedFocus by remember { mutableStateOf<String?>(null) }
     var episodeHeaderHeight by remember { mutableStateOf(0) }
     var choosingVersion by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
+    var confirmWatched by remember(route, refresh) { mutableStateOf(false) }
+    var jumpDialog by remember(route, seasonVersion, page, refresh) { mutableStateOf(false) }
+    var locating by remember(route, seasonVersion, page, refresh) { mutableStateOf<Int?>(null) }
+    var jumpError by remember(route, seasonVersion, page, refresh) { mutableStateOf("") }
+    val context = LocalContext.current
+    val preference = remember(api, api.viewing?.mode, context) { LocalAutoplay(context, api) }
+    var autoNext by remember(preference, refresh) { mutableStateOf(preference.enabled) }
     var textDialog by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
     val scope = rememberCoroutineScope()
     // Keep scroll state while data is reloaded and when returning from a child episode.
@@ -155,7 +165,7 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
             data = api.get(when (route.kind) {
                 "movie" -> "/api/movies/${route.id}"
                 "show" -> "/api/tv/shows/${route.id}"
-                "season" -> queryPath("/api/tv/shows/${route.id}/seasons/${route.season}", mapOf("offset" to page * 50, "limit" to 50, "version" to seasonVersion))
+                "season" -> localSeasonPath(route, page, seasonVersion)
                 "episode" -> "/api/tv/episodes/${route.id}"
                 else -> "/api/collections/${route.id}"
             })
@@ -225,14 +235,45 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
     val nextOffline = knownOffline(next)
     val seasons = row.rows("seasons")
     val episodeRows = row.rows("episodes")
-    val episodes = episodeRows.map { episodeButtonModel(it, versions.size > 1 && seasonVersion.isBlank()) }
+    val episodes = episodeRows.map { episodeButtonModel(it, versions.size > 1 && seasonVersion.isBlank(), row.optLong("last_played_episode_id")) }
     val focusedEpisode = episodes.firstOrNull { it.id == focusedEpisodeId } ?: episodes.firstOrNull()
     val watched = when (route.kind) {
         "show", "season" -> row.optInt("episode_count") > 0 && row.optInt("watched_count") >= row.optInt("episode_count")
         else -> row.optInt("watched") == 1
     }
+    val bulk = route.kind == "season" || route.kind == "show"
+    val markLabel = watchedAction(route.kind, watched)
+    val canMark = !bulk || row.optInt("episode_count") > 0
     val primaryKey = detailPrimaryFocusKey(route.kind, row, movieVersion)
-    LaunchedEffect(row, similarSettled, similar) {
+    fun focusEpisodePage(destination: Int, target: String) {
+        focusAfterLoad = target
+        if (page == destination) focusTicket++ else page = destination
+    }
+    // Scope the lookup to this exact response. Switching version/page, closing
+    // the dialog or leaving the screen cancels any legacy page reads.
+    LaunchedEffect(row, locating) {
+        val number = locating ?: return@LaunchedEffect
+        jumpError = ""
+        try {
+            val destination = locateLocalEpisode(row, page, number.takeIf { it >= 0 }) { requestedPage ->
+                api.get(localSeasonPath(route, requestedPage, seasonVersion, includeIndex = false))
+            }
+            if (locating != number || data !== row) return@LaunchedEffect
+            if (destination == null) {
+                jumpError = if (number < 0) "本季当前版本没有可定位的观看进度。"
+                    else "当前列表没有第 $number 集，请检查版本或集号。"
+            } else {
+                jumpDialog = false
+                focusEpisodePage(destination.page, "episode:${destination.id}")
+            }
+            locating = null
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) {
+            jumpError = "分集定位失败，请重试。"
+            locating = null
+        }
+    }
+    LaunchedEffect(row, similarSettled, similar, focusTicket) {
         // The loading/error header and loaded hero contain different back nodes.
         // Carry the current back focus across that replacement as well as a route restore.
         // 屏幕返回键已取消（遥控器返回由全局 BackHandler 兜底）；残留的 "back"
@@ -242,6 +283,9 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
         val available = detailFocusKeys(route.kind, row, page, movieVersion) + similar.map { "similar:${it.optLong("id")}" } +
             listOfNotNull("watchlist".takeIf { watchlist != null })
         val target = resolveDetailFocusKey(saved, primaryKey, available, episodes.firstOrNull()?.let { "episode:${it.id}" })
+        if (saved.startsWith("episode:") && saved != "episode:first" && saved !in available) {
+            jumpError = "分集列表已变化，请重新定位。"
+        }
         if (target.startsWith("nav:")) {
             focusAfterLoad = null
             return@LaunchedEffect
@@ -272,7 +316,8 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
                 if (extras.isNotEmpty()) castIndex += 1 + extras.size
                 castIndex
             }
-            target in setOf("play", "restart", "version", "overview", "watchlist", "more") -> 0
+            target in setOf("play", "restart", "version", "overview", "watchlist", "more", "autoplay") -> 0
+            target.startsWith("season-tool:") -> afterHero
             else -> null
         }
         withFrameNanos { }
@@ -286,7 +331,7 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
         focusAfterLoad = null
     }
     fun markWatched() {
-        if (actionBusy) return
+        if (!canMark || actionBusy) return
         actionBusy = true; actionError = ""
         scope.launch {
             try {
@@ -301,6 +346,9 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
             catch (e: Exception) { actionError = e.message ?: "观看状态保存失败" }
             finally { actionBusy = false }
         }
+    }
+    fun requestMarkWatched() {
+        if (bulk) confirmWatched = true else markWatched()
     }
     val parentScrollSpec = LocalBringIntoViewSpec.current
     val focusMargin = with(LocalDensity.current) { 16.dp.toPx() }
@@ -364,6 +412,12 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
                         if (canPlay) TvAction("从头开始", {
                             if (!offline) play(PlaybackRequest(route.kind, playableId, title, false))
                         }, targetModifier("restart"), enabled = !offline, icon = "replay")
+                        if (route.kind == "episode" || bulk && canMark) {
+                            TvAction(localAutoplayLabel(autoNext), {
+                                autoNext = !autoNext
+                                preference.enabled = autoNext
+                            }, targetModifier("autoplay"), selected = autoNext, icon = "next")
+                        }
                         if (watchlist != null) TvAction(watchlist.label, watchlist.activate, targetModifier("watchlist"),
                             selected = watchlist.saved, icon = "heart")
                         if (overview.isNotBlank()) TvAction("完整简介", { textDialog = "剧情简介" to listOf(overview) }, targetModifier("overview"), icon = "info")
@@ -374,9 +428,9 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
                         Text("此文件目前离线，请选择其它分集或版本", color = DesignTokens.Error)
                 }
             }
-            if (actionError.isNotBlank()) item(key = "action-error") { Status(actionError, ::markWatched) }
+            if (actionError.isNotBlank()) item(key = "action-error") { Status(actionError, ::requestMarkWatched) }
             if (route.kind == "show") {
-                item(key = "season-heading") { SectionHeading("选季", "${row.optInt("episode_count")} 集 · 已看 ${row.optInt("watched_count")} 集") }
+                item(key = "season-heading") { SectionHeading("选季", "已看 ${row.optInt("watched_count")}/${row.optInt("episode_count")} 个文件") }
                 seasonGrid(api, seasons, posterPath(row), seasonColumns, ::targetModifier) { number -> navigate(TvRoute("season", route.id, number, title)) }
                 if (seasons.isEmpty()) item { Status("暂时没有已入库的分集") }
             }
@@ -385,12 +439,40 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
                     Column(Modifier.fillMaxWidth().onSizeChanged { episodeHeaderHeight = it.height }
                         .background(MaterialTheme.colorScheme.background).padding(vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SectionHeading("选集", "共 ${row.optInt("total")} 项 · 第 ${page + 1} 页")
-                        Text(focusedEpisode?.description ?: "暂时没有已入库的分集", color = Muted, fontSize = 16.sp, lineHeight = 22.sp,
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("选集", style = MaterialTheme.typography.headlineSmall)
+                            Text(seasonPageSummary(row, page, seasonVersion), color = Muted, maxLines = 2,
+                                modifier = Modifier.widthIn(max = (contentWidth * .32f).dp))
+                            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                if (page > 0 || row.optBoolean("has_more")) {
+                                    TvAction("上一页", {
+                                        focusEpisodePage(page - 1, if (page > 1) "season-tool:previous" else "episode:first")
+                                    }, targetModifier("season-tool:previous"), enabled = page > 0, icon = "chevron-left")
+                                    TvAction("下一页", {
+                                        val more = row.optInt("total") > (page + 2) * LOCAL_EPISODE_PAGE_SIZE
+                                        focusEpisodePage(page + 1, if (more) "season-tool:next" else "episode:first")
+                                    }, targetModifier("season-tool:next"), enabled = row.optBoolean("has_more"), icon = "chevron-right")
+                                }
+                                if (row.optInt("total") > 1) TvAction("跳至集数", {
+                                    jumpError = ""; locating = null; jumpDialog = true
+                                }, targetModifier("season-tool:jump"), icon = "keyboard")
+                                if (seasonHasLast(row)) TvAction("定位上次观看", {
+                                    if (locating == null) locating = -1
+                                }, targetModifier("season-tool:last"), icon = "history")
+                            }
+                        }
+                        val description = when {
+                            !jumpDialog && locating != null -> "正在定位上次观看…"
+                            !jumpDialog && jumpError.isNotBlank() -> jumpError
+                            else -> focusedEpisode?.description ?: "暂时没有已入库的分集"
+                        }
+                        Text(description, color = Muted, fontSize = 16.sp, lineHeight = 22.sp,
                             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 8.dp))
                     }
                 }
-                episodeGrid(episodes, episodeColumns, ::targetModifier, { focusedEpisodeId = it }, { navigate(TvRoute("episode", it)) })
+                episodeGrid(episodes, episodeColumns, ::targetModifier, { focusedEpisodeId = it; jumpError = "" }, { navigate(TvRoute("episode", it)) })
                 if (page > 0 || row.optBoolean("has_more")) item(key = "episode-pages") {
                     Row(horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.padding(8.dp)) {
                         if (page > 0) TvAction("上一页", { focusAfterLoad = "episode:first"; page-- }, targetModifier("previous-page"), icon = "back")
@@ -402,11 +484,17 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
             }
             if (route.kind == "episode") item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+                    if (fromSeason) item { TvAction("返回选集", onBack, targetModifier("return-season"), icon = "back") }
                     row.optJSONObject("previous_episode")?.let { previous -> item { TvAction("上一集", { navigate(TvRoute("episode", previous.optLong("id"))) }, targetModifier("previous-episode"), icon = "previous") } }
-                    next?.let { following -> item { TvAction(if (nextOffline) "下一集 · 离线" else "下一集", {
-                        if (!nextOffline) play(PlaybackRequest("episode", following.optLong("id"), episodeTitle(following)))
-                    }, targetModifier("next-episode"), enabled = !nextOffline, icon = "next") } }
-                    item { TvAction("返回剧集", { navigate(TvRoute("show", row.optLong("show_id"))) }, targetModifier("show"), icon = "tv") }
+                    next?.let { following ->
+                        item { TvAction(if (nextOffline) "下一集 · 离线" else "下一集", {
+                            navigate(TvRoute("episode", following.optLong("id")))
+                        }, targetModifier("next-episode"), icon = "next") }
+                        if (!nextOffline) item { TvAction("播放下一集", {
+                            play(PlaybackRequest("episode", following.optLong("id"), episodeTitle(following)))
+                        }, targetModifier("play-next-episode"), icon = "play") }
+                    }
+                    item { TvAction("查看整剧", { navigate(TvRoute("show", row.optLong("show_id"))) }, targetModifier("show"), icon = "tv") }
                 }
             }
             if (route.kind == "collection") {
@@ -452,9 +540,17 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
             if (similarError.isNotBlank()) item { Status(similarError, { attempt++ }) }
         }
     }
+    if (jumpDialog) EpisodeJumpDialog(jumpError, locating != null, onEdit = { jumpError = "" },
+        onJump = { number -> if (locating == null) locating = number },
+        onClose = {
+            locating = null
+            jumpDialog = false
+            jumpError = ""
+            focusEpisodePage(page, "season-tool:jump")
+        })
     if (choosingVersion) {
         val choices = if (route.kind == "movie") versions.map { it.optLong("id").toString() to versionLabel(it) }
-            else listOf("" to "全部版本") + versions.map { it.optInt("version").toString() to "版本 ${it.optInt("version")} · ${it.optInt("count")} 集" }
+            else listOf("" to "全部版本") + versions.map { it.optInt("version").toString() to seasonVersionLabel(it) }
         ChoiceDialog("选择版本", choices, if (route.kind == "movie") selectedVersion.toString() else seasonVersion, { choosingVersion = false }) { chosen ->
             if (route.kind == "movie") selectedVersion = chosen.toLong() else if (seasonVersion != chosen) {
                 focusAfterLoad = "episode:first"; seasonVersion = chosen; page = 0
@@ -462,15 +558,23 @@ fun DetailScreen(api: JzApi, route: TvRoute, refresh: Int, memory: FocusMemory, 
             choosingVersion = false
         }
     }
+    if (confirmWatched) {
+        val warning = if (watched) "所有版本的已看标记都将清除。" else "所有版本的观看断点都将清除，无法恢复。"
+        ChoiceDialog("$markLabel？$warning", listOf("cancel" to "取消", "confirm" to markLabel),
+            "cancel", { confirmWatched = false }) { chosen ->
+            confirmWatched = false
+            if (chosen == "confirm") markWatched()
+        }
+    }
     if (moreOpen) {
-        val choices = (if (route.kind != "collection") listOf("watched" to if (watched) "标记未看" else "标记已看") else emptyList()) +
+        val choices = (if (route.kind != "collection" && canMark) listOf("watched" to markLabel) else emptyList()) +
             (if (api.viewing != null && api.viewing?.mode != "children" && route.kind in listOf("movie", "show", "season", "episode"))
                 listOf("protection" to "内容可见性") else emptyList()) +
             listOf("refresh" to "刷新资料")
         ChoiceDialog("更多操作", choices, choices.first().first, { moreOpen = false }) { chosen ->
             moreOpen = false
             when (chosen) {
-                "watched" -> markWatched()
+                "watched" -> requestMarkWatched()
                 "refresh" -> { focusAfterLoad = "more"; attempt++ }
                 "protection" -> {
                     val kind = if (route.kind == "movie") "movie" else "show"
@@ -555,16 +659,23 @@ internal fun detailFocusKeys(kind: String, row: JSONObject, page: Int, movieVers
     if (kind in listOf("movie", "episode") && !knownOffline(row) && !knownOffline(movieVersion)) addAll(listOf("play", "restart"))
     if (kind in listOf("show", "season") && row.optJSONObject("next_episode")?.let { !knownOffline(it) } == true) add("play")
     if (kind in listOf("movie", "season") && row.rows("versions").size > 1) add("version")
+    if (kind == "episode" || kind in listOf("show", "season") && row.optInt("episode_count") > 0) add("autoplay")
     if (kind == "show") row.rows("seasons").forEach { add("season:${it.optInt("season")}") }
     if (kind == "season") {
         row.rows("episodes").forEach { add("episode:${it.optLong("id")}") }
-        if (page > 0) add("previous-page")
-        if (row.optBoolean("has_more")) add("next-page")
+        if (page > 0) addAll(listOf("previous-page", "season-tool:previous"))
+        if (row.optBoolean("has_more")) addAll(listOf("next-page", "season-tool:next"))
+        if (row.optInt("total") > 1) add("season-tool:jump")
+        if (seasonHasLast(row)) add("season-tool:last")
     }
     if (kind == "episode") {
         add("show")
+        add("return-season")
         if (row.optJSONObject("previous_episode") != null) add("previous-episode")
-        if (row.optJSONObject("next_episode")?.let { !knownOffline(it) } == true) add("next-episode")
+        row.optJSONObject("next_episode")?.let {
+            add("next-episode")
+            if (!knownOffline(it)) add("play-next-episode")
+        }
     }
     if (kind == "collection") row.rows("members").forEach { add("member:${it.optLong("id")}") }
     if (row.text("overview_display").ifBlank { row.text("overview") }.isNotBlank()) add("overview")

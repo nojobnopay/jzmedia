@@ -14,6 +14,10 @@
         <h2>{{ loadedQuery ? '搜索结果' : loadedCategoryName || '最近更新' }}<span v-if="loadedQuery && loadedCategoryName" class="online-results-year"> · {{ loadedCategoryName }}</span><span v-if="loadedYear" class="online-results-year"> · {{ loadedYear }} 年</span></h2>
         <span v-if="!progressive">{{ total }} 项</span>
         <span v-else data-online-search-progress role="status">{{ progressive.status === 'complete' ? `${progressive.total} 项` : `已找到 ${progressive.found} 项，尚未检索完` }}<span v-if="progressive.status !== 'complete'"> · 已检查 {{ progressive.scanned }} 条</span></span>
+        <select v-if="!progressive && pageCount > 1 && pageCount <= 1000" :value="page" aria-label="跳转到结果页"
+          data-online-page-jump :disabled="searching || !!searchError" @change="$emit('page', Number($event.target.value))">
+          <option v-for="n in pageCount" :key="n" :value="n">{{ n }} / {{ pageCount }} 页</option>
+        </select>
         <JzButton variant="ghost" icon="refresh" aria-label="刷新" :aria-describedby="checkedAt && !progressive ? 'online-checked-at' : undefined" data-online-refresh :loading="searching && !progressive" @click="$emit('refresh')"><span class="online-refresh-label">刷新<small v-if="checkedAt && !progressive" id="online-checked-at" data-online-checked-at :data-timestamp="checkedAt">上次检查 {{ checkedTime }}</small></span></JzButton>
       </div>
       <div v-if="blockedPoster" class="online-host-help" data-online-poster-help role="status">
@@ -22,8 +26,12 @@
       </div>
       <p v-if="loadedQuery && loadedQuery !== query.trim()" class="online-search-term" data-online-search-term>搜索：{{ loadedQuery }}</p>
       <EmptyState v-if="!results.length && progressive && progressive.status !== 'complete'" :state="searching ? 'loading' : 'empty'" :title="searching ? '正在查找匹配内容' : '尚未找到匹配内容'" text="还有搜索结果尚未检索，可以继续查找或调整筛选条件。" />
-      <EmptyState v-else-if="!results.length" state="no-results" title="没有找到相关内容" text="试试其他片名、清除筛选，或选择其他来源。" />
-      <div v-else class="grid online-results" :class="{ 'single-result': singleResult }">
+      <EmptyState v-else-if="!results.length" state="no-results" title="没有找到相关内容" text="试试其他片名、清除筛选，或选择其他来源。">
+        <JzButton v-if="filtered" icon="filter" data-online-empty-reset @click="$emit('reset-filters')">清空筛选</JzButton>
+        <JzButton v-else-if="loadedQuery" icon="search" data-online-empty-query @click="$emit('reset-query')">{{ canBrowse && query.trim() === loadedQuery ? '清除搜索' : '修改搜索词' }}</JzButton>
+        <JzButton v-else icon="refresh" @click="$emit('refresh')">刷新目录</JzButton>
+      </EmptyState>
+      <div v-else class="grid online-results" @keydown="movePosterFocus" :class="{ 'single-result': singleResult }">
         <OnlineCatalogCard v-for="item in results" :key="item.external_id" :item="item" :poster-generation="posterGeneration"
           :disabled="searching && !progressive" @detail="$emit('detail', $event)" />
       </div>
@@ -37,14 +45,15 @@
 
 <script setup>
 import { computed } from 'vue'
+import { movePosterFocus } from '../posterFocus.js'
 import JzButton from './JzButton.vue'
 import EmptyState from './EmptyState.vue'
 import OnlineSkeleton from './OnlineSkeleton.vue'
 import OnlineCatalogCard from './OnlineCatalogCard.vue'
 import Spinner from './Spinner.vue'
-const props = defineProps(['searched', 'hasUpdates', 'searching', 'applyingUpdates', 'checkingUpdates', 'updateCheckError', 'checkedAt', 'checkedTime', 'searchError', 'results', 'loadedQuery', 'query', 'selectedSource', 'loadedCategoryName', 'loadedYear', 'total', 'posterGeneration', 'pageCount', 'lastQuery', 'page', 'progressive'])
+const props = defineProps(['filtered', 'canBrowse', 'searched', 'hasUpdates', 'searching', 'applyingUpdates', 'checkingUpdates', 'updateCheckError', 'checkedAt', 'checkedTime', 'searchError', 'results', 'loadedQuery', 'query', 'selectedSource', 'loadedCategoryName', 'loadedYear', 'total', 'posterGeneration', 'pageCount', 'lastQuery', 'page', 'progressive'])
 const singleResult = computed(() => props.results.length === 1
   && (props.progressive ? props.progressive.status === 'complete' && props.progressive.total === 1 : props.total === 1))
 const blockedPoster = computed(() => props.results.find(item => item.poster_host_blocked === true))
-defineEmits(['poster-check', 'apply-update', 'retry', 'refresh', 'detail', 'page', 'more'])
+defineEmits(['reset-filters', 'reset-query', 'poster-check', 'apply-update', 'retry', 'refresh', 'detail', 'page', 'more'])
 </script>

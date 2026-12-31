@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -21,9 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -46,8 +42,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import org.jzmedia.tv.data.JzApi
@@ -212,6 +206,9 @@ internal fun OnlineDetailScreen(
     canOpenOnline: Boolean = false,
     onOpenOnline: () -> Unit = {},
     cache: OnlineCacheDetail? = null,
+    cacheActions: OnlineCacheActions? = null,
+    onRefreshCache: () -> Unit = {},
+    onRetryFailed: () -> Unit = {},
 ) {
     val list = rememberLazyListState(ui.scrollIndex, ui.scrollOffset)
     val heroActions = rememberLazyListState()
@@ -219,7 +216,6 @@ internal fun OnlineDetailScreen(
     val toolbar = rememberLazyListState()
     var jumpDialog by remember(detail.item.id, lineId) { mutableStateOf(false) }
     var descriptionDialog by remember { mutableStateOf(false) }
-    var moreDialog by remember { mutableStateOf(false) }
     var entryInfoDialog by remember { mutableStateOf(false) }
     var focusedOverflow by remember { mutableStateOf(false) }
     var headerHeightPx by remember { mutableIntStateOf(0) }
@@ -248,9 +244,18 @@ internal fun OnlineDetailScreen(
         else -> "播放"
     }
     val canReadDescription = detail.description.isNotBlank() || detail.attribution.isNotEmpty()
-    val canRefresh = localCache && canOpenOnline
+    val canGoOnline = localCache && canOpenOnline
+    val failures = cache?.failures.orEmpty()
+    val failed = remember(detail, failures) { failedPositions(detail, failures.mapTo(mutableSetOf()) { it.identity }) }
+    val canRetry = cache?.retryIds?.isNotEmpty() == true && api.viewing?.mode != "children"
+    val retrying = cacheActions?.retrying == true
+    val cacheMessage = cacheActions?.message.orEmpty()
     val heroFocusKeys = buildList {
         add("detail:play"); add("detail:favorite")
+        if (localCache) add("detail:refresh")
+        if (canRetry) add("detail:retry")
+        if (detail.item.kind == "tv") add("detail:autoplay")
+        if (canGoOnline) add("detail:online")
         if (onlineDetailNeedsHosts(detail)) add("detail:hosts")
         add("detail:more")
     }
@@ -263,6 +268,7 @@ internal fun OnlineDetailScreen(
     val selectedInfo = selected?.let { entry ->
         val reason = when {
             !localCache || entry.reason != "cache_not_ready" -> unavailable(entry)
+            selectedTask?.state == "failed" && canRetry -> "可在上方重试本作品的失败项"
             selectedTask?.state in listOf("failed", "paused") || selectedTask == null -> "请在网页管理缓存"
             else -> ""
         }
@@ -274,11 +280,18 @@ internal fun OnlineDetailScreen(
         selectedInfo != null -> selectedInfo
         activeTask != null -> listOf(activeTask.label, onlineEpisodeStatus(activeTask))
             .filter(String::isNotBlank).joinToString(" · ")
-        localCache -> "仅播放已缓存的内容，请在网页管理缓存"
+        localCache && failures.isNotEmpty() -> "共 ${failures.size} 项缓存失败" +
+            if (canRetry) "，重试包含本作品所有线路" else "，请在网页管理缓存"
+        localCache -> "仅播放已缓存的内容，未缓存的分集需确认联网"
         else -> "选择播放项查看完整名称"
     }
 
     LaunchedEffect(detail.item.id, lineId) { ui.bind(detail.item.id, lineId, entries.size) }
+    LaunchedEffect(canRetry, failed.isEmpty()) {
+        if (localCache && ui.pendingFocus == null &&
+            (ui.lastFocusKey == "detail:retry" && !canRetry || ui.lastFocusKey == "detail:failed" && failed.isEmpty()) &&
+            ui.focusContextCurrent(focusMemory)) ui.focus("detail:refresh", focusMemory)
+    }
     DisposableEffect(ui, detail.item.id) {
         onDispose { ui.scrollIndex = list.firstVisibleItemIndex; ui.scrollOffset = list.firstVisibleItemScrollOffset }
     }
@@ -316,12 +329,21 @@ internal fun OnlineDetailScreen(
                 add("detail:previous"); add("detail:next")
                 if (detail.item.kind == "tv") add("detail:jump")
             }
+            if (failed.isNotEmpty()) add("detail:failed")
             if (entries.size > 1) add("detail:reverse")
             if (progressIndex >= 0) add("detail:locate")
             if (focusedOverflow && selected != null) add("detail:full-name")
         }
-        val requesters = remember(lineId, positions) { mutableMapOf<String, FocusRequester>() }
-        fun Modifier.detailFocus(key: String): Modifier = focusRequester(requesters.getOrPut(key) { FocusRequester() })
+        // Toolbar buttons survive page changes. Keep their requesters bound even when
+        // Compose skips recomposing the header while a new episode grid is mounted.
+        val controlsFocus = remember(detail.item.id) { mutableMapOf<String, FocusRequester>() }
+        val pageFocus = remember(lineId, positions) { mutableMapOf<String, FocusRequester>() }
+        fun requester(key: String): FocusRequester {
+            val owners = if (key.startsWith("detail:entry:") || key.startsWith("detail:unavailable:"))
+                pageFocus else controlsFocus
+            return owners.getOrPut(key) { FocusRequester() }
+        }
+        fun Modifier.detailFocus(key: String): Modifier = focusRequester(requester(key))
             .onFocusChanged { if (it.isFocused) ui.focused(key, focusMemory) }
         fun itemIndex(key: String): Int? = when {
             key in heroFocusKeys -> 0
@@ -345,7 +367,8 @@ internal fun OnlineDetailScreen(
                 discard(); return@LaunchedEffect
             }
             val wanted = pending ?: ui.lastFocusKey.ifBlank {
-                onlineDetailInitialFocusKey(primary != null, playableSource, starting)
+                if (primary == null && failed.isNotEmpty()) "detail:failed"
+                else onlineDetailInitialFocusKey(primary != null, playableSource, starting)
             }
             val before = ui.focusVersion
             val sharedBefore = focusMemory.revision
@@ -355,7 +378,7 @@ internal fun OnlineDetailScreen(
                 else onlineDetailFocusCurrent(before, ui.focusVersion, sharedBefore, focusMemory.revision)
             withFrameNanos { }
             if (!stillCurrent()) { discard(); return@LaunchedEffect }
-            if (descriptionDialog || moreDialog || entryInfoDialog || jumpDialog) return@LaunchedEffect
+            if (descriptionDialog || entryInfoDialog || jumpDialog) return@LaunchedEffect
             val index = itemIndex(wanted)
             if (index != null && list.layoutInfo.visibleItemsInfo.none { it.index == index }) {
                 list.scrollToItem(index)
@@ -385,7 +408,7 @@ internal fun OnlineDetailScreen(
             }
             if (!stillCurrent()) { discard(); return@LaunchedEffect }
             ui.expectAutomaticFocus(wanted)
-            val restored = runCatching { requesters[wanted]?.requestFocus() == true }.getOrDefault(false)
+            val restored = runCatching { requester(wanted).requestFocus() }.getOrDefault(false)
             if (!restored) ui.cancelAutomaticFocus(wanted)
             if (restored) ui.clearPendingFocus()
             else if (ui.pendingFocus != null || ui.lastFocusKey.isNotBlank()) {
@@ -395,7 +418,7 @@ internal fun OnlineDetailScreen(
                 withFrameNanos { }
                 if (!stillCurrent()) { discard(); return@LaunchedEffect }
                 ui.expectAutomaticFocus("detail:more")
-                if (runCatching { requesters["detail:more"]?.requestFocus() == true }.getOrDefault(false)) ui.clearPendingFocus()
+                if (runCatching { requester("detail:more").requestFocus() }.getOrDefault(false)) ui.clearPendingFocus()
                 else ui.cancelAutomaticFocus("detail:more")
             }
         }
@@ -437,21 +460,41 @@ internal fun OnlineDetailScreen(
                                 Modifier.detailFocus("detail:favorite"), enabled = item != null && !mutationBusy,
                                 icon = if (item?.favorite == true) "heart-filled" else "heart")
                         }
-                        if (onlineDetailNeedsHosts(detail)) item {
+                        if (localCache) item(key = "detail:refresh") {
+                            TvAction(if (cacheActions?.refreshing == true) "刷新中…" else "刷新缓存状态",
+                                { ui.markUserInteraction(); onRefreshCache() },
+                                Modifier.detailFocus("detail:refresh"), icon = "refresh")
+                        }
+                        if (canRetry) item(key = "detail:retry") {
+                            val scope = if (detail.item.kind == "tv") "本剧" else "本片"
+                            TvAction(if (retrying) "重试中…" else "重试${scope}失败项 (${failures.size})",
+                                {
+                                    ui.markUserInteraction()
+                                    // Move before the retry button can disappear, including on a fast reply.
+                                    if (!runCatching { requester("detail:refresh").requestFocus() }.getOrDefault(false))
+                                        ui.focus("detail:refresh", focusMemory)
+                                    onRetryFailed()
+                                },
+                                Modifier.detailFocus("detail:retry"), icon = if (retrying) "loading" else "download")
+                        }
+                        if (detail.item.kind == "tv") item(key = "detail:autoplay") {
+                            TvAction("在线剧集连播 · ${if (autoplay) "开启" else "关闭"}",
+                                { ui.markUserInteraction(); onAutoplayChange(!autoplay) },
+                                Modifier.detailFocus("detail:autoplay"), selected = autoplay, icon = "next")
+                        }
+                        if (canGoOnline) item(key = "detail:online") {
+                            TvAction(if (detail.item.kind == "movie") "联网查看线路" else "联网查看分集",
+                                { ui.markUserInteraction(); onOpenOnline() },
+                                Modifier.detailFocus("detail:online"), enabled = !starting, icon = "forward")
+                        }
+                        if (onlineDetailNeedsHosts(detail)) item(key = "detail:hosts") {
                             TvAction("检查媒体主机", { ui.markUserInteraction(); onCheckHosts() },
                                 Modifier.detailFocus("detail:hosts"), enabled = playableSource && !starting, icon = "info")
                         }
-                        item {
-                            val control = Modifier.detailFocus("detail:more")
-                            when {
-                                detail.item.kind == "movie" && !canRefresh ->
-                                    TvAction(if (canReadDescription) "完整简介" else "影片信息",
-                                        { ui.markUserInteraction(); descriptionDialog = true }, control, icon = "info")
-                                detail.item.kind == "movie" && !canReadDescription ->
-                                    TvAction("联网查看线路", { ui.markUserInteraction(); onOpenOnline() },
-                                        control, enabled = !starting, icon = "forward")
-                                else -> TvAction("更多", { ui.markUserInteraction(); moreDialog = true }, control, icon = "more")
-                            }
+                        item(key = "detail:more") {
+                            val label = if (canReadDescription) "完整简介" else if (detail.item.kind == "tv") "剧集信息" else "影片信息"
+                            TvAction(label, { ui.markUserInteraction(); descriptionDialog = true },
+                                Modifier.detailFocus("detail:more"), icon = "info")
                         }
                     }
                     if (!playableSource) Text("来源暂不可播放，请返回选择其他来源。", color = Muted)
@@ -512,6 +555,18 @@ internal fun OnlineDetailScreen(
                                 }
                                 "detail:jump" -> TvAction("跳至集数", { ui.markUserInteraction(); jumpDialog = true },
                                     modifier, icon = "keyboard")
+                                "detail:failed" -> TvAction("定位失败 (${failed.size})", {
+                                    ui.markUserInteraction()
+                                    failed.nextFailure(lineId, if (selected != null) anchor else -1)?.let { target ->
+                                        val targetLine = detail.lines.first { it.id == target.lineId }
+                                        if (target.lineId != lineId) {
+                                            ui.bind(detail.item.id, target.lineId)
+                                            onSelectLine(target.lineId)
+                                        }
+                                        ui.selectEpisode(target.index)
+                                        ui.focus(onlineEpisodeKey(target.lineId, targetLine.entries[target.index], target.index), focusMemory)
+                                    }
+                                }, modifier, icon = "warning")
                                 "detail:reverse" -> TvAction(if (ui.reversed) "正序" else "倒序", {
                                     ui.markUserInteraction()
                                     ui.updateReversed(!ui.reversed)
@@ -561,8 +616,11 @@ internal fun OnlineDetailScreen(
             }
         }
         Column(Modifier.fillMaxWidth().onSizeChanged { footerHeightPx = it.height }) {
-            OnlineEpisodeFooter(footerText, if (selected == null) activeTask?.state else selectedTask?.state,
-                localCache && detail.item.kind == "tv" && viewportWidth.value >= 790f * scale) { focusedOverflow = it }
+            OnlineEpisodeFooter(cacheMessage.ifBlank { footerText },
+                if (cacheMessage.isNotBlank()) null else if (selected == null) activeTask?.state else selectedTask?.state,
+                cacheMessage.isBlank() && localCache && detail.item.kind == "tv" && viewportWidth.value >= 790f * scale) {
+                focusedOverflow = it && cacheMessage.isBlank()
+            }
         }
         }
         }
@@ -578,25 +636,4 @@ internal fun OnlineDetailScreen(
     if (entryInfoDialog) TextDialog(if (detail.item.kind == "tv") "分集信息" else "播放项信息",
         listOf(selectedInfo ?: footerText),
         onClose = { entryInfoDialog = false; ui.focus(ui.lastFocusKey, focusMemory) })
-    if (moreDialog) Dialog(onDismissRequest = { moreDialog = false; ui.focus("detail:more", focusMemory) },
-        properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        val dialogFocus = remember { FocusRequester() }
-        Column(Modifier.fillMaxWidth(.65f).heightIn(max = tvDialogMaxHeight(.86f))
-            .background(Panel, RoundedCornerShape(DesignTokens.DialogRadius)).verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("更多操作", style = MaterialTheme.typography.headlineSmall)
-            if (detail.item.kind == "tv") {
-                TvAction("自动播放下一集 · ${if (autoplay) "开启" else "关闭"}",
-                    { ui.markUserInteraction(); onAutoplayChange(!autoplay) }, Modifier.focusRequester(dialogFocus), selected = autoplay)
-                Text("只影响本电视当前观看模式，按同一来源和线路的原顺序连播。", color = Muted)
-                if (localCache) Text("未缓存的分集需确认联网后才能播放。", color = Muted)
-            }
-            if (canReadDescription) TvAction("完整简介", { moreDialog = false; descriptionDialog = true },
-                if (detail.item.kind == "movie") Modifier.focusRequester(dialogFocus) else Modifier, icon = "info")
-            if (canRefresh) TvAction(if (detail.item.kind == "movie") "联网查看线路" else "联网查看分集",
-                { moreDialog = false; onOpenOnline() }, enabled = !starting, icon = "forward")
-            TvAction("关闭", { moreDialog = false; ui.focus("detail:more", focusMemory) })
-        }
-        LaunchedEffect(Unit) { withFrameNanos { }; dialogFocus.requestFocus() }
-    }
 }

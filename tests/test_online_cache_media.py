@@ -126,6 +126,7 @@ def test_real_download_publish_disconnect_and_local_playback(transport, kind, cl
         count = len(reads)
         listing = client.get("/api/online/cache/items").json()["items"][0]
         assert listing["kind"] == kind and listing["ready_count"] == 1
+        assert listing["entries"][0]["in_use"] is False
         lookup = client.get("/api/online/cache/lookup", params={"source_id": source["id"], "external_id": "fixture"})
         assert lookup.json()["entries"][0]["identity"] == identity
         snapshot = client.get(f'/api/online/cache/items/{item["id"]}')
@@ -133,6 +134,7 @@ def test_real_download_publish_disconnect_and_local_playback(transport, kind, cl
         response = client.post("/api/online/sessions", json=identity, headers={"X-Online-Cache-Only": "true"})
         assert response.status_code == 201, response.text
         descriptor = response.json()
+        assert client.get("/api/online/cache/items").json()["items"][0]["entries"][0]["in_use"] is True
         result = client.get(descriptor["media_url"])
         assert result.status_code == 200
         session = service.registry.sessions()[0]

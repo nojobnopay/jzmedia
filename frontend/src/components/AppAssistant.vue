@@ -2,6 +2,7 @@
   <Teleport :to="fullscreen || 'body'" :disabled="!origin">
     <SettingsAssistantLauncher v-if="visible" ref="launcher" :open="open" :modal="modal" :raised="!!origin" :busy="busy"
       :section="settingsChat ? settings.dialogProps.section : route.path" :browse="!settingsChat" :tip="bubble" :motion="motion"
+      :in-nav="phone && !inSettings && !origin && !open"
       :panel-id="settingsChat ? 'settings-assistant-panel' : 'assistant-page-panel'" :label="settingsChat ? '问设置助手' : '打开小映'"
       @toggle="toggle" @position="corner = $event">
       <AssistantChatDialog v-if="settingsChat" key="management" v-bind="settings.dialogProps" :docked="!modal" :corner="corner"

@@ -49,7 +49,8 @@ class DetailModelsTest {
         assertFalse("play" in keys)
         assertTrue("episode:202" in keys)
         assertTrue("episode:203" in keys)
-        assertFalse("next-episode" in detailFocusKeys("episode", row, 0))
+        assertTrue("next-episode" in detailFocusKeys("episode", row, 0))
+        assertFalse("play-next-episode" in detailFocusKeys("episode", row, 0))
     }
 
     @Test fun unavailableMovieVersionKeepsVersionSelectionReachable() {

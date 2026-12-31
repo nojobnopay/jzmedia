@@ -128,6 +128,7 @@ function mockApi(url, method, body) {
     return { show_id: id, show_title: shows[0].title, show_year: 2023, show_backdrop_path: shows[0].backdrop_path,
       season, name: season === 0 ? '特别篇（SP）' : `第 ${season} 季`, poster_path: `posters/show-0-s${season}.svg`, overview: shows[0].overview,
       episode_count: seasonEpisodes.length, distinct_count: distinct, watched_count: 0,
+      last_played_episode_id: collectionScenario === 'combined_files' ? combinedEpisodes[0].id : null,
       total: seasonEpisodes.length, episodes: seasonEpisodes, has_more: false, next_episode: null, cast: seasonEpisodes.length ? shows[0].cast : [],
       versions: seasonEpisodes.length ? [{ version: 1, distinct, count: seasonEpisodes.length }] : [] }
   }
@@ -158,7 +159,7 @@ async function captureDocs() {
     execFileSync(binary, ['-hide_banner', '-loglevel', 'error', '-y', '-i', entry.png, '-quality', '86', destination])
     const bytes = await readFile(destination)
     entries.push({ file, page: 'user-guide/watch-tv.md', scene: entry.scene, verified_at: new Date().toISOString().slice(0, 10), app_version: version,
-      source_commit: commit, source_state: '当前工作区剧集播出与收藏界面',
+      source_commit: commit, source_state: '当前工作区剧集播出与入库界面',
       source: '真实 Vue 界面与全模拟 API；虚构剧集及 AI 生成的原创剧集海报、剧照与虚构人物肖像，不连接真实媒体、数据库或外网；不证明 TMDB 实际可用性',
       viewport: { width: 1440, height: 1000, device_scale_factor: 1 }, capture_mode: 'full-page',
       recording_script: 'node scripts/smoke_tv_airing.mjs --capture-docs', fixtures: 'scripts/smoke_tv_airing.mjs + scripts/fixtures/uiReviewData.mjs + design/demo-artwork/manifest.json', artwork_sha256: artworkFingerprint,
@@ -218,11 +219,11 @@ try {
     await go('/tv/201')
     assert.equal(await page.locator('.season-card').count(), 4)
     assert.ok(await page.getByText('特别篇（SP）', { exact: true }).count())
-    assert.equal(await page.locator('.season-collection-badge').filter({ hasText: '未收藏' }).count(), 3)
-    await page.getByText('已收藏 3/8 集', { exact: true }).waitFor()
+    assert.equal(await page.locator('.season-collection-badge').filter({ hasText: '未入库' }).count(), 3)
+    await page.getByText('已入库 3/8 集', { exact: true }).waitFor()
     const gray = await page.locator('.season-uncollected-image').first().evaluate(el => getComputedStyle(el).filter)
     assert.match(gray, /grayscale/)
-    await screenshot('show', 'tv-show', '虚构剧集详情：SP、部分收藏、未收藏正季与未播出新季；收藏范围为当前媒体库')
+    await screenshot('show', 'tv-show', '虚构剧集详情：SP、部分入库、未入库正季与未播出新季；入库范围为当前媒体库')
     await page.locator('.missing-seasons').waitFor()
     await page.getByRole('link', { name: '选择剧季', exact: true }).focus()
     await page.keyboard.press('Enter')
@@ -237,7 +238,7 @@ try {
     assert.equal(await page.locator('.poster-play').count(), 0)
     assert.equal(await page.getByRole('button', { name: '检查文件是否可用', exact: true }).count(), 0)
     assert.equal(await page.locator('.catalog-episode').count(), 8)
-    await screenshot('new-season', 'tv-airing-catalog', '未收藏新季的只读官方分集目录：尚未播出与未收藏分别标注，无播放或已看操作')
+    await screenshot('new-season', 'tv-airing-catalog', '未入库新季的只读官方分集目录：尚未播出与未入库分别标注，无播放或已看操作')
     pass('keyboard-opened new season survives old API 404 and remains read-only')
 
     const beforeCatalog = requests.filter(request => request.path === '/api/tv/shows/201/seasons/1/catalog').length
@@ -248,7 +249,7 @@ try {
       const cast = await castSection.boundingBox()
       assert.ok(last && cast && last.y + last.height <= cast.y, 'Episodes precede the cast in the visible layout')
     }
-    assert.equal(await page.getByRole('button', { name: '已收藏', exact: true }).getAttribute('aria-pressed'), 'true')
+    assert.equal(await page.getByRole('button', { name: '已入库', exact: true }).getAttribute('aria-pressed'), 'true')
     assert.equal(requests.filter(request => request.path === '/api/tv/shows/201/seasons/1/catalog').length, beforeCatalog)
     await assertListAboveCast('.ep-card')
     await screenshot('local-season', 'tv-season', '季页保留本地分集与播放作用域，可切换全部分集查看缺集及其他视频库来源')
@@ -269,16 +270,16 @@ try {
     collectionScenario = 'catalog_missing'
     await go('/tv/201')
     const firstSeason = page.locator('.season-card:has(.season-card-main[href="/tv/201/s/1"])')
-    await firstSeason.getByText('已确认收藏 1/8 集 · 本地 3 集', { exact: true }).waitFor()
+    await firstSeason.getByText('已确认入库 1/8 集 · 本地 3 集', { exact: true }).waitFor()
     assert.equal(await firstSeason.locator('.season-collection-badge').count(), 0, 'Missing catalog must not claim a matching problem')
-    assert.doesNotMatch(await firstSeason.innerText(), /已收藏\s+3\s*\/|待核对|需确认|正在|处理中/)
+    assert.doesNotMatch(await firstSeason.innerText(), /已入库\s+3\s*\/|待核对|需确认|正在|处理中/)
     await page.getByText(/进入「全部分集」可补充目录，无需重新匹配/).waitFor()
     assert.equal(await page.locator('.review-notice').count(), 0, 'Existing confirmed TMDB match remains confirmed')
     await screenshot('catalog-missing')
     await go('/tv/201/s/1')
-    await page.locator('.hero-heading').getByText('已确认收藏 1/8 集 · 本地 3 集', { exact: true }).waitFor()
+    await page.locator('.hero-heading').getByText('已确认入库 1/8 集 · 本地 3 集', { exact: true }).waitFor()
     await page.locator('.collection-explanation').getByText(/无需重新匹配/).waitFor()
-    assert.equal(await page.getByRole('button', { name: '已收藏', exact: true }).getAttribute('aria-pressed'), 'true')
+    assert.equal(await page.getByRole('button', { name: '已入库', exact: true }).getAttribute('aria-pressed'), 'true')
     assert.equal(requests.slice(collectionRequestsBefore).filter(request => request.path.endsWith('/seasons/1/catalog')).length, 0,
       'Viewing an existing local season must not fetch its full catalog automatically')
     await screenshot('local-catalog-missing')
@@ -286,42 +287,42 @@ try {
 
     collectionScenario = 'catalog_missing_local'
     await go('/tv/201')
-    await firstSeason.getByText('已收藏 3 集 · 官方 8 集', { exact: true }).waitFor()
-    assert.doesNotMatch(await firstSeason.innerText(), /已收藏\s+3\s*\//)
+    await firstSeason.getByText('已入库 3 集 · 官方 8 集', { exact: true }).waitFor()
+    assert.doesNotMatch(await firstSeason.innerText(), /已入库\s+3\s*\//)
     await screenshot('local-count-official-total')
     await go('/tv/201/s/1')
-    await page.locator('.hero-heading').getByText('已收藏 3 集 · 官方 8 集', { exact: true }).waitFor()
+    await page.locator('.hero-heading').getByText('已入库 3 集 · 官方 8 集', { exact: true }).waitFor()
     collectionScenario = 'total_unknown'
     await go('/tv/201')
-    await firstSeason.getByText('已收藏 3 集', { exact: true }).waitFor()
-    assert.doesNotMatch(await firstSeason.innerText(), /官方\s+\d+|已收藏\s+\d+\s*\//)
+    await firstSeason.getByText('已入库 3 集', { exact: true }).waitFor()
+    assert.doesNotMatch(await firstSeason.innerText(), /官方\s+\d+|已入库\s+\d+\s*\//)
     pass('known official totals remain visible without a false ratio and unknown totals stay omitted')
 
     collectionScenario = 'source_only'
     await go('/tv/201')
     const secondSeason = page.locator('.season-card:has(.season-card-main[href="/tv/201/s/2"])')
-    await secondSeason.getByText('已确认收藏 2/8 集', { exact: true }).waitFor()
+    await secondSeason.getByText('已确认入库 2/8 集', { exact: true }).waitFor()
     assert.equal(await secondSeason.locator('.season-collection-badge').count(), 0)
-    assert.doesNotMatch(await secondSeason.innerText(), /已收藏\s+\d+\s*\/|待核对|需确认/)
+    assert.doesNotMatch(await secondSeason.innerText(), /已入库\s+\d+\s*\/|待核对|需确认/)
     assert.equal(await secondSeason.locator('.season-sources a[href="/tv/901/s/1"]').count(), 1)
     await go('/tv/201/s/2')
-    await page.locator('.hero-heading').getByText('已确认收藏 2/8 集', { exact: true }).waitFor()
+    await page.locator('.hero-heading').getByText('已确认入库 2/8 集', { exact: true }).waitFor()
     assert.equal(await page.getByRole('button', { name: /标记本季/ }).count(), 0)
     await screenshot('source-only-catalog-missing')
     pass('confirmed collection in another video library keeps its count and real local source')
 
     collectionScenario = 'episode_review'
     await go('/tv/201')
-    await firstSeason.getByText('已确认收藏 1/8 集 · 本地 3 集', { exact: true }).waitFor()
+    await firstSeason.getByText('已确认入库 1/8 集 · 本地 3 集', { exact: true }).waitFor()
     await firstSeason.locator('.season-collection-badge').getByText('分集匹配需确认', { exact: true }).waitFor()
-    await secondSeason.getByText('已收藏 0/8 集', { exact: true }).waitFor()
-    assert.equal(await secondSeason.locator('.season-collection-badge').innerText(), '未收藏')
+    await secondSeason.getByText('已入库 0/8 集', { exact: true }).waitFor()
+    assert.equal(await secondSeason.locator('.season-collection-badge').innerText(), '未入库')
     assert.doesNotMatch(await secondSeason.innerText(), /待核对|需确认|待对照/)
     assert.equal(await page.locator('.review-notice').count(), 0, 'One episode needing review must not unconfirm the whole show')
     await screenshot('episode-matching-review')
     await go('/tv/201/s/1')
     await page.locator('.collection-explanation').getByText(/部分分集匹配尚未确认/).waitFor()
-    await page.locator('.hero-heading').getByText('已确认收藏 1/8 集 · 本地 3 集', { exact: true }).waitFor()
+    await page.locator('.hero-heading').getByText('已确认入库 1/8 集 · 本地 3 集', { exact: true }).waitFor()
     await fit()
     collectionScenario = 'partial_coverage'
     await go('/tv/201')
@@ -398,11 +399,24 @@ try {
       assert.doesNotMatch(text, new RegExp(`第 ${number} 集`))
     }
     await screenshot('combined-files-season')
-    await page.locator('.ep-card').first().click()
+    const auto = page.locator('[data-tv-autoplay]')
+    assert.equal(await auto.isChecked(), true)
+    await auto.uncheck()
+    await page.locator('[data-tv-entry-jump]').fill('4')
+    await page.locator('[data-tv-entry-go]').click()
+    await page.locator('[data-tv-episode="702"][data-located]:focus').waitFor()
+    await page.locator('[data-tv-locate-last]').click()
+    await page.locator('[data-tv-episode="701"][data-located]:focus').waitFor()
+    await page.keyboard.press('Enter')
     await page.waitForURL('**/tv/201/s/1/e/701')
     await page.getByRole('heading', { name: '第1-2集', exact: true }).waitFor()
     assert.match(await page.locator('.hero-no-still').innerText(), /第1-2集/)
     await screenshot('combined-file-detail')
+    await page.goBack()
+    await page.locator('[data-tv-episode="701"]:focus').waitFor()
+    assert.equal(await auto.isChecked(), false)
+    await auto.check()
+    pass('jumping to a combined episode and last viewing only moves focus, back restores selection and autoplay')
     await go('/tv?media=1')
     await page.getByText('S01E01-E02 · 第1-2集', { exact: true }).waitFor()
     await screenshot('combined-file-continue')

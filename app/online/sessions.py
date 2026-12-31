@@ -428,6 +428,12 @@ class SessionRegistry:
         with self._lock:
             return tuple(self._sessions.values())
 
+    def active_cache_sessions(self):
+        """Snapshot live disk sessions without touching idle timers or closing readers."""
+        with self._lock:
+            return tuple(session for session in self._sessions.values()
+                         if session.cache_id is not None and self._live_locked(session))
+
     def _add_resource_locked(self, session, resource):
         size = len(resource.url.encode("utf-8"))
         if (len(session._resources) >= self.limits.max_resources

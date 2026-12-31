@@ -521,6 +521,7 @@ test('a smart-search version is checked before enabling play and takes precedenc
   const ui = await detailPage(t, { discoveryVersion: 9, metadata: { versions: [
     { id: 1, file_path: '默认版.mkv' }, { id: 9, file_path: '粤语版.mkv' },
   ] }, api: path => path === '/api/stream/versions' ? probe.promise : undefined })
+  assert.equal(nodeText(ui.find(n => n.props.class === 'back-link')).trim(), '返回片单')
   assert.equal(button(ui, '播放影片').props.disabled, true)
   assert.equal(ui.requests.some(r => r.path.startsWith('/api/stream/progress?')), false)
   probe.resolve({ versions: [{ version_id: 1, playable: true }, { version_id: 9, playable: true }], best_version_id: 1 })

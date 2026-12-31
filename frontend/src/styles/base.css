@@ -5,6 +5,7 @@ body { font-family: var(--jz-font-family); margin: 0; background: var(--jz-bg); 
 .app-nav a { color: var(--jz-text); text-decoration: none; }
 .nav-identity { display: contents; }
 #phone-nav-context:empty { display: none; }
+#phone-nav-assistant { display: none; }
 .nav-channels, .nav-tools, .nav-secondary { display: flex; align-items: center; gap: 4px; }
 .nav-tools { margin-left: auto; min-width: 0; }
 .nav-context { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; margin-left: 8px; }
@@ -136,6 +137,7 @@ input[type="range"] { padding: 0; }
  .nav-identity { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; border-bottom: 1px solid var(--jz-border); }
  .app-nav .brand { flex: none; font-size: 1.1rem; gap: 6px; }
  #phone-nav-context { flex: 1; min-width: 0; }
+ #phone-nav-assistant:has(.assistant-launcher) { display: flex; flex: none; }
  .nav-channels, .nav-tools { display: contents; }
  .nav-channels .nav-link { padding-inline: 2px; }
  .app-nav .nav-secondary { display: block; }
@@ -148,6 +150,7 @@ input[type="range"] { padding: 0; }
  .app-nav .lib-switch { min-width: var(--jz-touch-target); font-size: 1rem; }
 }
 @media (max-width: 374px) {
+ .nav-identity:has(#phone-nav-assistant .assistant-launcher):has(.nav-library, .nav-single-library) .brand span { display: none; }
  .nav-identity:has(.nav-library, .nav-single-library):has(.nav-viewing > .jz-button--icon) .brand { min-width: var(--jz-touch-target); justify-content: center; }
  .nav-identity:has(.nav-library, .nav-single-library):has(.nav-viewing > .jz-button--icon) .brand span { display: none; }
 }

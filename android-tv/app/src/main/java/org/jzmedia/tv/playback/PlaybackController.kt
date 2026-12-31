@@ -46,6 +46,7 @@ class PlaybackController(context: Context, private val api: JzApi, val request: 
     private val writes = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val progress = LocalPlaybackProgress()
     private val preferences = appContext.getSharedPreferences("playback", Context.MODE_PRIVATE)
+    private val autoplay = LocalAutoplay(appContext, api)
     private val intent = PlaybackIntent()
     private var selectionNotice: String? = null
     private var playbackNotice: String? = null
@@ -54,7 +55,7 @@ class PlaybackController(context: Context, private val api: JzApi, val request: 
     var state by mutableStateOf(PlaybackState(
         subtitleDelay = preferences.getFloat(delayKey, 0f).toDouble(),
         subtitleSize = preferences.getInt("subtitleSize", 1).coerceIn(0, 2),
-        autoNext = request.remoteSessionId == null && preferences.getBoolean("autoNext", true),
+        autoNext = request.remoteSessionId == null && autoplay.enabled,
         rate = request.continuation?.rate?.takeIf { it in PLAYBACK_RATES } ?: 1f,
     ))
         private set
@@ -688,7 +689,7 @@ class PlaybackController(context: Context, private val api: JzApi, val request: 
     fun toggleAutoNext() {
         if (request.remoteSessionId != null) return
         state = state.copy(autoNext = !state.autoNext)
-        preferences.edit().putBoolean("autoNext", state.autoNext).apply()
+        autoplay.enabled = state.autoNext
     }
 
     private suspend fun fetchNext() {

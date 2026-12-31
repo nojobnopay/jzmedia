@@ -1,6 +1,13 @@
 import { api } from './api.js'
 import { episodePlaybackLabel } from './episodeTitles.js'
+import { viewing } from './viewing.js'
 import { onScopeDispose, ref, watch } from 'vue'
+
+const autoplayKey = () => `jzmedia.local.autoplay.${viewing.mode}`
+function loadAutoplay() {
+  try { return globalThis.localStorage?.getItem(autoplayKey()) !== 'false' }
+  catch { return true }
+}
 
 // All TV playback entry points use the same server-side version/range ordering.
 export async function followingPlayback(current, showTitle, request = api, onMissing) {
@@ -17,12 +24,30 @@ export async function followingPlayback(current, showTitle, request = api, onMis
 
 export function useEpisodeAutoplay(playing, context, request = api) {
   const notice = ref('')
+  const autoplay = ref(loadAutoplay())
   let generation = 0
-  watch([playing, context], () => { generation++; notice.value = '' }, { flush: 'sync' })
+  let advancing = false
+  watch([playing, context, () => viewing.revision, () => viewing.mode], () => {
+    generation++
+    advancing = false
+    notice.value = ''
+  }, { flush: 'sync' })
+  watch(() => viewing.mode, () => { autoplay.value = loadAutoplay() }, { flush: 'sync' })
   onScopeDispose(() => { generation++ })
+  function setAutoplay(enabled) {
+    autoplay.value = enabled
+    try { globalThis.localStorage?.setItem(autoplayKey(), String(enabled)) }
+    catch { /* 禁用浏览器存储时，本页的选择仍然生效。 */ }
+    if (!enabled && advancing) playing.value = null
+  }
   async function onEnded(showTitle) {
     const current = playing.value
-    if (!current || current.kind && current.kind !== 'episode') return
+    if (advancing || !current || current.kind && current.kind !== 'episode') return
+    if (!autoplay.value) {
+      playing.value = null
+      return
+    }
+    advancing = true
     const turn = ++generation
     let missing = ''
     try {
@@ -36,5 +61,5 @@ export function useEpisodeAutoplay(playing, context, request = api) {
       notice.value = '自动连播失败：' + error.message
     }
   }
-  return { onEnded, notice }
+  return { onEnded, notice, autoplay, setAutoplay }
 }

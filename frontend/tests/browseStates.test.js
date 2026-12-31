@@ -4,11 +4,12 @@ import * as Vue from 'vue'
 import { loadSfc } from './helpers/loadSfc.js'
 import { renderHarness, flush, deferred, nodeText } from './helpers/renderHarness.js'
 import { assistantPage } from '../src/assistantPage.js'
+import * as browseHistory from '../src/browseHistory.js'
 
 const vue = { ...Vue, vShow: {}, vModelText: {}, vModelSelect: {}, vModelCheckbox: {} }
 const event = extra => ({ preventDefault() {}, stopPropagation() {}, ...extra })
 
-async function collections(t, mode = 'normal') {
+async function collections(t, mode = 'normal', snapshot = null) {
   const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => null } })
   t.after(() => {
@@ -17,9 +18,11 @@ async function collections(t, mode = 'normal') {
   })
   const libraryReady = deferred()
   const requests = []
+  const restored = []
   let media = 7, changed, unsubscribed = false
   const component = await loadSfc(new URL('../src/views/Collections.vue', import.meta.url), {
     vue,
+    '../browseHistory.js': { ...browseHistory, browseSnapshot: () => snapshot, restoreBrowsePosition: item => restored.push(item) },
     '../viewing.js': { isChildren: Vue.ref(mode === 'children'), viewing: Vue.reactive({ mode }) },
     '../api.js': { posterUrl: path => path, api: path => {
       if (path.startsWith('/api/collections/suggest')) return Promise.resolve({})
@@ -36,11 +39,33 @@ async function collections(t, mode = 'normal') {
   })
   const ui = renderHarness(component)
   t.after(() => ui.app.unmount())
-  return { ...ui, requests, libraryReady,
+  return { ...ui, requests, libraryReady, restored,
     switchMedia(value) { media = value; changed() },
     get unsubscribed() { return unsubscribed },
   }
 }
+
+test('returning to collections reapplies the submitted filter independently of the draft, then restores position', async t => {
+  const snapshot = { query: '沿途', draft: '草稿', seriesOpen: false, focus: { poster: '301' }, scrollTop: 380 }
+  const ui = await collections(t, 'normal', snapshot)
+  ui.libraryReady.resolve()
+  await flush()
+  assert.equal(new URLSearchParams(ui.requests[0].path.split('?')[1]).get('q'), '沿途')
+  assert.deepEqual(ui.restored, [])
+  ui.requests[0].resolve({ items: [{ id: 301, name: '沿途风景', member_count: 4 }] })
+  await flush()
+  assert.match(ui.text(), /找到 1 个合集.*当前搜索「沿途」.*沿途风景/)
+  assert.deepEqual(ui.restored, [snapshot])
+  ui.find(node => node.type === 'form' && node.props.role === 'search').props.onSubmit(event())
+  assert.equal(new URLSearchParams(ui.requests[1].path.split('?')[1]).get('q'), '草稿')
+  ui.switchMedia(8)
+  assert.equal(ui.requests[2].path, '/api/collections?media_library=8')
+  ui.requests[2].resolve({ items: [] })
+  ui.requests[1].resolve({ items: [{ id: 302, name: '草稿' }] })
+  await flush()
+  assert.doesNotMatch(ui.text(), /沿途|草稿/)
+  assert.equal(ui.restored.length, 1)
+})
 
 test('collections never flash empty while loading; failures offer retry, then successful empty/search results use distinct states', async t => {
   const ui = await collections(t)

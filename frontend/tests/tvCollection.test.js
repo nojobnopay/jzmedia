@@ -17,9 +17,9 @@ test('season cards merge metadata and local seasons without using legacy officia
   assert.deepEqual(rows.map(row => row.season), [0, 1, 2, 4])
   assert.equal(rows[1].name, '第一季')
   assert.equal(rows[1].local.distinct, 0)
-  assert.equal(collectionCountText(rows[0]), '已收藏 0/2 集')
-  assert.equal(collectionCountText(rows[1]), '收藏信息待补全 · 官方 12 集')
-  assert.equal(collectionCountText(rows[2]), '已收藏 3/8 集')
+  assert.equal(collectionCountText(rows[0]), '已入库 0/2 集')
+  assert.equal(collectionCountText(rows[1]), '入库信息待补全 · 官方 12 集')
+  assert.equal(collectionCountText(rows[2]), '已入库 3/8 集')
   assert.equal(rows[3].collected_count, 1)
   assert.equal(rows[3].local_count, 1)
   assert.equal(mergeTvSeasons([{ season: 1, total: 12, distinct: 0 }])[0].collected_count, 0)
@@ -27,48 +27,48 @@ test('season cards merge metadata and local seasons without using legacy officia
 
 test('uncertain ownership compares only confirmed official coordinates and preserves local counts separately', () => {
   const season = { collection_state: 'uncertain', collection_reason: 'catalog_missing', local_count: 12, collected_count: 3, official_count: 20 }
-  assert.equal(collectionCountText(season), '已确认收藏 3/20 集 · 本地 12 集')
-  assert.equal(collectionCountText({ ...season, local_count: 0 }), '已确认收藏 3/20 集')
-  assert.equal(collectionCountText({ ...season, collected_count: 0 }), '已收藏 12 集 · 官方 20 集')
-  assert.equal(collectionCountText({ ...season, local_count: 0, collected_count: 0 }), '收藏信息待补全 · 官方 20 集')
-  assert.equal(collectionCountText({ ...season, collection_reason: 'match_review' }), '已确认收藏 3/20 集 · 本地 12 集')
-  assert.equal(collectionCountText({ ...season, collection_state: 'collected', official: false, collected_count: 0 }), '已收藏 12 集')
-  assert.equal(collectionCountText({ ...season, collection_reason: 'show_unconfirmed' }), '已收藏 12 集')
-  assert.equal(collectionCountText({ ...season, official_count: null }), '已收藏 12 集')
-  assert.equal(collectionCountText({ collection_state: 'collected', collected_count: 3, official_count: null }), '已收藏 3 集', 'older responses without official remain compatible')
+  assert.equal(collectionCountText(season), '已确认入库 3/20 集 · 本地 12 集')
+  assert.equal(collectionCountText({ ...season, local_count: 0 }), '已确认入库 3/20 集')
+  assert.equal(collectionCountText({ ...season, collected_count: 0 }), '已入库 12 集 · 官方 20 集')
+  assert.equal(collectionCountText({ ...season, local_count: 0, collected_count: 0 }), '入库信息待补全 · 官方 20 集')
+  assert.equal(collectionCountText({ ...season, collection_reason: 'match_review' }), '已确认入库 3/20 集 · 本地 12 集')
+  assert.equal(collectionCountText({ ...season, collection_state: 'collected', official: false, collected_count: 0 }), '已入库 12 集')
+  assert.equal(collectionCountText({ ...season, collection_reason: 'show_unconfirmed' }), '已入库 12 集')
+  assert.equal(collectionCountText({ ...season, official_count: null }), '已入库 12 集')
+  assert.equal(collectionCountText({ collection_state: 'collected', collected_count: 3, official_count: null }), '已入库 3 集', 'older responses without official remain compatible')
 })
 
 test('unknown or invalid official totals never become a denominator', () => {
   for (const official_count of [undefined, null, '', 0, -1, 2.5, 'unknown']) {
-    assert.equal(collectionCountText({ collection_state: 'collected', collected_count: 3, official_count }), '已收藏 3 集')
+    assert.equal(collectionCountText({ collection_state: 'collected', collected_count: 3, official_count }), '已入库 3 集')
   }
-  assert.equal(collectionCountText({ collection_state: 'uncollected', collected_count: 0, official_count: '8' }), '已收藏 0/8 集')
-  assert.equal(collectionCountText({ collection_state: 'collected', collected_count: 8, official_count: 8 }), '已收藏 8/8 集')
+  assert.equal(collectionCountText({ collection_state: 'uncollected', collected_count: 0, official_count: '8' }), '已入库 0/8 集')
+  assert.equal(collectionCountText({ collection_state: 'collected', collected_count: 8, official_count: 8 }), '已入库 8/8 集')
 })
 
 test('a stale show total cannot produce a collection ratio greater than one', () => {
   const season = { collection_state: 'collected', collected_count: 9, official_count: 8 }
-  assert.equal(collectionCountText(season), '已收藏 9 集 · 总数待更新')
+  assert.equal(collectionCountText(season), '已入库 9 集 · 总数待更新')
   assert.equal(collectionCountText({ ...season, collection_state: 'uncertain', collection_reason: 'catalog_missing', local_count: 12 }),
-    '已确认收藏 9 集 · 总数待更新 · 本地 12 集')
+    '已确认入库 9 集 · 总数待更新 · 本地 12 集')
 })
 
 test('collection reasons distinguish missing metadata from numbering and match questions', () => {
   const season = { collection_state: 'uncertain', collection_reason: 'catalog_missing' }
   assert.equal(collectionLabel(season), '资料待补全')
   assert.equal(collectionBadge(season), '')
-  assert.equal(collectionExplanation(season), '官方分集资料尚不完整；已有收藏仍保留，进入「全部分集」可补充目录，无需重新匹配。')
+  assert.equal(collectionExplanation(season), '官方分集资料尚不完整；本地文件仍保留，进入「全部分集」可补充目录，无需重新匹配。')
   assert.equal(collectionBadge({ ...season, collection_reason: 'numbering_unresolved' }), '分集编号待对照')
   assert.equal(collectionLabel({ ...season, collection_reason: 'match_review' }), '分集匹配需确认')
   assert.match(collectionExplanation({ ...season, collection_reason: 'match_review' }), /查看本季分集的匹配信息/)
   assert.match(collectionExplanation({ ...season, collection_reason: 'numbering_unresolved' }), /查看本季分集编号/)
   assert.equal(collectionBadge({ ...season, collection_reason: 'show_unconfirmed' }), '')
   assert.equal(collectionExplanation({ ...season, collection_reason: 'show_unconfirmed' }), '')
-  assert.equal(collectionBadge({ ...season, collection_state: 'uncollected', collection_reason: '' }), '未收藏')
+  assert.equal(collectionBadge({ ...season, collection_state: 'uncollected', collection_reason: '' }), '未入库')
   const coverage = { ...season, collection_reason: 'coverage_incomplete', local_count: 3, official_count: 12 }
-  assert.equal(collectionLabel(coverage), '收藏范围暂未确定')
+  assert.equal(collectionLabel(coverage), '入库范围暂未确定')
   assert.equal(collectionBadge(coverage), '')
-  assert.equal(collectionCountText(coverage), '已收藏 3 集 · 官方 12 集')
+  assert.equal(collectionCountText(coverage), '已入库 3 集 · 官方 12 集')
   assert.equal(collectionExplanation(coverage), '本剧部分分集的对应范围尚未确定，暂不判断这些季是否缺集。')
 })
 
@@ -76,7 +76,7 @@ test('airing and collection states stay separate, including SP and unknown dates
   assert.equal(tvSeasonLabel(0), '特别篇（SP）')
   assert.equal(airingLabel({ airing_state: 'upcoming', collection_state: 'uncollected' }), '尚未播出')
   assert.equal(airingLabel({ air_date: '' }), '播出时间未知')
-  assert.equal(collectionCountText({ collection_state: 'collected', collected_count: 3, official_count: null }), '已收藏 3 集')
+  assert.equal(collectionCountText({ collection_state: 'collected', collected_count: 3, official_count: null }), '已入库 3 集')
   assert.equal(airingErrorText('rate_limited'), '资料服务暂时限制请求，稍后会重试')
   assert.equal(airingErrorText({ code: 'not_configured' }), '尚未配置 TMDB 凭据')
   assert.match(airingErrorText('404 not found'), /重启服务后重试（404）/)

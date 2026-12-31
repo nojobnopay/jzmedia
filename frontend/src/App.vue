@@ -6,6 +6,7 @@
         <a :href="href" class="brand" aria-label="jzmedia 电影" @click="navigate"><img src="/favicon.svg" alt="" width="26" height="26" /><span>jzmedia</span></a>
       </router-link>
       <div id="phone-nav-context"></div>
+      <div id="phone-nav-assistant"></div>
     </div>
     <div class="nav-channels">
       <router-link v-for="item in channels" :key="item.key" :to="navTarget(item.path)" custom v-slot="{ href, navigate }">

@@ -45,7 +45,7 @@ async function updates(t, initial = {}, respond = async () => ({ items: [] })) {
 
 test('only mounted, visible update cards consume the weekly reminder; expanding acknowledges the rest', async t => {
   const ui = await updates(t, {}, async () => ({ items: Array.from({ length: 8 }, (_, n) => item(n + 1)) }))
-  assert.match(ui.text(), /8 部尚未收藏新集/)
+  assert.match(ui.text(), /8 部尚未入库新集/)
   const first = ui.observers.at(-1)
   assert.equal(first.targets.length, 6)
   assert.equal(loadTvUpdatesHistory(ui.disk, 7).lastShown, 0)

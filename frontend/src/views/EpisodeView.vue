@@ -4,7 +4,8 @@
       <router-link :to="aiNavigationContext(route.path)?.origin || '/tv'">{{ aiNavigationContext(route.path) ? '返回片单' : '剧集' }}</router-link><span class="dim"> / </span>
       <router-link :to="'/tv/' + ep.show_id">{{ ep.show_title }}</router-link>
       <span class="dim"> / </span>
-      <router-link :to="`/tv/${ep.show_id}/s/${ep.season}`">{{ ep.season_name || seasonLabel(ep.season) }}</router-link>
+      <router-link :to="browseOrigin(route.path) || `/tv/${ep.show_id}/s/${ep.season}`"
+        @click.capture="followBrowseBack($event, router, route.path)">{{ ep.season_name || seasonLabel(ep.season) }}</router-link>
       <span class="dim"> / </span>
       <span>{{ epNo(ep) }}</span>
     </nav>
@@ -37,6 +38,7 @@
               <JzButton @click="pickOpen = !pickOpen" type="button" variant="ghost" icon="match">{{ pickOpen ? '收起集号匹配' : '修正集号匹配' }}</JzButton>
             </ActionMenu>
           </div>
+          <TvSeasonAutoplay v-if="ep.exists" :enabled="autoplay" @change="setAutoplay" />
           <p v-if="playbackNotice" class="page-feedback" role="status">{{ playbackNotice }}</p>
           <MediaOverview :text="ep.overview || ''" />
           <nav v-if="prevEp || nextEp" class="episode-navigation" aria-label="切换剧集">
@@ -84,6 +86,7 @@
 
 <script setup>
 import { aiNavigationContext } from '../aiDiscoveryNav.js'
+import { browseOrigin, followBrowseBack } from '../browseHistory.js'
 import { isChildren } from '../viewing.js'
 import ArtworkPlaceholder from '../components/ArtworkPlaceholder.vue'
 
@@ -93,6 +96,7 @@ import JzButton from '../components/JzButton.vue'
 
 import EmptyState from '../components/EmptyState.vue'
 import { useEpisodeAutoplay } from '../episodePlayback.js'
+import TvSeasonAutoplay from '../components/TvSeasonAutoplay.vue'
 import { episodeDisplayTitle } from '../episodeTitles.js'
 import PlayerIcon from '../components/PlayerIcon.vue'
 
@@ -119,7 +123,7 @@ let candidateController = null
 let disposed = false
 const msg = ref('')
 const playing = ref(null)
-const { onEnded, notice: playbackNotice } = useEpisodeAutoplay(playing, () => [route.path, route.params.epId], api)
+const { onEnded, notice: playbackNotice, autoplay, setAutoplay } = useEpisodeAutoplay(playing, () => [route.path, route.params.epId], api)
 const searching = ref(false)
 const matching = ref(false)
 const pickOpen = ref(false)

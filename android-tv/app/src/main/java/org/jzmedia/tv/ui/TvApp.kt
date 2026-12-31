@@ -118,6 +118,13 @@ data class TvRoute(
 internal fun savedViewingRoutes(routes: List<TvRoute>, mode: String?): List<String> =
     if (mode == "private") listOf(TvRoute("home", key = "root:home").encode()) else routes.map(TvRoute::encode)
 
+private val seriesRoutes = setOf("show", "season", "episode")
+
+/** Browsing adjacent episodes keeps a single Back step to the original season and version. */
+internal fun pushTvRoute(routes: List<TvRoute>, next: TvRoute): List<TvRoute> =
+    if (next.kind == "episode" && routes.lastOrNull()?.kind == "episode") routes.dropLast(1) + next
+    else routes + next
+
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
@@ -466,6 +473,7 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
     }
     val pagePrefix = "${server.baseUrl}:$library:${server.viewing?.mode ?: "normal"}:${server.viewing?.generation ?: 0}:"
     val pageKey = pagePrefix + routes.last().key
+    val privateSeries = server.viewing?.mode == "private" && routes.any { it.kind in seriesRoutes }
     LaunchedEffect(pagePrefix, routes) {
         val routeKeys = routes.mapTo(mutableSetOf()) { it.key }
         discoveryPages.keys.retainAll(routeKeys)
@@ -506,12 +514,13 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
             else if (available) controller.close()
             else if (playbackController === controller) playbackController = null
         })
-        return
+        // Keep the transient private season holder composed while playing.
+        if (!privateSeries) return
     }
     val route = routes.last()
     fun back() { if (routes.size > 1) routes = routes.dropLast(1) else onExit() }
-    BackHandler { back() }
-    fun navigate(next: TvRoute) { routes = routes + next }
+    if (playback == null) BackHandler { back() }
+    fun navigate(next: TvRoute) { routes = pushTvRoute(routes, next) }
     val pageContent: @Composable () -> Unit = {
         var homeDiscoveryFocus by remember { mutableStateOf<FocusRequester?>(null) }
         var navigationFocused by remember { mutableStateOf(false) }
@@ -635,7 +644,8 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
                 }
                 "actor-works" -> ActorWorksScreen(server, library, route, memory, ::open, ::back)
                 "movie", "show", "season", "episode", "collection" -> DetailScreen(server, route, refresh, memory, ::open, ::play, ::back,
-                    onProtection = { kind, id -> viewingDialog = ViewingDialogRequest("policy", kind, id) }, mediaLibrary = library)
+                    onProtection = { kind, id -> viewingDialog = ViewingDialogRequest("policy", kind, id) }, mediaLibrary = library,
+                    fromSeason = route.kind == "episode" && routes.getOrNull(routes.lastIndex - 1)?.kind == "season")
                 "libraries" -> LibrariesScreen(server, library, memory) { id, name ->
                     library = id; libraryName = name; routes = listOf(TvRoute("home", key = "root:home"))
                 }
@@ -693,21 +703,27 @@ fun TvApp(onExit: () -> Unit, lastInteraction: LongState) {
     if (server.viewing?.mode == "private") {
         CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
             val homeRoot = routes.first().takeIf { it.kind == "home" }
-            if (homeRoot == null) {
+            if (homeRoot == null && !privateSeries) {
                 key(pageKey) { pageContent() }
-            } else key(pagePrefix, homeRoot.key) {
-                // No parent registry: keep private positions only while this home stack is open.
+            } else key(pagePrefix, routes.first().key) {
+                // No parent registry: keep private positions only while this stack is open.
                 val privateHomeState = rememberSaveableStateHolder()
-                for (entry in routes) if (entry.kind == "watchlist") {
-                    DisposableEffect(entry.key) {
-                        onDispose { privateHomeState.removeState(pagePrefix + entry.key) }
+                for (entry in routes) if (entry.kind == "watchlist" || entry.kind in seriesRoutes) {
+                    key(entry.key) {
+                        DisposableEffect(entry.key) {
+                            onDispose { privateHomeState.removeState(pagePrefix + entry.key) }
+                        }
                     }
                 }
-                if (route.kind == "home" || route.kind == "watchlist") privateHomeState.SaveableStateProvider(pageKey, pageContent)
-                else key(pageKey) { pageContent() }
+                if (playback == null) {
+                    if (route.kind == "home" || route.kind == "watchlist" || route.kind in seriesRoutes)
+                        privateHomeState.SaveableStateProvider(pageKey, pageContent)
+                    else key(pageKey) { pageContent() }
+                }
             }
         }
     } else holder.SaveableStateProvider(pageKey, pageContent)
+    if (playback != null) return
     viewingDialog?.let { request ->
         ViewingDialog(server, request, onClose = { viewingDialog = null; completeManagement(false) }, onSession = ::applySession,
             onPolicySaved = { SearchHistoryStore.clearAll(context); server.clearPrivateHistory(); clearPages() },

@@ -28,7 +28,22 @@ function update() {
     // obstruction. Only move above bars intersecting the default button area.
     return rect.height && rect.top < window.innerHeight && rect.bottom > defaultTop && ['fixed', 'sticky'].includes(window.getComputedStyle(el).position)
   })
-  const desiredBottom = Math.max(24, ...bars.map(bar => window.innerHeight - bar.getBoundingClientRect().top + 12))
+  let desiredBottom = Math.max(24, ...bars.map(bar => window.innerHeight - bar.getBoundingClientRect().top + 12))
+  // Do not cover the last column of cache actions. Over a long episode grid
+  // the sticky pager already provides navigation and there may be no free row.
+  if (visible.value && !blocked.value) {
+    const edge = document.documentElement.clientWidth - 64
+    for (const node of document.querySelectorAll('.online-cache-manage, .online-episode-picker, .online-pagination, .season-list-views')) {
+      const box = node.getBoundingClientRect()
+      const anchor = window.innerHeight - desiredBottom - safeMargin
+      if (box.right < edge || box.top >= anchor || box.bottom <= anchor - buttonHeight) continue
+      if (node.matches('.online-episode-picker')) {
+        blocked.value = true
+        break
+      }
+      desiredBottom = window.innerHeight - box.top + 8
+    }
+  }
   bottom.value = Math.min(desiredBottom, Math.max(0, window.innerHeight - buttonHeight - safeMargin - 12))
 }
 function schedule() { if (!frame) frame = requestAnimationFrame(update) }
@@ -52,7 +67,7 @@ onUnmounted(() => {
 })
 </script>
 <style scoped>
-.back-to-top { position: fixed; right: max(16px, env(safe-area-inset-right)); margin-bottom: env(safe-area-inset-bottom); z-index: 35; width: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 3px 16px #0008; }
+.back-to-top { position: fixed; right: max(16px, env(safe-area-inset-right)); margin-bottom: env(safe-area-inset-bottom); z-index: 35; width: 48px; padding-inline: 0; white-space: nowrap; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 3px 16px #0008; }
 .back-to-top span { font-size: 11px; }
 .back-to-top:focus-visible { outline: 2px solid var(--jz-link); outline-offset: 3px; }
 </style>

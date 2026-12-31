@@ -22,6 +22,13 @@ internal data class SeasonCardModel(val number: Int, val heading: String, val ti
 
 internal fun seasonGridColumns(width: Int): Int = ((width - 16 + 18) / (150 + 18)).coerceAtLeast(1)
 
+internal fun seasonVersionLabel(row: JSONObject): String {
+    val files = row.optInt("count")
+    val distinct = row.optInt("distinct", -1)
+    return listOfNotNull("版本 ${row.optInt("version")}", if (distinct >= 0) "$distinct 集" else null,
+        if (files != distinct) "$files 个文件" else null).joinToString(" · ")
+}
+
 internal fun seasonCardModel(season: JSONObject): SeasonCardModel {
     val number = season.optInt("season")
     val heading = if (number == 0) "特别篇" else "第 $number 季"
@@ -31,7 +38,8 @@ internal fun seasonCardModel(season: JSONObject): SeasonCardModel {
         GenericSeasonName.matches(compactName) ||
             (number == 0 && compactName.lowercase() in setOf("特别篇", "特别集", "番外篇", "special", "specials"))
     }.orEmpty()
-    val total = season.optInt("total").coerceAtLeast(0)
+    val distinct = season.optInt("distinct", -1)
+    val total = if (distinct == 0) 0 else season.optInt("total").coerceAtLeast(0)
     val watched = season.optInt("watched_count").coerceAtLeast(0)
     val complete = total > 0 && (season.optBoolean("done") || watched >= total)
     val state = when {
@@ -40,11 +48,13 @@ internal fun seasonCardModel(season: JSONObject): SeasonCardModel {
         else -> ""
     }
     val subtitle = when {
+        distinct == 0 -> "暂无入库文件"
+        distinct > 0 && distinct != total -> "已入库 $distinct 集 · 已看 $watched/$total 个文件"
         complete -> "已看完 · $total 集"
         state.isNotBlank() -> "$state · $watched/$total 集"
         else -> "共 $total 集"
     }
-    val description = listOf(heading, distinctName, state, "共 $total 集，已看 $watched 集")
+    val description = listOf(heading, distinctName, subtitle)
         .filter { it.isNotBlank() }.joinToString(" · ")
     return SeasonCardModel(number, heading, if (distinctName.isBlank()) heading else "$heading\n$distinctName",
         subtitle, description, if (total > 0 && watched > 0) (watched.toFloat() / total).coerceIn(0f, 1f) else null,

@@ -18,7 +18,7 @@ outline: 2
 | `/api/onboarding`、`/api/tmdb/check` | 新手配置进度、TMDB 凭据直连验证 |
 | `/api/media-libraries`、`/api/libraries` | 媒体库连接和视频库 CRUD/检查 |
 | `/api/movies`、`/api/search`、`/api/facets` | 电影、搜索筛选、详情、匹配、批量操作 |
-| `/api/tv` | 剧/季/集、播出与收藏对照、待确认、手工绑定、观看和播放文件 |
+| `/api/tv` | 剧/季/集、播出与入库对照、待确认、手工绑定、观看和播放文件 |
 | `/api/tv-client` | TV 客户端的片名/拼音搜索、本库演员候选和参演作品 |
 | `/api/collections`、`/api/persons` | 合集、人物作品 |
 | `/api/files`、`/api/fs`、`/api/extras` | 归档预览/执行、文件操作、花絮 |
@@ -339,15 +339,22 @@ claim 不接收任意播放身份，而是核对 `session_id` 的设备归属。
 | `GET /api/online/cache/items?include_storage=false` | `{enabled,items}`，只读取节目及任务状态 |
 | `GET /api/online/cache/items?include_storage=false&include_entries=false` | 按作品返回 `ready_count`、`total_count` 和仅含非零任务数的 `state_counts`，省略容量与逐集明细。可选的 `active_entry` 按创建顺序取首个下载中任务，没有下载时取首个暂停任务，字段与单条缓存任务相同 |
 | `GET /api/online/cache/storage` | 与列表中 `storage` 字段相同的容量对象 |
-| `GET /api/online/cache/items/{item_id}` | `{enabled,external_id,detail,entries}`；保存的 `CatalogDetail` 及缓存任务，不访问上游 |
+| `GET /api/online/cache/items/{item_id}` | `{enabled,external_id,detail,entries,supports_batch_retry}`；保存的 `CatalogDetail` 及缓存任务，不访问上游 |
 | `GET /api/online/cache/items/{item_id}/progress` | `{enabled,item_id,entries}`，仅读取该节目的缓存任务进度。无任务时返回 404 |
 | `GET /api/online/cache/lookup?source_id=src_...&external_id=123` | 按来源和外部 ID 查快照。没有缓存或对应多个条目时返回 404 |
 | `GET /api/online/cache/artwork/{item_id}` | 持久本地封面；没有保存的封面返回 404 |
 | `POST /api/online/cache/tasks` | 电影提交 `{source_id,item_id,line_id,kind:"movie"}`，剧集提交 `{source_id,item_id,line_id,episode_ids}`。接受后返回 202 和 `{tasks}` |
 | `POST /api/online/cache/tasks/{task_id}/actions` | `{action:"pause"}`；也支持 `resume`、`retry` |
+| `POST /api/online/cache/tasks/retry` | `{ids:[任务ID]}`，一次 1–20000 项。按首次出现顺序去重并返回 `{results:[{id,retried,error_code}]}` |
 | `POST /api/online/cache/entries/delete` | `{ids:[缓存ID]}`；返回 `{results:[{id,deleted,error_code}]}` |
 
+`GET /api/online/cache/items` 的明细条目在具备管理权限和所需令牌时可包含布尔值 `in_use`，表示读取列表时该缓存是否有有效播放会话。没有此字段时占用情况未知。列表不返回观看设备、用户或会话标识。
+
 缓存列表的节目分组新增 `kind`（`movie` 或 `tv`）。旧服务端只支持剧集，客户端可将缺省值视为 `tv`。电影按所选线路提交，不传 `episode_ids`。服务端重新读取详情，核对内容类型和线路，只接受有唯一可播放条目的电影线路。重复请求按完整播放身份去重。
+
+详情和 `lookup` 快照中的 `supports_batch_retry: true` 表示提供批量重试接口，写入时仍需管理授权及所需令牌。旧服务端缺少此字段时，客户端可以隐藏批量重试入口。
+
+批量重试仅将仍处于 `failed` 状态的任务重新入队。HTTP 200 时逐项读取结果，`retried:true` 表示已入队。任务已删除返回 `online_cache_not_found`，状态不符返回 `online_cache_action_unavailable`。单项存储错误不影响其余可重试任务。
 
 任务条目包括 `id/task_id`、`identity`、`label/line_label`、`state`、`downloaded_bytes/total_bytes`、`completed_resources/total_resources`、`speed_bytes_per_second`、`error_code` 和 `duration_seconds`。状态为 `queued/downloading/paused/failed/ready/deleting`，总字节数尚未知时为 null。缓存成品及资源路径只在服务端保存；失败返回固定错误代码，不返回来源响应正文或签名地址。
 
@@ -730,7 +737,9 @@ POST /api/tv/ingestion-reviews/decision {"preview_id": "…", "ids": [72], "deci
 
 ### 相邻分集与版本
 
-`GET /api/tv/episodes/{id}` 新增 `previous_episode/next_episode`，与 `/next` 使用相同版本与多集区间规则。季详情支持 `version` 筛选和分页，新增 `versions/distinct_count`；`episode_count/watched_count` 仍为全季文件数。
+`GET /api/tv/episodes/{id}` 新增 `previous_episode/next_episode`，与 `/next` 使用相同版本与多集区间规则。季详情支持 `version` 筛选和分页，新增 `versions/distinct_count`；`episode_count/watched_count` 仍为全季文件数。季详情的 `last_played_episode_id` 指向所选版本中最近有正数播放进度的文件，覆盖所有分页，无记录时为 `null`。手动标记已看不会生成观看位置。`next_episode` 随文件返回已有观看进度。
+
+季详情可选传入 `include_index=1`，返回当前版本筛选下全部文件的 `episode_index` 数组。每项依次为文件 ID、起始集号、结束集号，单集文件的起止集号相同。索引与分页顺序一致，不受 `offset` 和 `limit` 截断。省略参数时不返回索引。
 
 相邻分集只读本地记录。已知缺失的相邻集仍返回 `exists=false`、`missing=1`，供客户端提示并阻止连播，不能当作末集或直接跳到后续集；剧、季详情的续播推荐则排除已知缺失的文件。
 
@@ -750,11 +759,11 @@ POST /api/tv/ingestion-reviews/decision {"preview_id": "…", "ids": [72], "deci
 
 `rebuild-meta` 新增 `nfo` 开关（默认 true），与 `artwork` 独立，至少选择一项；旧客户端行为不变。单片与全库修复仍分别使用 `ids` 和 `library_id`。
 
-## 剧集播出与收藏对照
+## 剧集播出与入库对照 {#剧集播出与收藏对照}
 
-网页端使用以下增量接口，现有 `/shows/{id}`、季/集详情、播放、版本筛选和观看进度接口保持原有本地文件语义。收藏对照按当前剧所属媒体库内启用的 TV 视频库合并同一已确认 TMDB 作品，不能跨媒体库借用收藏；官方目录项不代表可播放文件。
+网页端使用以下增量接口，现有 `/shows/{id}`、季/集详情、播放、版本筛选和观看进度接口保持原有本地文件语义。入库对照按当前剧所属媒体库内启用的 TV 视频库合并同一已确认 TMDB 作品，不能跨媒体库借用入库；官方目录项不代表可播放文件。
 
-### 收藏与官方目录
+### 入库与官方目录 {#收藏与官方目录}
 
 `GET /api/tv/shows/{show_id}/collection`
 
@@ -772,7 +781,7 @@ POST /api/tv/ingestion-reviews/decision {"preview_id": "…", "ids": [72], "deci
 
 `GET /api/tv/updates?media_library=<id>`
 
-必须指定正整数媒体库 ID；仅读本地播出事件及收藏记录，返回 `{items,checked_at,error}`。每部剧一条，含本地详情入口与尚未收藏的 `events`；未知媒体库返回空集合。
+必须指定正整数媒体库 ID；仅读本地播出事件及入库记录，返回 `{items,checked_at,error}`。每部剧一条，含本地详情入口与尚未入库的 `events`；未知媒体库返回空集合。
 
 `GET /api/tv/airing/status`
 
@@ -782,13 +791,13 @@ POST /api/tv/ingestion-reviews/decision {"preview_id": "…", "ids": [72], "deci
 
 `{}` 检查全部合格剧，或 `{show_id}` 检查指定本地剧对应的 TMDB 作品；沿用写操作鉴权，返回状态快照及 `status:"queued"`，不等待联网完成。手动操作不绕过失败冷却。
 
-### 收藏数量与状态
+### 入库数量与状态 {#收藏数量与状态}
 
-季卡的 `official_count` 是来源集数，`collected_count` 是可确认的去重收藏数，`local_count` 仅指当前本地剧的有效编号数。剧快照与季目录独立缓存，`collected_count` 超过旧快照的 `official_count` 时客户端保留收藏数量并显示“总数待更新”，不生成大于 1 的比值。
+季卡的 `official_count` 是来源集数，`collected_count` 是可确认的去重入库数，`local_count` 仅指当前本地剧的有效编号数。剧快照与季目录独立缓存，`collected_count` 超过旧快照的 `official_count` 时客户端保留入库数量并显示“总数待更新”，不生成大于 1 的比值。
 
-`collection_state` 为 `collected|uncollected|uncertain`；客户端遇 `uncertain` 不应把未能对照的条目算成缺集。`airing_state` 独立为 `aired|upcoming|unknown`，日期按 UTC 日比较。`missing_seasons` 只含已播、完全未收藏的正季，不含特别篇和未来季。
+`collection_state` 为 `collected|uncollected|uncertain`；客户端遇 `uncertain` 不应把未能对照的条目算成缺集。`airing_state` 独立为 `aired|upcoming|unknown`，日期按 UTC 日比较。`missing_seasons` 只含已播、完全未入库的正季，不含特别篇和未来季。
 
-### 无法确认收藏的原因
+### 无法确认入库的原因 {#无法确认收藏的原因}
 
 `collection_reason` 区分资料缺失、编号不明和需要人工处理的情况：
 
@@ -805,10 +814,10 @@ POST /api/tv/ingestion-reviews/decision {"preview_id": "…", "ids": [72], "deci
 
 数量展示遵循以下规则：
 
-- 官方总数已知，且收藏按官方坐标确认：显示“已确认收藏 N/M 集”；本地数量更大时另列“本地 X 集”。
-- 只有 `local_count`：显示“已收藏 X 集 · 官方 M 集”，不能将本地数量直接用作官方分母的分子。
+- 官方总数已知，且入库按官方坐标确认：显示“已确认入库 N/M 集”；本地数量更大时另列“本地 X 集”。
+- 只有 `local_count`：显示“已入库 X 集 · 官方 M 集”，不能将本地数量直接用作官方分母的分子。
 - 总数未知或非官方季：省略分母。
-- 收藏状态已确定：显示“已收藏 N/M 集”。
+- 入库状态已确定：显示“已入库 N/M 集”。
 
 状态仍保守保留 `uncertain`，不能因改善文案而放开缺集推荐；已经可靠确认的单集可独立返回 `collected` 和空原因。此字段不触发额外周期请求。
 

@@ -25,9 +25,9 @@
             </div>
           </div>
           <div class="acts">
-            <JzButton v-if="hasLocalFiles && s.next_episode" class="primary" :disabled="!s.next_episode.exists"
+            <JzButton v-if="hasLocalFiles && s.next_episode" class="primary" :disabled="!versionReady || !s.next_episode.exists"
               @click="play(s.next_episode)" type="button" variant="primary">
-              <PlayerIcon name="play" :size="20" /> {{ s.next_episode.progress ? '继续观看' : '播放本季' }} {{ epNo(s.next_episode) }}
+              <PlayerIcon name="play" :size="20" /> {{ s.next_episode.progress?.position > 0 ? '继续观看' : '播放本季' }} {{ epNo(s.next_episode) }}
             </JzButton>
             <a class="section-jump" href="#season-episodes">{{ seasonTab === 'catalog' ? '查看全部分集' : '选择剧集' }} <AppIcon name="chevron-down" :size="16" /></a>
             <JzButton v-if="hasLocalFiles && eps.length" :disabled="busy" @click="toggleSeasonWatched" type="button">
@@ -40,7 +40,7 @@
           </div>
           <p v-if="playbackNotice" class="page-feedback" role="status">{{ playbackNotice }}</p>
           <p v-else-if="hasLocalFiles && s.next_episode && !s.next_episode.exists" class="page-feedback" role="status">{{ epNo(s.next_episode) }} 的文件不可用，请检查媒体库连接或选择其他集。</p>
-          <p v-if="!hasLocalFiles" class="season-collection-note">当前视频库尚未收藏本季，可查看分集资料或其他视频库中的文件。</p>
+          <p v-if="!hasLocalFiles" class="season-collection-note">当前视频库尚未入库本季，可查看分集资料或其他视频库中的文件。</p>
           <p v-if="collectionExplanation(collectionSeason)" class="season-collection-note collection-explanation">{{ collectionExplanation(collectionSeason) }}</p>
           <div v-if="otherSeasonSources.length" class="season-source-links">
             <router-link v-for="source in otherSeasonSources" :key="sourceSeasonPath(source)" :to="sourceSeasonPath(source)">在 {{ source.library_name || '其他视频库' }} 中查看 · {{ seasonLabel(source.season) }}</router-link>
@@ -50,23 +50,39 @@
         </div>
       </div>
     </div>
-    <div class="season-list-heading"><h2 id="season-episodes" class="section-heading jump-heading" tabindex="-1">{{ seasonTab === 'local' ? '选择剧集' : '全部分集' }} <span v-if="seasonTab === 'local'">{{ s.distinct_count ?? s.episode_count }} 集</span></h2>
-      <label v-if="seasonTab === 'local' && (s.versions || []).length > 1">播放版本 <select v-model="selectedVersion" @change="load">
-        <option value="">全部版本</option><option v-for="v in s.versions" :key="v.version" :value="String(v.version)">V{{ v.version }} · {{ v.distinct }} 集</option>
-      </select></label></div>
+    <div class="season-list-heading">
+      <h2 id="season-episodes" class="section-heading jump-heading" tabindex="-1">{{ seasonTab === 'local' ? '选择剧集' : '全部分集' }} <span v-if="seasonTab === 'local'">{{ selectedCount }} 集</span></h2>
+      <TvSeasonAutoplay v-if="hasLocalFiles && seasonTab === 'local'" :enabled="autoplay" @change="setAutoplay" />
+    </div>
     <div class="season-list-views" role="group" aria-label="分集显示范围">
-      <JzButton :aria-pressed="seasonTab === 'local'" @click="seasonTab = 'local'">已收藏</JzButton>
+      <JzButton :aria-pressed="seasonTab === 'local'" @click="seasonTab = 'local'">已入库</JzButton>
       <JzButton :aria-pressed="seasonTab === 'catalog'" @click="showCatalog">全部分集</JzButton>
+      <label v-if="seasonTab === 'local' && s.versions?.length > 1">播放版本
+        <select :value="selectedVersion" data-tv-version @change="changeVersion($event.target.value)">
+          <option value="">全部版本</option><option v-for="v in s.versions" :key="v.version" :value="String(v.version)">V{{ v.version }} · {{ v.distinct }} 集</option>
+        </select>
+      </label>
+      <JzButton v-if="seasonTab === 'local' && lastPlayedId" :disabled="locating || !versionReady" data-tv-locate-last @click="locate({ id: lastPlayedId })">定位上次观看</JzButton>
+      <div v-if="seasonTab === 'local' && selectedCount > 1" class="season-jump">
+        <input :value="jump" type="text" inputmode="numeric" maxlength="8" aria-label="定位集号" placeholder="集号"
+          :disabled="!versionReady || locating" :aria-invalid="!!jumpError" data-tv-entry-jump
+          @input="jump = $event.target.value; jumpError = ''" @keydown.enter.prevent="jumpToEpisode" />
+        <JzButton :disabled="!versionReady || locating || !jump.trim()" data-tv-entry-go @click="jumpToEpisode">跳转</JzButton>
+      </div>
     </div>
     <TvSeasonCatalog v-if="seasonTab === 'catalog'" :data="catalog" :loading="catalogLoading" :error="catalogError" @retry="loadCatalog(true)" />
     <template v-else>
-    <p class="season-collection-note">本页只播放和标记当前剧集记录中的文件；其他视频库的收藏可从上方来源入口查看。</p>
+    <p v-if="locating" class="season-collection-note" role="status">正在定位分集…</p>
+    <p v-else-if="jumpError" class="season-error" role="alert">{{ jumpError }}</p>
+    <p v-if="otherSeasonSources.length" class="season-collection-note">本页只播放和标记当前视频库的文件。其他视频库的文件可从上方来源入口查看。</p>
     <EmptyState v-if="loadError" state="error" title="剧季加载失败" :text="loadError" retry @retry="retryLoad" />
     <EmptyState v-else-if="loading" state="loading" title="正在加载分集" text="请稍候…" />
     <EmptyState v-else-if="!eps.length" :state="selectedVersion ? 'no-results' : 'empty'"
       :title="selectedVersion ? '这个版本还没有分集' : '本季还没有分集'" text="可选择其他版本，或扫描视频库更新分集列表。" />
-    <div class="grid ep-grid">
-      <div v-for="e in eps" :key="e.id" class="card ep-card" role="link" tabindex="0" @keydown.enter.self="openEpisode(e.id)" @click="openEpisode(e.id)">
+    <div ref="episodeGrid" class="grid ep-grid">
+      <div v-for="e in eps" :key="e.id" class="card ep-card" role="link" tabindex="0"
+        :data-tv-episode="e.id" :data-browse-id="e.id" :data-located="locatedId === e.id || undefined"
+        @keydown.enter.self="openEpisode(e.id, $event)" @click="openEpisode(e.id, $event)">
         <div class="still-wrap">
           <img v-if="e.still_path" :src="stillUrl(e)" loading="lazy" alt=""
             @error="e.still_path = ''" />
@@ -83,6 +99,8 @@
         <div class="t">
           <div class="episode-title">
             <span class="ep-no">{{ epNo(e) }}</span><span v-if="episodeVersion(e) > 1" class="ver-badge">V{{ episodeVersion(e) }}</span>
+            <span v-if="e.id === lastPlayedId" class="local-badge">上次观看</span>
+            <span v-if="e.exists === false" class="review-badge">文件缺失</span>
             {{ episodeDisplayTitle(e) || '（未匹配集名）' }}
             <span v-if="e.needs_review" class="review-badge">未匹配</span>
             <span v-if="e.local_only" class="local-badge">本地集</span>
@@ -94,7 +112,7 @@
     </div>
     <div ref="sentinel" class="more-sentinel" aria-hidden="true"></div>
     <div v-if="hasMore" class="bar more-bar">
-      <JzButton :disabled="loadingMore" @click="loadMore" type="button" icon="more">
+      <JzButton :disabled="loadingMore || locating" @click="loadMore" type="button" icon="more">
         {{ loadingMore ? '加载中…' : `加载更多（${eps.length}/${s.total || s.episode_count}）` }}
       </JzButton>
     </div>
@@ -114,6 +132,7 @@
 
 <script setup>
 import { aiNavigationContext } from '../aiDiscoveryNav.js'
+import { browseSnapshot, browseTarget, rememberBrowseLink, restoreBrowsePosition } from '../browseHistory.js'
 import { isChildren } from '../viewing.js'
 import ArtworkPlaceholder from '../components/ArtworkPlaceholder.vue'
 
@@ -123,13 +142,14 @@ import JzButton from '../components/JzButton.vue'
 
 import EmptyState from '../components/EmptyState.vue'
 import { useEpisodeAutoplay } from '../episodePlayback.js'
+import TvSeasonAutoplay from '../components/TvSeasonAutoplay.vue'
 import { episodeDisplayTitle } from '../episodeTitles.js'
 import PlayerIcon from '../components/PlayerIcon.vue'
 
 import MediaBackdrop from '../components/MediaBackdrop.vue'
 import MediaOverview from '../components/MediaOverview.vue'
 import ActionMenu from '../components/ActionMenu.vue'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, posterUrl, scopedArtworkUrl } from '../api.js'
 import { episodeVersion } from '../episodeVersions.js'
@@ -176,9 +196,26 @@ const hasMore = ref(false)
 const loadingMore = ref(false)
 const msg = ref('')
 const playing = ref(null)
-const { onEnded, notice: playbackNotice } = useEpisodeAutoplay(playing, () => [route.path, route.params.showId, route.params.season], api)
+const { onEnded, notice: playbackNotice, autoplay, setAutoplay } = useEpisodeAutoplay(playing, () => [route.path, route.params.showId, route.params.season], api)
 const busy = ref(false)
 const selectedVersion = ref('')
+const versionReady = computed(() => !loading.value && (!loadError.value || loadErrorMore.value))
+const selectedCount = computed(() => s.value?.versions?.find(v => String(v.version) === selectedVersion.value)?.distinct
+  ?? s.value?.distinct_count ?? s.value?.episode_count)
+const lastPlayedId = computed(() => {
+  if (s.value?.last_played_episode_id !== undefined) return s.value.last_played_episode_id
+  // Older servers only include positions on individual files.
+  const next = s.value?.next_episode
+  let latest = next?.progress?.position > 0 ? next : null
+  for (const e of eps.value) {
+    if (e.progress?.position > 0 && (!latest || e.progress.last_played_at > latest.progress.last_played_at)) latest = e
+  }
+  return latest?.id
+})
+const episodeGrid = ref(null)
+const jump = ref(''), jumpError = ref(''), locating = ref(false), locatedId = ref(null)
+let locateGeneration = 0
+let pendingMore = null
 let loadGeneration = 0
 const verifyMode = ref('0')
 const verifying = ref(false)
@@ -201,8 +238,10 @@ function epNo (e) {
   return base + end
 }
 function stillUrl (e) { return scopedArtworkUrl(`/api/tv/episodes/${e.id}/still`) }
-function openEpisode (id) {
-  router.push(`/tv/${s.value.show_id}/s/${s.value.season}/e/${id}`)
+function openEpisode (id, event) {
+  const path = `/tv/${s.value.show_id}/s/${s.value.season}/e/${id}`
+  rememberBrowseLink(event, path, { version: selectedVersion.value, episodeId: id })
+  router.push(browseTarget(path))
 }
 function playLabel (e) {
   const ver = episodeVersion(e)
@@ -211,6 +250,7 @@ function playLabel (e) {
     + (ver > 1 ? `（V${ver}）` : '')
 }
 function play (e) {
+  if (locating.value) resetLocator()
   playing.value = { id: e.id, label: playLabel(e) }
 }
 function seasonUrl (offset) {
@@ -219,6 +259,64 @@ function seasonUrl (offset) {
   return `/api/tv/shows/${route.params.showId}/seasons/${route.params.season}`
     + `?offset=${offset}&limit=${PAGE}${v}${selectedVersion.value ? '&version=' + selectedVersion.value : ''}`
 }
+function changeVersion(version) {
+  selectedVersion.value = version
+  eps.value = []
+  hasMore.value = false
+  load()
+}
+function resetLocator() {
+  locateGeneration++
+  locating.value = false
+  locatedId.value = null
+  jump.value = jumpError.value = ''
+}
+function jumpToEpisode() {
+  const value = jump.value.normalize('NFKC').trim()
+  if (!/^\d{1,8}$/.test(value)) {
+    jumpError.value = '请输入数字集号。'
+    return
+  }
+  locate({ number: Number(value) })
+}
+async function locate({ id, number, snapshot }) {
+  if (!versionReady.value || locating.value || seasonTab.value !== 'local') return
+  const turn = ++locateGeneration
+  const current = () => !disposed && turn === locateGeneration
+  locating.value = true
+  locatedId.value = null
+  jumpError.value = ''
+  try {
+    // Files are ordered by their first episode. One file can cover a range
+    // and multiple versions can have the same number on either side of a page.
+    let cursor = 0
+    while (current()) {
+      const rows = eps.value
+      for (; cursor < rows.length; cursor++) {
+        const e = rows[cursor]
+        const matches = id != null ? e.id === id : number >= e.episode && number <= Math.max(e.episode, e.episode_end || 0)
+        if (!matches) continue
+        locatedId.value = e.id
+        await nextTick()
+        if (!current()) return
+        if (snapshot) restoreBrowsePosition(snapshot)
+        else {
+          const card = episodeGrid.value?.querySelector?.(`[data-tv-episode="${e.id}"]`)
+          card?.focus({ preventScroll: true })
+          card?.scrollIntoView({ block: 'center' })
+        }
+        return
+      }
+      if (!hasMore.value || (number != null && rows.at(-1)?.episode > number)) break
+      if (!await loadMore()) return
+    }
+    if (current()) jumpError.value = number != null
+      ? `${selectedVersion.value ? '当前版本' : '本季'}未入库第 ${number} 集。`
+      : '原来的分集已不在当前列表中。'
+  } finally {
+    if (current()) locating.value = false
+  }
+}
 async function load () {
   const generation = ++loadGeneration
   if (disposed || route.params.epId || !/^[1-9]\d*$/.test(route.params.showId) || !/^\d+$/.test(route.params.season)) return
@@ -226,6 +324,8 @@ async function load () {
   loading.value = true
   loadError.value = ''
   loadErrorMore.value = false
+  resetLocator()
+  pendingMore = null
   disconnectObserver()
   msg.value = ''
   loadingMore.value = false
@@ -258,7 +358,7 @@ async function load () {
       seasonTab.value = Number(d.episode_count) > 0 ? 'local' : 'catalog'
     }
     if (seasonTab.value === 'catalog') loadCatalog()
-    else observeSentinel()
+    else nextTick(observeSentinel)
   } catch (e) {
     if (generation === loadGeneration) loadError.value = e.message
   } finally {
@@ -302,30 +402,34 @@ function loadCatalog(force = false) {
   return catalogPromise
 }
 function retryLoad () { return loadErrorMore.value ? loadMore() : load() }
-async function loadMore () {
-  if (loading.value || loadingMore.value || !hasMore.value || !s.value) return
+function loadMore () {
+  // A jump can start while the sentinel is already fetching the same page.
+  if (pendingMore) return pendingMore
+  if (loading.value || !hasMore.value || !s.value || disposed || seasonTab.value !== 'local') return
   const generation = loadGeneration
   loadingMore.value = true
   loadError.value = ''
-  try {
-    const d = await api(seasonUrl(eps.value.length))
+  pendingMore = api(seasonUrl(eps.value.length)).then(d => {
     if (generation !== loadGeneration) return
-    eps.value = eps.value.concat(d.episodes || [])
-    hasMore.value = !!d.has_more
+    const page = d.episodes || []
+    eps.value = eps.value.concat(page)
+    hasMore.value = !!d.has_more && page.length > 0 && eps.value.length < (d.total ?? Infinity)
     // 表头计数恒为全季：用最新头更新（集行只追加）
     if (d.watched_count !== undefined) s.value.watched_count = d.watched_count
     if (d.episode_count !== undefined) s.value.episode_count = d.episode_count
-  } catch (e) {
+    return true
+  }).catch(e => {
     if (generation === loadGeneration) { loadError.value = e.message; loadErrorMore.value = true }
-  } finally {
-    if (generation === loadGeneration) loadingMore.value = false
-  }
+  }).finally(() => {
+    if (generation === loadGeneration) { loadingMore.value = false; pendingMore = null }
+  })
+  return pendingMore
 }
 function observeSentinel () {
   disconnectObserver()
-  if (seasonTab.value !== 'local' || typeof IntersectionObserver === 'undefined') return
+  if (disposed || seasonTab.value !== 'local' || typeof IntersectionObserver === 'undefined') return
   observer = new IntersectionObserver((entries) => {
-    if (entries.some(en => en.isIntersecting)) loadMore()
+    if (!locating.value && entries.some(en => en.isIntersecting)) loadMore()
   }, { rootMargin: '600px' })
   if (sentinel.value) observer.observe(sentinel.value)
 }
@@ -347,20 +451,43 @@ async function toggleSeasonWatched () {
     await load()
   } catch (e) { msg.value = '操作失败：' + e.message } finally { busy.value = false }
 }
-async function markWatched (episodeId, watched) {
-  try {
-    await api(`/api/tv/episodes/${episodeId}/watched`, {
-      method: 'POST', body: JSON.stringify({ watched }) })
-  } catch (e) { msg.value = '操作失败：' + e.message }
-}
+let playbackRefresh = 0
 async function onWatched () {
   const cur = playing.value
   if (!cur) return
-  await markWatched(cur.id, true)
-  await load()
+  const generation = loadGeneration, turn = ++playbackRefresh
+  const current = () => !disposed && generation === loadGeneration && turn === playbackRefresh
+  try {
+    await api(`/api/tv/episodes/${cur.id}/watched`, {
+      method: 'POST', body: JSON.stringify({ watched: true }) })
+    if (!current()) return
+    // Refresh only the playing file and the season summary. Replacing the
+    // entire grid at the watched threshold loses the user's place after E100.
+    const index = eps.value.findIndex(e => e.id === cur.id)
+    const offset = Math.floor(Math.max(0, index) / PAGE) * PAGE
+    const page = await api(seasonUrl(offset))
+    if (!current()) return
+    const file = page.episodes?.find(e => e.id === cur.id)
+    if (index >= 0 && file) eps.value[index] = file
+    s.value.watched_count = page.watched_count
+    s.value.next_episode = page.next_episode
+    s.value.last_played_episode_id = page.last_played_episode_id
+  } catch (e) { if (current()) msg.value = '已看状态更新失败：' + e.message }
 }
 
-onMounted(() => load())
+onMounted(async () => {
+  const snapshot = browseSnapshot()
+  if (snapshot?.episodeId) selectedVersion.value = snapshot.version || ''
+  const task = load()
+  const generation = loadGeneration
+  await task
+  if (!snapshot?.episodeId || disposed || generation !== loadGeneration || loadError.value) return
+  if (selectedVersion.value && !s.value?.versions?.some(v => String(v.version) === selectedVersion.value)) {
+    changeVersion('')
+    return
+  }
+  locate({ id: snapshot.episodeId, snapshot })
+})
 onUnmounted(() => { disposed = true; loadGeneration++; catalogGeneration++; catalogController?.abort(); disconnectObserver() })
 watch(() => [route.params.showId, route.params.season], () => {
   playing.value = null
@@ -368,7 +495,10 @@ watch(() => [route.params.showId, route.params.season], () => {
   catalogGeneration++; catalogController?.abort(); catalogPromise = null; catalog.value = null; catalogError.value = ''; catalogLoading.value = false
   load()
 })
-watch(seasonTab, value => { if (value === 'catalog') disconnectObserver(); else observeSentinel() }, { flush: 'post' })
+watch(seasonTab, value => {
+  if (value === 'catalog') { resetLocator(); disconnectObserver() }
+  else observeSentinel()
+}, { flush: 'post' })
 watch(() => collection.value?.tmdb_id, (value, previous) => {
   if ((previous && value !== previous) || (value && catalog.value?.tmdb_id && Number(value) !== Number(catalog.value.tmdb_id))) {
     catalogGeneration++; catalogController?.abort(); catalogPromise = null; catalog.value = null; catalogError.value = ''; catalogLoading.value = false
@@ -385,6 +515,7 @@ watch(seasonPoster, () => { posterFailed.value = false })
 /* 演职员样式单源：CastWall.vue */
 .ep-grid { --poster-min: 220px; }
 .ep-card { cursor: pointer; }
+.ep-card[data-located] { outline: 2px solid var(--jz-link); outline-offset: 2px; }
 .still-wrap { position: relative; background: var(--jz-surface-2); }
 .still-wrap img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; }
 .still-none { width: 100%; aspect-ratio: 16/9; display: flex; align-items: center; justify-content: center; background: var(--jz-surface-3); color: var(--jz-text-faint); font-size: 0.875rem; }
@@ -403,9 +534,19 @@ watch(seasonPoster, () => { posterFailed.value = false })
 </style>
 
 <style scoped>
-.season-list-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; justify-content: space-between; }
-.season-list-heading label { display: flex; align-items: center; gap: 8px; }
-.season-list-views { display: flex; gap: var(--jz-gap-s); margin: 0 0 var(--jz-gap-l); }
+.season-list-heading, .season-list-views, .season-list-views label, .season-jump { display: flex; flex-wrap: wrap; align-items: center; gap: var(--jz-gap-s); }
+.season-list-heading { justify-content: space-between; }
+.season-list-views { margin: var(--jz-gap-s) 0 var(--jz-gap-l); }
+.season-list-views label { font-size: var(--jz-font-s); color: var(--jz-text-dim); }
+.season-list-views select { max-width: 100%; }
+.season-jump { margin-left: auto; }
+.season-jump input { width: 5rem; min-width: 0; text-align: center; padding-inline: var(--jz-gap-xs); }
+.season-error { color: var(--jz-danger); font-size: var(--jz-font-s); }
+@media (max-width: 700px) {
+  .season-jump { margin-left: 0; }
+  .season-jump input, .season-list-views select { min-height: var(--jz-touch-target); }
+  .season-list-views .jz-button { padding-inline: var(--jz-gap-s); }
+}
 .season-collection-note { color: var(--jz-text-dim); font-size: var(--jz-font-s); line-height: 1.7; margin: var(--jz-gap-m) 0; }
 .season-source-links { display: flex; flex-wrap: wrap; gap: var(--jz-gap-m); margin: var(--jz-gap-s) 0; }
 .season-source-links a { min-height: var(--jz-touch-target); align-content: center; font-size: var(--jz-font-s); }

@@ -9,6 +9,27 @@ class OnlineCacheScreenStateTest {
     private val item = OnlineCatalogItem("itm_" + "2".repeat(32), source.id, "tv", "Show")
     private val detail = OnlineDetail(source, item, "", "2026", emptyList())
     private val scope = "a".repeat(64)
+    @Test fun failedTasksAreReachableAcrossLinesWithoutSkippingDisabledEntries() {
+        val a = "ln_" + "a".repeat(32)
+        val b = "ln_" + "b".repeat(32)
+        val lines = listOf(a, b).map { id ->
+            OnlineLine(id, id, (1..3).map { n ->
+                OnlineEntry("第${n}集", OnlineIdentity(source.id, item.id, "episode", "ep_" + "$n".repeat(32), id), "hls", false, "cache_not_ready")
+            })
+        }
+        val first = lines[0].entries[2].identity!!
+        val last = lines[1].entries[1].identity!!
+        val positions = failedPositions(detail.copy(lines = lines), setOf(last, first))
+        assertEquals(FailedPosition(a, 2), positions.nextFailure(a, -1))
+        assertEquals(FailedPosition(b, 1), positions.nextFailure(a, 2))
+        assertEquals(FailedPosition(a, 2), positions.nextFailure(b, 1))
+        val failed = OnlineCacheEntry(first, "failed")
+        val snapshot = OnlineCacheDetail(detail, "1", listOf(failed))
+        assertEquals(15_000L, cachePollDelay(snapshot, false))
+        assertEquals(2_500L, cachePollDelay(snapshot.copy(entries = listOf(failed.copy(state = "queued"))), false))
+        assertNull(cachePollDelay(snapshot.copy(entries = listOf(failed.copy(state = "ready"))), false))
+        assertTrue(cacheRetryFeedback(3, 2).contains("1 项未重试"))
+    }
     private fun page() = OnlineScreenState().apply {
         acceptSources(OnlineSources(true, listOf(source), scope))
         this.detail = this@OnlineCacheScreenStateTest.detail

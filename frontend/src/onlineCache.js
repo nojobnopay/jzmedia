@@ -40,6 +40,7 @@ export function onlineCacheError(error) {
     online_cache_probe_failed: '无法确认缓存文件可完整播放，请重试或选择其他线路。',
     online_cache_probe_unavailable: '服务器缺少视频检查工具，请检查 FFprobe 配置。',
     online_cache_action_unavailable: '任务状态已变化，请刷新后再操作。',
+    online_cache_retry_limit: '一次最多重试 20000 项，请用批量选择分批重试。',
     online_cache_delete_failed: '缓存文件未能完全删除，请检查目录权限后重试。',
     online_cache_episode_not_found: '来源的此集已变化，请重新打开在线详情选择。',
     online_cache_line_not_found: '来源的此线路已变化，请重新打开在线详情选择。',
@@ -50,18 +51,34 @@ export function onlineCacheError(error) {
     online_cache_unsupported: '此视频暂不支持完整缓存，请选择其他线路。',
   })[typeof error === 'string' ? error : error?.code] || '缓存操作未完成，请检查网络和磁盘后重试。'
 }
+export function onlineRetrySummary(results) {
+  const failures = results.filter(row => !row.retried)
+  const count = results.length - failures.length
+  if (!failures.length) return `已重新排队 ${count} 项。`
+  const reasons = [...new Set(failures.map(row => onlineCacheError(row.error_code)))]
+  return `已重新排队 ${count} 项，${failures.length} 项未加入。 ${reasons.join(' ')}`
+}
 export function onlineCacheMovieEntry(detail, line) {
   if (detail?.item.kind !== 'movie' || line?.entries.length !== 1) return null
   const [entry] = line.entries
   return onlineEntryPlayable(entry, detail.item.id, line.id) && entry.identity.kind === 'movie'
     && entry.identity.source_id === detail.source.id ? entry : null
 }
+function cacheIdentityKey(identity) {
+  try { return onlineIdentityKey(identity) } catch { return null }
+}
 export function onlineCachedEntry(entries, identity) {
-  let key
-  try { key = onlineIdentityKey(identity) } catch { return null }
-  return entries?.find(entry => {
-    try { return onlineIdentityKey(entry.identity) === key } catch { return false }
-  }) || null
+  const key = cacheIdentityKey(identity)
+  return key && entries?.find(entry => cacheIdentityKey(entry?.identity) === key) || null
+}
+// Build once per snapshot so matching every episode doesn't scan the entire queue each time.
+export function indexOnlineCacheEntries(entries) {
+  const indexed = new Map()
+  for (const entry of entries || []) {
+    const key = cacheIdentityKey(entry?.identity)
+    if (key && !indexed.has(key)) indexed.set(key, entry)
+  }
+  return identity => indexed.get(cacheIdentityKey(identity)) || null
 }
 export function onlineCacheProgress(entry) {
   if (entry.state === 'ready') return 1
@@ -158,6 +175,17 @@ export function createOnlineCacheClient({ request = api, authorize = async () =>
       return result
     },
     action: (task, action) => { if (!['pause', 'resume', 'retry'].includes(action)) throw new Error('invalid cache action'); return mutate('/tasks/' + id(task) + '/actions', { action }) },
+    async retryFailed(entries) {
+      const ids = [...new Set(entries.filter(entry => entry.state === 'failed').map(entry => entry.task_id || entry.id))]
+      if (!ids.length || ids.some(value => !opaque(value))) throw new Error('invalid cache selection')
+      if (ids.length > 20000) throw Object.assign(new Error('too many cache tasks'), { code: 'online_cache_retry_limit' })
+      const result = await mutate('/tasks/retry', { ids })
+      if (!result) return null
+      if (!Array.isArray(result.results) || result.results.length !== ids.length
+        || result.results.some((row, i) => row?.id !== ids[i] || typeof row.retried !== 'boolean' || typeof row.error_code !== 'string'))
+        throw new Error('invalid cache response')
+      return result.results
+    },
     remove: ids => { if (!Array.isArray(ids) || !ids.length || ids.some(value => !opaque(value))) throw new Error('invalid cache selection'); return mutate('/entries/delete', { ids: [...new Set(ids)] }) },
     cancelRead, cancel, close() { closed = true; cancel() },
   }

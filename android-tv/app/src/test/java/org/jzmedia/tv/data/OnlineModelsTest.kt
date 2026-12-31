@@ -355,6 +355,31 @@ class OnlineModelsTest {
         assertThrows(IllegalArgumentException::class.java) { OnlineLine.fromJson(oversizedLine) }
     }
 
+    @Test fun mergedCacheSnapshotsCanExceedLiveLimitsOnlyForExactHeldEntries() {
+        fun tasks(detail: JSONObject, index: Int = 0) = JSONArray().put(JSONObject().put("state", "ready")
+            .put("identity", detail.getJSONArray("lines").getJSONObject(index)
+                .getJSONArray("entries").getJSONObject(0).getJSONObject("identity")))
+        val extended = longDetail(2001)
+        val held = tasks(extended)
+        val snapshot = OnlineCacheDetail.fromJson(JSONObject().put("external_id", "show")
+            .put("detail", extended).put("entries", held))
+        assertEquals(2001, snapshot.detail.lines.single().entries.size)
+        assertTrue(snapshot.isReady(snapshot.detail.lines.single().entries.first().identity!!))
+        assertThrows(IllegalArgumentException::class.java) { OnlineDetail.fromJson(extended) }
+        assertThrows(IllegalArgumentException::class.java) { OnlineDetail.fromCacheJson(extended, tasks(longDetail(1, 1), 1)) }
+        assertThrows(IllegalArgumentException::class.java) {
+            OnlineDetail.fromCacheJson(longDetail(2002), JSONArray().put(held.get(0)).put(held.get(0)))
+        }
+
+        val extraLine = longDetail(*IntArray(17) { 1 })
+        assertEquals(17, OnlineDetail.fromCacheJson(extraLine, tasks(extraLine, 16)).lines.size)
+        assertThrows(IllegalArgumentException::class.java) { OnlineDetail.fromJson(extraLine) }
+        val tooManyLines = longDetail(*IntArray(17) { 2 })
+        assertThrows(IllegalArgumentException::class.java) { OnlineDetail.fromCacheJson(tooManyLines, tasks(tooManyLines)) }
+        val extendedTotal = longDetail(2000, 2000, 2000, 2000, 1)
+        assertEquals(8001, OnlineDetail.fromCacheJson(extendedTotal, tasks(extendedTotal)).lines.sumOf { it.entries.size })
+    }
+
     @Test fun errorsUseTrustedCodesAndNeverReflectArbitraryServerText() {
         assertTrue(onlineErrorMessage(ApiException(409, "proxy password", "online_progress_writer_conflict")).contains("另一播放页"))
         assertTrue(onlineErrorMessage(ApiException(404, "server path secret")).contains("升级服务端"))

@@ -158,6 +158,44 @@ test('explicit last-position navigation waits for a new range and only focuses i
   assert.deepEqual(played, [])
 })
 
+test('episode numbers locate provider labels in reverse order without treating positions as numbers', async t => {
+  const rows = entries(152), focusCalls = [], scrollCalls = []
+  rows[100].label = '番外'
+  rows[112].label = '第 ０１０１ 话'
+  const { ui, played } = await setup(t, { entries: rows }, { focusCalls, scrollCalls })
+  choose(ui, 'data-online-entry-order', 'desc'); await flush()
+  const input = attr(ui, 'data-online-entry-jump')
+  input.props.onInput({ target: { value: '101' } })
+  await attr(ui, 'data-online-entry-go').props.onClick()
+  assert.equal(attr(ui, 'data-online-entry-group').props.value, '2')
+  assert.equal(attr(ui, 'data-located').props['data-online-entry-index'], 112)
+  assert.equal(focusCalls.at(-1).index, 112)
+  input.props.onInput({ target: { value: '113' } })
+  await attr(ui, 'data-online-entry-go').props.onClick(); await flush()
+  assert.match(ui.text(), /未找到该集/)
+  assert.equal(attr(ui, 'data-online-entry-group').props.value, '2')
+  assert.equal(focusCalls.length, 1)
+  assert.deepEqual(played, [])
+})
+
+test('polling keeps the jump marker but a changed catalogue cannot transfer it to another episode', async t => {
+  const focusCalls = [], scrollCalls = []
+  const { ui, props } = await setup(t, {}, { focusCalls, scrollCalls })
+  const jump = () => {
+    attr(ui, 'data-online-entry-jump').props.onInput({ target: { value: '60' } })
+    return attr(ui, 'data-online-entry-go').props.onClick()
+  }
+  await jump()
+  props.entries = entries(123); await flush()
+  assert.equal(attr(ui, 'data-located').props['data-online-entry'], '第60集')
+  const pending = jump()
+  props.entries = [{ label: '预告', supported: false, identity: null }, ...entries(123)]
+  await flush()
+  assert.equal(await pending, false)
+  assert.equal(attr(ui, 'data-located'), undefined)
+  assert.equal(focusCalls.length, 1)
+})
+
 test('a changed line or item invalidates pending focus and discards old selection and direction', async t => {
   const focusCalls = [], scrollCalls = []
   const { ui, props, played } = await setup(t, { lastIdentity: identity(117) }, { focusCalls, scrollCalls })

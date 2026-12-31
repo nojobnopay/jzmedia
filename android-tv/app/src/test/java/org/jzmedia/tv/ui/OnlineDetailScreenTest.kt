@@ -79,6 +79,15 @@ class OnlineDetailScreenTest {
         assertEquals(18, onlineEpisodeNumber("EP018"))
     }
 
+    @Test fun jumpsUseTheEpisodeBeforeASubtitleInsteadOfItsListPosition() {
+        val entries = listOf("第１０集（上）", "第11集尾声", "第 12 話〈下〉", "Ｓ０１Ｅ１３：终章").mapIndexed { i, label ->
+            entry(i).copy(label = label)
+        }
+        assertEquals(-1, onlineEpisodeJumpIndex(entries, 1))
+        entries.indices.forEach { assertEquals(it, onlineEpisodeJumpIndex(entries, it + 10)) }
+        assertNull(onlineEpisodeNumber("123abc"))
+    }
+
     @Test fun episodeStatusDistinguishesUnknownSizesAndReportsLiveProgress() {
         val task = OnlineCacheEntry(entry(31).identity!!, "downloading")
         assertEquals("未缓存", onlineEpisodeStatus(null))

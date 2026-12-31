@@ -400,7 +400,7 @@ fun TvPlayer(api: JzApi, request: PlaybackRequest, onClose: () -> Unit, onPlayNe
                             }
                         }
                         item { TvAction("字幕延迟归零", { controller.adjustSubtitleDelay(-state.subtitleDelay) }, Modifier.fillMaxWidth(), icon = "refresh", fillContent = true) }
-                        if (request.kind == "episode" && request.remoteSessionId == null) item { TvAction("自动下一集 · ${if (state.autoNext) "开" else "关"}", { controller.toggleAutoNext() }, Modifier.fillMaxWidth(), icon = "next", fillContent = true) }
+                        if (request.kind == "episode" && request.remoteSessionId == null) item { TvAction(localAutoplayLabel(state.autoNext), { controller.toggleAutoNext() }, Modifier.fillMaxWidth(), selected = state.autoNext, icon = "next", fillContent = true) }
                         item { Text("音量使用遥控器音量键。图片字幕保留原有大小和样式。", color = Muted) }
                     }
                     "quality" -> items(listOf("auto", "source", "1080p", "720p")) { quality -> TvAction(qualityName(quality), { controller.setQuality(quality); menu = null }, Modifier.fillMaxWidth(), selected = state.quality == quality, fillContent = true) }

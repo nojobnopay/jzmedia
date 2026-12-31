@@ -192,19 +192,38 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
             catch (e: Exception) { if (alive() && itemRead.current(ticket)) state.notice = onlineErrorMessage(e) }
         }
     }
-    fun loadLibrary(offset: Int = state.libraryOffset) {
+    fun loadLibrary(offset: Int = state.libraryOffset, focusRow: Int? = null) {
         val section = state.section
         if (section !in onlineRecordSections) return
+        val moves = memory.directionalMoves
         libraryRead.start(scope) { ticket ->
+            fun current() = alive() && libraryRead.current(ticket) && section == state.section
+            fun canFocus() = focusRow != null && moves == memory.directionalMoves && !state.showingDetail && currentlyVisible
             state.libraryLoading = true; state.libraryError = ""; state.libraryOffset = offset
             try {
-                val value = online.library(section, offset)
+                val value = onlineRecordPage(offset) { requested ->
+                    online.library(section, requested).also { coroutineContext.ensureActive() }
+                }
                 coroutineContext.ensureActive()
-                if (alive() && libraryRead.current(ticket) && section == state.section) state.library = value
+                if (current()) {
+                    state.libraryOffset = value.offset
+                    state.library = value
+                    if (canFocus()) {
+                        val index = if (value.offset < offset) value.items.lastIndex else focusRow ?: 0
+                        target(value.recordFocus(index, section), replacingContent = true)
+                    }
+                }
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { if (alive() && libraryRead.current(ticket)) state.libraryError = onlineErrorMessage(e) }
-            finally { if (alive() && libraryRead.current(ticket)) state.libraryLoading = false }
+            catch (e: Exception) { if (current()) {
+                state.libraryError = onlineErrorMessage(e)
+                if (canFocus()) target("online:retry-library", replacingContent = true)
+            } }
+            finally { if (current()) state.libraryLoading = false }
         }
+    }
+    fun turnLibraryPage(offset: Int) {
+        savePosition()
+        loadLibrary(offset, focusRow = 0)
     }
     fun loadSources() {
         // A new authoritative source read supersedes directory work already in flight.
@@ -252,9 +271,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
         state.resetRecommendations()
         if (state.section == "recommendations" && state.sources?.items?.none { it.id == id && it.recommendationsSupported } != false)
             state.section = "search"
-        state.sourceId = id; state.results = null; state.searchSession = null; state.searchError = ""; state.searchPage = 1; state.searching = false
-        state.categories = emptyList(); state.categoryId = ""; state.year = ""; state.yearInput = ""; state.query = ""
-        state.loadedSelection = null; state.cataloguePending = true
+        state.switchCatalogueSource(id)
         loadHealth()
     }
     fun changeQuery(value: String) {
@@ -270,7 +287,8 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                returnFocus: String? = null, append: Boolean = false, refreshSession: Boolean = false) {
         val source = selection?.sourceId ?: state.sourceId
         val selected = state.sources?.items?.firstOrNull { it.id == source } ?: return
-        val request = selection ?: OnlineCatalogSelection(source, state.query.trim(), state.categoryId, state.year)
+        // Automatic loads may browse a directory, but must never send unsubmitted text.
+        val request = selection ?: state.directorySelection()
         val query = request.query
         if (source != state.sourceId || !selected.enabled || state.sources?.enabled != true || state.sourcesLoading || state.sourcesError.isNotBlank() ||
             query.isBlank() && !selected.browseSupported && selected.provider != "open_catalog") return
@@ -283,8 +301,10 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
         var offset = base.size
         savePosition(); resetDetail(); state.keyboard = false
         state.cataloguePending = false
-        if (returnFocus != null) target(returnFocus)
-        val requestedFocus = OnlineFocusTicket(focusVersion[0], memory.key, memory.revision)
+        if (query.isNotBlank()) state.rememberDirectory()
+        if (returnFocus != null && !append && !refreshSession) target(returnFocus)
+        val requestedFocus = OnlineFocusTicket(focusVersion[0], memory.key, memory.revision,
+            memory.directionalMoves.takeIf { append || refreshSession || focusResults })
         catalogue.start(scope) { ticket ->
             state.searching = true; state.searchError = ""; state.searchPage = page; state.loadedQuery = query
             state.loadedSelection = request
@@ -335,9 +355,9 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                         accept(continued)
                     }
                     coroutineContext.ensureActive()
-                    if (alive() && catalogue.current(ticket) &&
-                        requestedFocus.isCurrent(focusVersion[0], memory.key, memory.revision)) {
-                        if (focusResults) target(state.results?.items?.firstOrNull()?.let { "online:result:${it.externalId}" } ?: "online:search")
+                    if (alive() && catalogue.current(ticket) && requestedFocus.isCurrent(focusVersion[0], memory)) {
+                        if (append || refreshSession) target(state.continuationFocus(base.size), replacingContent = true)
+                        else if (focusResults) target(state.results?.items?.firstOrNull()?.let { "online:result:${it.externalId}" } ?: "online:search")
                         else if (returnFocus != null) target(returnFocus)
                     }
                     return@start
@@ -348,7 +368,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 if (alive() && catalogue.current(ticket) && source == state.sourceId) {
                     state.results = value
                     if (value.categories.isNotEmpty()) state.categories = value.categories
-                    if (requestedFocus.isCurrent(focusVersion[0], memory.key, memory.revision)) {
+                    if (requestedFocus.isCurrent(focusVersion[0], memory)) {
                         if (focusResults) target(value.items.firstOrNull()?.let { "online:result:${it.externalId}" } ?: "online:search")
                         else if (returnFocus != null) target(returnFocus)
                     }
@@ -356,7 +376,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { if (alive() && catalogue.current(ticket)) {
                 state.searchError = onlineErrorMessage(e)
-                if (requestedFocus.isCurrent(focusVersion[0], memory.key, memory.revision)) target(returnFocus ?: "online:retry-search")
+                if (requestedFocus.isCurrent(focusVersion[0], memory)) target(returnFocus ?: "online:retry-search")
             } }
             finally { if (alive() && catalogue.current(ticket)) { state.searching = false; loadHealth() } }
         }
@@ -534,9 +554,17 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
         hostDialog = value
         if (!value.permissionRequired) checkHosts()
     }
+    fun refreshAfterRecordChange(id: String): () -> Unit {
+        val section = state.section
+        val moves = memory.directionalMoves
+        val index = state.library?.items?.indexOfFirst { it.item.id == id }?.takeIf { it >= 0 && !state.showingDetail }
+        return {
+            if (state.section == section) loadLibrary(focusRow = index?.takeIf { moves == memory.directionalMoves })
+        }
+    }
     fun favorite(id: String, value: Boolean, frozenScope: String) {
         if (id in state.mutating || frozenScope.isBlank()) return
-        if (!state.showingDetail) target(onlineSectionFocus(state.section))
+        val refreshRecords = refreshAfterRecordChange(id)
         state.mutating += id
         scope.launch {
             try {
@@ -547,7 +575,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                     if (!state.showingDetail && state.section == "recommendations" && memory.key.startsWith("online:pick:"))
                         target(memory.key, replacingContent = true)
                     state.recommendationInputsChanged()
-                    state.notice = ""; loadItem(); loadLibrary()
+                    state.notice = ""; loadItem(); refreshRecords()
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { if (alive()) state.notice = onlineErrorMessage(e) }
@@ -557,7 +585,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
     fun deleteHistory(row: OnlineLibraryEntry, frozenScope: String) {
         val id = row.item.id
         if (id in state.mutating || frozenScope.isBlank()) return
-        if (!state.showingDetail) target(onlineSectionFocus(state.section))
+        val refreshRecords = refreshAfterRecordChange(id)
         state.mutating += id
         scope.launch {
             try {
@@ -567,7 +595,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                     state.library = state.library?.copy(scopeToken = result.scopeToken)
                     state.item = state.item?.copy(scopeToken = result.scopeToken)
                     state.notice = "已清除当前模式下此内容的观看记录。旧播放页需重新播放后才能保存。"
-                    loadItem(); loadLibrary()
+                    loadItem(); refreshRecords()
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { if (alive()) state.notice = onlineErrorMessage(e) }
@@ -641,8 +669,12 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 state.cacheLibrary = value
                 cacheRefreshing = false
                 if (fallback != null) target(fallback, replacingContent = true)
-                if (!value.enabled || !value.hasActiveTasks) break
-                delay(3_000)
+                if (!value.enabled) break
+                when {
+                    value.hasActiveTasks -> delay(3_000)
+                    value.items.any { (it.stateCounts["failed"] ?: 0) > 0 } -> delay(15_000)
+                    else -> break
+                }
             }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
@@ -652,13 +684,62 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
             }
         } finally { cacheRefreshing = false }
     }
+    val cacheActions = remember(api, state.cacheItemId) { OnlineCacheActions() }
+    val activeActions by rememberUpdatedState(cacheActions)
+    fun retryFailed() {
+        val snapshot = state.cacheDetail ?: return
+        if (!currentlyVisible || snapshot.retryIds.isEmpty() || cacheActions.retrying || cacheActions.refreshing) return
+        cacheActions.retrying = true
+        cacheActions.message = ""
+        state.notice = ""
+        val generation = api.viewing?.generation
+        val originalMode = api.viewing?.mode
+        fun current() = alive() && activeActions === cacheActions && state.cacheItemId == snapshot.detail.item.id &&
+            api.viewing?.generation == generation && api.viewing?.mode == originalMode
+        fun submit(granted: Boolean) {
+            if (!current()) return
+            if (!granted) { cacheActions.retrying = false; return }
+            scope.launch {
+                try {
+                    val count = online.retryFailedCache(snapshot)
+                    coroutineContext.ensureActive()
+                    if (current()) {
+                        cacheActions.requestUnlock = false
+                        cacheActions.refresh(cacheRetryFeedback(snapshot.retryIds.size, count))
+                    }
+                } catch (error: CancellationException) { throw error }
+                catch (error: Exception) {
+                    if (current()) {
+                        if (error is ApiException && error.status == 403) cacheActions.requestUnlock = true
+                        cacheActions.refresh(cacheRetryError(error))
+                    }
+                } finally { if (current()) cacheActions.retrying = false }
+            }
+        }
+        if (cacheActions.requestUnlock || api.viewing?.let { it.enabled && !it.managementUnlocked } == true)
+            onRequestManagement(::submit)
+        else submit(true)
+    }
+    LaunchedEffect(cacheActions, cacheActions.message) {
+        if (cacheActions.message.isNotBlank()) {
+            delay(5_000)
+            cacheActions.message = ""
+        }
+    }
     val visibleCacheId = state.cacheItemId.takeIf { visible && state.cacheDetail != null }
-    LaunchedEffect(api, refresh, visibleCacheId) {
-        if (visibleCacheId == null) return@LaunchedEffect
+    var recheckCache by remember(api) { mutableStateOf(state.cacheDetail != null) }
+    LaunchedEffect(api, refresh, visibleCacheId, cacheActions.refreshRequest) {
+        if (visibleCacheId == null) {
+            recheckCache = state.cacheDetail != null
+            return@LaunchedEffect
+        }
+        var immediate = recheckCache || cacheActions.refreshing
+        recheckCache = false
         while (isActive && alive()) {
-            val previous = state.cacheDetail?.takeIf { it.hasActiveTasks } ?: break
+            val previous = state.cacheDetail ?: break
             fun current() = alive() && state.cacheItemId == visibleCacheId && state.cacheDetail === previous
-            delay(if (progressError.isEmpty()) 2_500L else 6_000L)
+            if (!immediate) delay(cachePollDelay(previous, progressError.isNotEmpty()) ?: break)
+            immediate = false
             if (!current()) break
             try {
                 val (updated, playable) = withContext(Dispatchers.Default) {
@@ -667,6 +748,8 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 }
                 if (!current()) break
                 progressError = ""
+                if (cacheActions.refreshing && cacheActions.message.isBlank()) cacheActions.message = "缓存状态已刷新"
+                cacheActions.refreshing = false
                 state.cacheDetail = updated
                 if (playable != null) {
                     state.detail = playable
@@ -685,7 +768,9 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                     state.detailError = onlineErrorMessage(e)
                     break
                 }
-                progressError = "缓存进度更新失败，正在重试…"
+                cacheActions.refreshing = false
+                progressError = if (cachePollDelay(previous, true) != null) "缓存进度更新失败，稍后自动重试"
+                    else "缓存状态更新失败，请重新刷新"
             }
         }
     }
@@ -727,6 +812,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
         fun discard() { if (state.pendingFocus == wanted && pendingFocusTicket === ticket) { state.pendingFocus = null; pendingFocusTicket = null } }
         if (!stillCurrent()) { discard(); return@LaunchedEffect }
         if ((state.sourcesLoading || waitingForPicks) && wanted.startsWith("online:pick:")) return@LaunchedEffect
+        if (state.sourcesLoading && wanted.startsWith("online:record:")) return@LaunchedEffect
         val filter = wanted in setOf("online:root", "online:year", "online:source-button", "online:search")
         if (state.detailLoading || state.section != "cache" && state.libraryLoading || state.searching && !filter) return@LaunchedEffect
         withFrameNanos { }
@@ -772,7 +858,16 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 if (old.isNotBlank()) target(old, replacingContent = true)
             }
             state.keyboard -> { state.keyboard = false; target("online:search") }
-            showingRecommendations -> selectSection("search")
+            state.section != "search" -> {
+                selectSection("search")
+                val saved = state.position(state.contentKey).focus
+                if (saved.isNotBlank()) target(saved, replacingContent = true)
+            }
+            state.canReturnToDirectory() -> {
+                savePosition(); resetDetail()
+                state.restoreDirectory()
+                target(state.position(state.contentKey).focus.ifBlank { "online:search" }, replacingContent = true)
+            }
             else -> back()
         }
     }
@@ -809,6 +904,11 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 onAutoplayChange = { value -> state.autoplay = value; preferences.edit().putBoolean(preferenceKey, value).apply() },
                 onCheckHosts = ::openHostDialog, hostDialogOpen = hostDialog != null, localCache = state.cacheDetail != null,
                 cache = state.cacheDetail,
+                cacheActions = cacheActions,
+                onRefreshCache = { if (!cacheActions.refreshing && !cacheActions.retrying) {
+                    state.notice = ""; cacheActions.refresh()
+                } },
+                onRetryFailed = ::retryFailed,
                 canOpenOnline = enabled && !state.sourcesLoading && state.sources?.items?.any { it.id == detail.source.id && it.enabled } == true,
                 onOpenOnline = { openDetail(detail.source.id, state.detailExternalId, onlineOnly = true) })
             else -> Status("正在读取线路与分集…", icon = "loading")
@@ -826,7 +926,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
         selectSection(section)
         if (section == "search" && canBrowse && (searchMode || state.loadedSelection == null)) {
             state.notice = ""
-            search(selection = OnlineCatalogSelection(state.sourceId, categoryId = state.categoryId, year = state.year),
+            search(selection = state.directorySelection(),
                 focusResults = false, returnFocus = "online:tab:search")
         }
     }
@@ -834,6 +934,7 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
         val query = state.query.trim()
         if (query.isBlank() && !canBrowse) return
         selectSection("search")
+        state.notice = ""
         val request = state.submittedSelection(selectedSource?.searchFiltersSupported == true)
         if (query.isNotBlank() && selectedSource?.searchFiltersSupported != true) {
             if (state.categoryId.isNotBlank() || state.year.isNotBlank()) state.notice = "当前服务暂不支持搜索内筛选，本次仅按片名搜索。"
@@ -899,6 +1000,10 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                         OnlineFilters(tree, state.categoryId, state.year, selectedSource, searchMode,
                             onCategory = { picker = OnlinePicker.Category },
                             onYear = { picker = OnlinePicker.Year }, onSource = { picker = OnlinePicker.Source },
+                            onClear = {
+                                val focusKey = if (tree.channels.isNotEmpty()) "online:root" else "online:year"
+                                search(selection = state.clearFilters(), focusResults = false, returnFocus = focusKey)
+                            },
                             focus = { key -> Modifier.onlineFocus(key) })
                     }
                     val progressive = state.searchSession
@@ -998,10 +1103,10 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                 state.libraryError.isNotBlank() -> item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Status(state.libraryError, icon = "error")
-                        TvAction("重试记录", { loadLibrary() }, Modifier.onlineFocus("online:retry-library"), icon = "refresh")
+                        TvAction("重试记录", { loadLibrary(focusRow = 0) }, Modifier.onlineFocus("online:retry-library"), icon = "refresh")
                     }
                 }
-                state.library?.items.isNullOrEmpty() -> item { Status(when (state.section) {
+                state.library?.items.isNullOrEmpty() -> item { Status(if (state.libraryOffset > 0) "这一页已没有记录，请返回上一页。" else when (state.section) {
                     "favorites" -> "还没有收藏的在线内容；打开详情后可收藏到本电视。"
                     "history" -> "还没有观看历史；实际开始播放后会保存进度。"
                     else -> "暂时没有继续观看的内容。"
@@ -1024,12 +1129,16 @@ fun OnlineScreen(api: JzApi, memory: FocusMemory, refresh: Int = 0,
                     }
                 }
             }
-            state.library?.takeIf { it.total > 20 && !state.libraryLoading && state.libraryError.isBlank() }?.let { library -> item(key = "library-pagination") {
+            if (state.libraryOffset > 0 && !state.libraryLoading &&
+                (state.libraryError.isNotBlank() || state.library?.items.isNullOrEmpty())) item(key = "library-previous") {
+                TvAction("返回上一页", { turnLibraryPage((state.libraryOffset - 20).coerceAtLeast(0)) },
+                    Modifier.onlineFocus("online:previous-library"), icon = "back")
+            } else state.library?.takeIf { it.total > 20 && !state.libraryLoading && state.libraryError.isBlank() }?.let { library -> item(key = "library-pagination") {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TvAction("上一页", { savePosition(); loadLibrary((state.libraryOffset - 20).coerceAtLeast(0)); target("online:previous-library") },
+                    TvAction("上一页", { turnLibraryPage((state.libraryOffset - 20).coerceAtLeast(0)) },
                         Modifier.onlineFocus("online:previous-library"), enabled = state.libraryOffset > 0, icon = "back")
                     Text("第 ${state.libraryOffset / 20 + 1} 页 · ${library.total} 项", color = Muted)
-                    TvAction("下一页", { savePosition(); loadLibrary(state.libraryOffset + 20); target("online:next-library") },
+                    TvAction("下一页", { turnLibraryPage(state.libraryOffset + 20) },
                         Modifier.onlineFocus("online:next-library"), enabled = state.libraryOffset + 20 < library.total && state.libraryOffset + 20 <= 1000, icon = "forward")
                 }
             } }

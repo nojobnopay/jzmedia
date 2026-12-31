@@ -64,6 +64,7 @@ internal fun cacheBadge(item: OnlineCacheItem): CacheBadge {
 @Composable
 internal fun OnlineCacheCard(api: JzApi, item: OnlineCacheItem, onClick: () -> Unit, modifier: Modifier) {
     val badge = cacheBadge(item)
+    val failed = item.stateCounts["failed"] ?: 0
     val percent = cachePercent(badge.fraction)
     val caption = when {
         item.kind == "movie" && item.totalCount == 1 -> "电影"
@@ -75,6 +76,12 @@ internal fun OnlineCacheCard(api: JzApi, item: OnlineCacheItem, onClick: () -> U
         contentDescription = listOf(item.title, onlineCacheSummary(item), percent).filter(String::isNotBlank).joinToString("，")
     }) {
         Poster(api, item.posterPath.orEmpty(), item.title, Modifier.fillMaxSize(), showPlaceholderLabel = false)
+        if (failed > 0 && badge.icon == "download") {
+            Text("$failed 项失败", color = DesignTokens.Warning, style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                    .background(Color.Black.copy(alpha = .88f), MaterialTheme.shapes.small)
+                    .padding(horizontal = 6.dp, vertical = 3.dp))
+        }
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .95f))))
             .padding(start = 6.dp, end = 6.dp, top = 18.dp, bottom = 8.dp),

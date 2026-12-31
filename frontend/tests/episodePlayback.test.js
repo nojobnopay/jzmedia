@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {followingPlayback} from '../src/episodePlayback.js'
+import { effectScope, ref } from 'vue'
+import { followingPlayback, useEpisodeAutoplay } from '../src/episodePlayback.js'
+import { viewing } from '../src/viewing.js'
+import { deferred } from './helpers/renderHarness.js'
 
 test('chained playback advances from the playing item and preserves version across seasons',async()=>{
  const requested=[]
@@ -32,4 +35,70 @@ test('a next episode marked missing by the scanner stops autoplay even without a
   }), label => { notice = label })
   assert.equal(next, null)
   assert.match(notice, /S01E02/)
+})
+
+test('local autoplay defaults on and keeps separate settings for each viewing mode and online sources', async t => {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const values = new Map([['jzmedia.online.autoplay.normal', 'false']])
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => values.get(key), setItem: (key, value) => values.set(key, value),
+  } })
+  const scope = effectScope()
+  t.after(() => {
+    scope.stop()
+    viewing.mode = 'normal'
+    if (saved) Object.defineProperty(globalThis, 'localStorage', saved)
+    else delete globalThis.localStorage
+  })
+  const requests = []
+  const current = ref({ id: 44 })
+  const create = () => scope.run(() => useEpisodeAutoplay(current, ref('season'), async path => {
+    requests.push(path)
+    return { next: { id: 45, season: 2, episode: 1, version: 2 } }
+  }))
+  const playback = create()
+  assert.equal(playback.autoplay.value, true)
+  playback.setAutoplay(false)
+  assert.equal(create().autoplay.value, false, 'applies to another local entry point')
+  await playback.onEnded('测试剧')
+  assert.deepEqual(requests, [])
+  assert.equal(current.value, null)
+  viewing.mode = 'private'
+  assert.equal(playback.autoplay.value, true)
+  current.value = { id: 44 }
+  await playback.onEnded('测试剧')
+  assert.equal(current.value.id, 45)
+  assert.deepEqual(requests, ['/api/tv/episodes/44/next'])
+  viewing.mode = 'children'
+  playback.setAutoplay(false)
+  viewing.mode = 'private'
+  assert.equal(playback.autoplay.value, true)
+  viewing.mode = 'normal'
+  assert.equal(playback.autoplay.value, false)
+  playback.setAutoplay(true)
+  assert.equal(values.get('jzmedia.online.autoplay.normal'), 'false')
+  assert.equal(values.get('jzmedia.local.autoplay.children'), 'false')
+})
+
+test('a late next episode cannot restart playback after cancellation, close, change of context or unmount', async () => {
+  for (const action of ['disable', 'close', 'move', 'version', 'unmount']) {
+    const scope = effectScope()
+    const response = deferred()
+    const current = ref({ id: 1 }), route = ref('a')
+    let reads = 0
+    const playback = scope.run(() => useEpisodeAutoplay(current, route, () => { reads++; return response.promise }))
+    const end = playback.onEnded('测试剧')
+    await playback.onEnded('测试剧')
+    assert.equal(reads, 1)
+    if (action === 'disable') { playback.setAutoplay(false); playback.setAutoplay(true) }
+    if (action === 'close') current.value = null
+    if (action === 'move') route.value = 'b'
+    if (action === 'version') current.value = { id: 7 }
+    if (action === 'unmount') scope.stop()
+    response.resolve({ next: { id: 2, season: 1, episode: 2 } })
+    await end
+    assert.equal(current.value?.id, ({ version: 7, move: 1, unmount: 1 })[action], action)
+    assert.equal(playback.notice.value, '')
+    scope.stop()
+  }
 })

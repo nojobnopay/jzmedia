@@ -1,22 +1,22 @@
 <template>
-  <section class="tv-collection-status" aria-label="播出与收藏信息">
+  <section class="tv-collection-status" aria-label="播出与入库信息">
     <details class="collection-details">
       <summary>
         <span v-if="snapshot?.latest_episode" class="latest-update">
           {{ latestHeading }} {{ tvEpisodeLabel(snapshot.latest_episode) }}<span v-if="snapshot.latest_episode.air_date"> · {{ snapshot.latest_episode.air_date }}</span>
           <span> · {{ collectionLabel(snapshot.latest_episode) }}</span>
         </span>
-        <span v-else-if="loading && !snapshot">正在读取播出与收藏资料…</span>
+        <span v-else-if="loading && !snapshot">正在读取播出与入库资料…</span>
         <span v-else-if="!snapshot?.checked_at">{{ matched ? '尚未获取播出资料' : '确认 TMDB 匹配后可查看最新播出资料' }}</span>
         <span v-else>暂无近期播出信息</span>
       </summary>
       <div class="collection-tools">
-        <p>收藏范围：{{ scopeLabel || '当前媒体库' }}<template v-if="checkedTime(snapshot?.checked_at)"> · 资料更新于 {{ checkedTime(snapshot.checked_at) }}</template></p>
+        <p>入库范围：{{ scopeLabel || '当前媒体库' }}<template v-if="checkedTime(snapshot?.checked_at)"> · 资料更新于 {{ checkedTime(snapshot.checked_at) }}</template></p>
         <JzButton v-if="matched && !isChildren" size="compact" variant="ghost" icon="refresh" :loading="checking"
           @click="$emit('check')">{{ checking ? '检查中…' : '检查更新' }}</JzButton>
       </div>
     </details>
-    <p v-if="missing.length" class="missing-seasons">尚未收藏：{{ missing.map(tvSeasonLabel).join('、') }}</p>
+    <p v-if="missing.length" class="missing-seasons">尚未入库：{{ missing.map(tvSeasonLabel).join('、') }}</p>
     <p v-if="notice" class="collection-note" role="status">{{ notice }}<JzButton size="compact" variant="ghost" @click="$emit('retry')">重新读取</JzButton></p>
     <p v-if="error || snapshot?.error" class="collection-error" role="status">{{ airingErrorText(error || snapshot.error) }}<template v-if="snapshot?.checked_at">，正在显示上次资料。</template>
       <JzButton size="compact" variant="ghost" @click="$emit('retry')">重新读取</JzButton>

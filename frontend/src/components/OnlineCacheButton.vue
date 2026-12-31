@@ -14,7 +14,7 @@
     <AppIcon v-else :name="icon" :size="16" />
     <span class="online-cache-entry-text">
       <span>{{ movie ? entry.line_label : entry.label }}</span>
-      <small v-if="!editing && entry.state === 'downloading'">{{ percent || downloaded }}</small>
+      <small v-if="hint" :class="{ 'online-cache-failed-label': entry.state === 'failed' }">{{ hint }}</small>
       <small v-if="!movie && multipleLines">{{ entry.line_label }}</small>
     </span>
   </JzButton>
@@ -47,6 +47,14 @@ const actionLabel = computed(() => {
   if (!operation.value) return '正在删除'
   if (props.editing) return '选择'
   return { play: '播放', retry: '重试', resume: '继续缓存', pause: '暂停缓存' }[operation.value]
+})
+const hint = computed(() => {
+  const state = props.entry.state
+  if (props.editing || (!props.enabled && operation.value !== 'pause')) return onlineCacheState(state)
+  if (state === 'ready') return ''
+  if (state === 'downloading') return '暂停 · ' + (percent.value || downloaded.value)
+  if (state === 'queued') return '排队 · 暂停'
+  return actionLabel.value
 })
 const description = computed(() => {
   const e = props.entry

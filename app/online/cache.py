@@ -392,14 +392,16 @@ def _wait(work):
 
 
 def _clear_invalid_package(row):
+    if row.get("error_code") not in {"online_cache_corrupt", "online_cache_probe_failed",
+                                     "online_cache_duration_mismatch"}:
+        return False
     _verify_root()
     files.verify_identity(row.get("storage_identity"))
     directory = files.directory(row["id"], create=True)
     for entry in directory.iterdir():
         if entry.name != row.get("poster_name"):
             files.path(row["id"], entry.name).unlink()
-    return ledger.update(row["id"], package={}, downloaded_bytes=0, total_bytes=None,
-                         completed_resources=0, total_resources=0)
+    return True
 
 
 def action(task_id, requested_action):
@@ -419,22 +421,47 @@ def action(task_id, requested_action):
         else:
             if row["state"] == "downloading":
                 return public_entry(row)
-            if row.get("error_code") in {"online_cache_corrupt", "online_cache_probe_failed",
-                                         "online_cache_duration_mismatch"}:
-                row = _clear_invalid_package(row)
-            ledger.update(task_id, state="queued", error_code="", speed_bytes_per_second=0)
+            ledger.requeue({task_id: _clear_invalid_package(row)}, expected_state=row["state"])
         result = public_entry(ledger.get(task_id))
     _wake()
     return result
 
 
-def delete(ids, *, before_delete=None):
+def _validated_ids(ids):
     if (not isinstance(ids, list) or len(ids) > 20000
             or any(not isinstance(task_id, str) or not files._ID.fullmatch(task_id) for task_id in ids)):
         raise CacheError("invalid_online_cache_request", 422)
+    return list(dict.fromkeys(ids))
+
+
+def retry_failed(ids):
+    ids = _validated_ids(ids)
+    prepared = {}
+    errors = {}
+    with _mutation:
+        rows = ledger.retry_rows(ids)
+        for task_id in ids:
+            row = rows.get(task_id)
+            if row is None:
+                errors[task_id] = "online_cache_not_found"
+            elif row["state"] == "failed":
+                try:
+                    prepared[task_id] = _clear_invalid_package(row)
+                except (CacheError, OSError) as error:
+                    errors[task_id] = getattr(error, "category", "online_cache_storage_unavailable")
+        queued = ledger.requeue(prepared, expected_state="failed") if prepared else set()
+    if queued:
+        _wake()
+    return {"results": [{"id": task_id, "retried": task_id in queued,
+                         "error_code": "" if task_id in queued else errors.get(task_id, "online_cache_action_unavailable")}
+                        for task_id in ids]}
+
+
+def delete(ids, *, before_delete=None):
+    ids = _validated_ids(ids)
     results = []
     with _mutation:
-        for task_id in dict.fromkeys(ids):
+        for task_id in ids:
             try:
                 row = ledger.get(task_id)
                 if row is not None:

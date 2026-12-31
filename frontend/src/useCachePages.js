@@ -1,4 +1,5 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { onlineEpisodeNumberIndex } from './onlineEpisodes.js'
 
 function blockPadding(element) {
   const style = window.getComputedStyle(element)
@@ -26,17 +27,12 @@ function capacity(grid, count) {
   // filter shares its toolbar and remains visible even on a single page.
   const tools = manager.querySelector('.online-cache-tools')
   if (tools.querySelector('nav')) {
-    const filter = tools.querySelector('.online-cache-filter')
+    const filter = tools.querySelector('.online-cache-failures')
     const reclaimed = height(tools) + (filter ? -height(filter) : parseFloat(window.getComputedStyle(tools).marginTop))
     const full = fit(available + reclaimed)
     if (count <= full) return full
   }
   return fit(available)
-}
-
-function episodeNumber(label) {
-  const match = label.normalize('NFKC').trim().match(/^(?:第\s*|EP\s*)?(\d+)\s*(?:集|话|話|期|$)/i)
-  return match ? Number(match[1]) : null
 }
 
 export function useCachePages(itemId, entries, failedOnly) {
@@ -54,6 +50,9 @@ export function useCachePages(itemId, entries, failedOnly) {
   })
   const count = computed(() => entries.value.length)
   const pages = computed(() => Math.ceil(count.value / size.value))
+  const groups = computed(() => Array.from({ length: pages.value }, (_, index) => ({
+    index, label: `${index * size.value + 1}–${Math.min((index + 1) * size.value, count.value)}`,
+  })))
   const visibleEntries = computed(() => entries.value.slice(page.value * size.value, (page.value + 1) * size.value))
   const jump = ref(''), jumpError = ref(''), highlight = ref('')
   function clearJump() {
@@ -71,8 +70,7 @@ export function useCachePages(itemId, entries, failedOnly) {
     remember(index * size.value)
   }
   async function locate() {
-    const value = jump.value.trim()
-    const index = /^\d+$/.test(value) ? entries.value.findIndex(entry => episodeNumber(entry.label) === Number(value)) : -1
+    const index = onlineEpisodeNumberIndex(entries.value, jump.value)
     if (index < 0) {
       jumpError.value = '未找到该集'
       return
@@ -112,5 +110,5 @@ export function useCachePages(itemId, entries, failedOnly) {
       cancelAnimationFrame(frame)
     })
   }, { flush: 'post' })
-  return { grid, size, page, pages, visibleEntries, changePage, remember, jump, jumpError, highlight, locate, anchors }
+  return { grid, size, page, pages, groups, visibleEntries, changePage, remember, jump, jumpError, highlight, locate, anchors }
 }

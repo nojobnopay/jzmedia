@@ -26,6 +26,51 @@ import org.junit.Test
 class OnlineEpisodeInteractionTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun remoteLocatesFailuresAcrossPagesAndCanRetryWithoutStartingPlayback() {
+        val device = InstrumentationRegistry.getInstrumentation()
+        device.setInTouchMode(false)
+        val api = JzApi("http://127.0.0.1/")
+        val source = OnlineSource("src_" + "1".repeat(32), "合成片源", "maccms")
+        val item = OnlineCatalogItem("itm_" + "2".repeat(32), source.id, "tv", "测试剧集")
+        val line = "ln_" + "3".repeat(32)
+        val entries = List(152) { index ->
+            val id = OnlineIdentity(source.id, item.id, "episode", "ep_" + index.toString(16).padStart(32, '0'), line)
+            OnlineEntry("第${index + 1}集", id, "hls", true, "")
+        }
+        val detail = OnlineDetail(source, item, "", "", listOf(OnlineLine(line, "线路", entries)))
+        val tasks = listOf(101, 151).map { n ->
+            OnlineCacheEntry(entries[n].identity!!, "failed", taskId = "oc_" + n.toString(16).padStart(32, '0'))
+        }
+        val snapshot = mutableStateOf(OnlineCacheDetail(detail, "1", tasks, supportsBatchRetry = true))
+        val ui = OnlineDetailUiState()
+        val memory = FocusMemory("nav:online")
+        var attempts = 0
+        rule.setContent {
+            MaterialTheme(typography = TvTypography) {
+                OnlineDetailScreen(api, snapshot.value.playableDetail(), null, line, false, false, true, false, "",
+                    ui, memory, null, onSelectLine = {}, onPlay = { error("定位不应起播") },
+                    onFavorite = {}, onAutoplayChange = {}, localCache = true, cache = snapshot.value,
+                    onRetryFailed = {
+                        attempts++
+                        snapshot.value = snapshot.value.copy(entries = tasks.map { it.copy(state = "queued") })
+                    })
+            }
+        }
+        fun press(action: String) {
+            rule.onNodeWithText(action).performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
+            device.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+            rule.waitForIdle()
+        }
+        press("定位失败 (2)")
+        rule.onNodeWithText("第102集").assertIsFocused()
+        press("定位失败 (2)")
+        rule.onNodeWithText("第152集").assertIsFocused()
+        press("重试本剧失败项 (2)")
+        rule.onNodeWithText("刷新缓存状态").assertIsFocused()
+        rule.onNodeWithText("定位失败 (2)").assertDoesNotExist()
+        assertEquals(1, attempts)
+    }
+
     @Test fun remoteJumpProgressAndPlaybackReturnKeepTheSameEpisode() {
         val device = InstrumentationRegistry.getInstrumentation()
         device.setInTouchMode(false)

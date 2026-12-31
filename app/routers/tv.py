@@ -346,7 +346,8 @@ def _season_cast_with_fallback(show_tmdb_id, season_cast: list) -> tuple[list, s
 
 @router.get("/shows/{show_id}/seasons/{season}")
 def season_detail(show_id: int, season: int, offset: int = 0, limit: int = 100,
-                 verify: str = "0", version: int | None = Query(default=None, ge=1)):
+                 verify: str = "0", version: int | None = Query(default=None, ge=1),
+                 include_index: bool = False):
     """季详情（Plex 式季页）：季元数据 + 演职（本季→全剧回退）+ 本季集分页
     （存在性/断点/已看）+ 本季下一集（季内连播）+ 已看计数。
 
@@ -373,7 +374,11 @@ def season_detail(show_id: int, season: int, offset: int = 0, limit: int = 100,
         meta = {"show_id": int(show_id), "season": sn, "name": "",
                 "overview": "", "air_date": "", "poster_path": "",
                 "episode_count": total, "cast": []}
-    eps = store.list_season_episodes(show_id, sn, offset=offset, limit=limit, version=version)
+    season_rows = store.list_season_episodes(show_id, sn)
+    # Pagination, merged-file jumps and resume must use the same ordered files.
+    selected = season_rows if version is None else [
+        row for row in season_rows if store.episode_version(row.get("file_path")) == version]
+    eps = selected[offset:offset + limit]
     progress = store.episode_progress_map(show_id)
     verified, stale, emap = False, False, {}
     mode = str(verify or "0").lower()
@@ -401,6 +406,11 @@ def season_detail(show_id: int, season: int, offset: int = 0, limit: int = 100,
     cast, cast_source = _season_cast_with_fallback(
         show.get("tmdb_id"), list(meta.get("cast") or []))
     nxt = store.season_next_episode(show_id, sn, version=version)
+    # Only a saved playback position identifies an actual viewing. Manually
+    # marking a season watched also sets watched_at on every file.
+    last_played = max(
+        (row["id"] for row in selected if progress.get(row["id"], {}).get("position", 0) > 0),
+        key=lambda eid: (progress[eid]["last_played_at"], eid), default=None)
     return {
         "show_id": int(show_id),
         "show_title": show.get("title") or "",
@@ -415,7 +425,7 @@ def season_detail(show_id: int, season: int, offset: int = 0, limit: int = 100,
         "poster_path": meta.get("poster_path") or "",
         "episode_count": all_total,
         "versions": versions,
-        "distinct_count": len({n for e in store.list_season_episodes(show_id, sn)
+        "distinct_count": len({n for e in season_rows
                                for n in range(int(e["episode"]), max(int(e["episode"]), int(e.get("episode_end") or 0)) + 1)}),
         "total": total,
         "offset": offset,
@@ -425,7 +435,10 @@ def season_detail(show_id: int, season: int, offset: int = 0, limit: int = 100,
         "cast": cast,
         "cast_source": cast_source,
         "episodes": payloads,
-        "next_episode": _episode_payload(nxt) if nxt else None,
+        **({"episode_index": [[e["id"], e["episode"], max(e["episode"], e.get("episode_end") or 0)]
+                              for e in selected]} if include_index else {}),
+        "last_played_episode_id": last_played,
+        "next_episode": _episode_payload(nxt, progress.get(nxt["id"])) if nxt else None,
         "verified": verified,
         "stale": stale,
     }

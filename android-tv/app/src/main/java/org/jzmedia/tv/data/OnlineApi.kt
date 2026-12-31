@@ -103,6 +103,25 @@ class OnlineApi(val api: JzApi) {
 
     suspend fun cacheDetail(itemId: String): OnlineCacheDetail = readCacheDetail(itemId, null)
 
+    /** Freeze the visible item's failed IDs. A lost reply must not replay a write. */
+    suspend fun retryFailedCache(snapshot: OnlineCacheDetail): Int {
+        val ids = snapshot.retryIds
+        require(ids.isNotEmpty())
+        if (api.viewing?.mode == "children" || api.viewing?.let { it.enabled && !it.managementUnlocked } == true)
+            throw ApiException(403, "请先解锁管理权限", "management_required")
+        return read("POST", "/api/online/cache/tasks/retry", JSONObject().put("ids", org.json.JSONArray(ids)),
+            retryConnectionFailure = false) { body ->
+            val rows = body.getJSONArray("results")
+            val expected = ids.toMutableSet()
+            require(rows.length() == expected.size)
+            (0 until rows.length()).count { index ->
+                val result = rows.getJSONObject(index)
+                require(expected.remove(result.getString("id")))
+                result.get("retried") as Boolean
+            }
+        }
+    }
+
     private suspend fun readCacheDetail(itemId: String, previous: OnlineCacheDetail?): OnlineCacheDetail {
         checkedOnlineItem(itemId)
         return readCache("items/$itemId") {

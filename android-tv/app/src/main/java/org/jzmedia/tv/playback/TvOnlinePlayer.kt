@@ -54,6 +54,7 @@ import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -106,6 +107,16 @@ fun TvOnlinePlayer(api: JzApi, request: OnlinePlaybackRequest, onClose: () -> Un
     }
     key(controller) {
         val online = remember { OnlineApi(api) }
+        var directions by remember(state.localCache) {
+            mutableStateOf(request.episodeDirections?.takeIf { request.localCache == state.localCache })
+        }
+        LaunchedEffect(state.localCache, state.firstFrame) {
+            if (state.firstFrame && directions == null) {
+                directions = try { onlinePlaybackDirections(online, request, state.localCache) }
+                catch (error: CancellationException) { throw error }
+                catch (_: Exception) { emptySet() } // Navigation metadata must not interrupt playback.
+            }
+        }
         val scope = rememberCoroutineScope()
         val alternatives = remember { OnlineAlternativeSearch(online, scope, request.identity) }
         val comparison = remember { OnlineAlternativeSearch(online, scope, request.identity, quality = true) }
@@ -137,7 +148,7 @@ fun TvOnlinePlayer(api: JzApi, request: OnlinePlaybackRequest, onClose: () -> Un
                 QualityComparison(state.video, comparison, dismiss) { target ->
                     scope.launch { comparison.choose(target, request) { destination -> next(destination) } }
                 }
-            }) {
+            }, episodeDirections = directions.orEmpty()) {
             TvVideoSurface(controller.player, state.playing)
         }
     }
@@ -170,6 +181,7 @@ internal fun OnlinePlayerContent(request: OnlinePlaybackRequest, state: OnlinePl
                                  alternatives: List<OnlineAlternative> = emptyList(), selecting: Boolean = false,
                                  retryAlternatives: (() -> Unit)? = null, switchSource: (OnlineAlternative) -> Unit = {},
                                  comparison: @Composable ((() -> Unit) -> Unit)? = null,
+                                 episodeDirections: Set<OnlineEpisodeDirection> = request.episodeDirections.orEmpty(),
                                  video: @Composable () -> Unit = {}) {
     var controls by remember { mutableStateOf(true) }
     var menu by remember { mutableStateOf<String?>(null) }
@@ -364,7 +376,7 @@ internal fun OnlinePlayerContent(request: OnlinePlaybackRequest, state: OnlinePl
                 }
                 if (request.identity.kind == "episode") {
                     for (direction in OnlineEpisodeDirection.entries) {
-                        if (direction !in request.episodeDirections) continue
+                        if (direction !in episodeDirections) continue
                         item(direction.name) {
                             TvAction(direction.label, { actions.selectEpisode(direction) },
                                 controlFocus(direction.name).focusProperties { canFocus = !selecting }, enabled = !selecting,

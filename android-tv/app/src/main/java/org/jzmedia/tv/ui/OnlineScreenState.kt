@@ -26,6 +26,8 @@ import java.io.IOException
 class OnlineScreenState(initialSearchTitle: String = "") {
     var section by mutableStateOf("search")
     private var pendingSearchTitle = onlineSearchInput(initialSearchTitle).trim().takeIf { it.isNotEmpty() }
+    private val fromDiscovery = pendingSearchTitle != null
+    private var previousDirectory: Pair<OnlineCatalogSelection, OnlineSearchPage>? = null
     var query by mutableStateOf(pendingSearchTitle.orEmpty())
     var sourceId by mutableStateOf("")
     var sources by mutableStateOf<OnlineSources?>(null)
@@ -195,6 +197,52 @@ class OnlineScreenState(initialSearchTitle: String = "") {
 
     internal fun cancelPendingTitle() { pendingSearchTitle = null }
 
+    /** Keep one directory page, never a stack of submitted searches. */
+    internal fun rememberDirectory() {
+        val selection = loadedSelection?.takeIf { it.browsing && it.sourceId == sourceId } ?: return
+        val page = results?.takeIf { it.source.id == sourceId } ?: return
+        previousDirectory = selection to page.copy(categories = categories)
+    }
+
+    internal fun canReturnToDirectory() = !fromDiscovery && loadedSelection?.browsing == false
+
+    internal fun restoreDirectory() {
+        val previous = previousDirectory?.takeIf { it.first.sourceId == sourceId }
+        previousDirectory = null
+        loadedSelection = previous?.first
+        results = previous?.second
+        searchPage = previous?.second?.page ?: 1
+        categoryId = previous?.first?.categoryId.orEmpty()
+        year = previous?.first?.year.orEmpty()
+        yearInput = year
+        categories = previous?.second?.categories.orEmpty()
+        searchSession = null; loadedQuery = ""; searchError = ""; notice = ""
+        cataloguePending = previous == null
+    }
+
+    /** Preserve editor text only across an explicit source choice, never resubmit it. */
+    internal fun switchCatalogueSource(id: String) {
+        cancelPendingTitle()
+        previousDirectory = null
+        sourceId = id; results = null; searchSession = null; searchError = ""; searchPage = 1; searching = false
+        categories = emptyList(); categoryId = ""; year = ""; yearInput = ""; loadedQuery = ""
+        loadedSelection = null; cataloguePending = true
+        notice = if (query.isNotBlank()) "已保留输入的片名，选择“搜索”可在新来源查找。" else ""
+    }
+
+    internal fun directorySelection() = OnlineCatalogSelection(sourceId, categoryId = categoryId, year = year)
+
+    internal fun clearFilters(): OnlineCatalogSelection {
+        categoryId = ""; year = ""; yearInput = ""
+        return OnlineCatalogSelection(sourceId, loadedSelection?.query.orEmpty())
+    }
+
+    internal fun continuationFocus(previousCount: Int): String {
+        val firstNew = results?.items?.getOrNull(previousCount)
+        if (firstNew != null) return "online:result:${firstNew.externalId}"
+        return if (searchSession?.hasMore == true) "online:more-search" else "online:refresh-search"
+    }
+
     internal fun takeTitleSearch(): OnlineCatalogSelection? {
         val title = pendingSearchTitle ?: return null
         if (sourcesLoading || sourcesError.isNotBlank() || sources?.enabled != true ||
@@ -205,6 +253,7 @@ class OnlineScreenState(initialSearchTitle: String = "") {
 
     /** The host update may already be saved even if the following sources read fails. */
     internal fun beginHostRefresh() {
+        previousDirectory = null
         results = null; searchSession = null; searchError = ""; cataloguePending = true
         recommendationInputsChanged()
     }
@@ -231,6 +280,7 @@ class OnlineScreenState(initialSearchTitle: String = "") {
             previous?.recommendationsSupported != selected?.recommendationsSupported ||
             previous?.yearFilterSupported != selected?.yearFilterSupported ||
             previous?.searchFiltersSupported != selected?.searchFiltersSupported)
+        if (old != null && old.scopeToken != value.scopeToken) cancelPendingTitle()
         if (old == null || old.scopeToken != value.scopeToken || !value.enabled) categoryMemory.clear()
         else if (old != value) {
             val previousSources = old.items.associateBy { it.id }
@@ -239,6 +289,7 @@ class OnlineScreenState(initialSearchTitle: String = "") {
         sources = value
         sourceId = selected?.id.orEmpty()
         if (invalidated) {
+            previousDirectory = null
             invalidateRecommendations()
             if (section == "recommendations" && (!value.enabled || selected?.recommendationsSupported != true)) section = "search"
             results = null; searchSession = null; categories = emptyList(); categoryId = ""
@@ -418,6 +469,25 @@ internal fun onlineAvailabilityReason(reason: String): String = when (reason) {
 internal val onlineLibrarySections = listOf("favorites" to "收藏", "history" to "观看历史")
 internal val onlineRecordSections = onlineLibrarySections.map { it.first } + "continue"
 
+/** A deletion or completed playback can remove the last row on the requested page. */
+internal suspend fun onlineRecordPage(offset: Int, read: suspend (Int) -> OnlineLibrary): OnlineLibrary {
+    val page = read(offset)
+    if (offset == 0 || page.items.isNotEmpty() || page.total > offset) return page
+    if (page.total == 0) return page.copy(offset = 0)
+    return read((page.total - 1) / page.limit * page.limit)
+}
+
+internal fun OnlineLibrary.recordFocus(index: Int, section: String): String {
+    if (items.isEmpty() && offset > 0) return "online:previous-library"
+    val row = items.getOrNull(index.coerceAtMost(items.lastIndex)) ?: return onlineSectionFocus(section)
+    val action = when {
+        !row.available -> "more"
+        row.progress != null -> "resume"
+        else -> "detail"
+    }
+    return "online:record:${row.item.id}:$action"
+}
+
 internal fun onlineSectionFocus(section: String) =
     if (onlineLibrarySections.any { it.first == section }) "online:tab:more" else "online:tab:$section"
 
@@ -450,11 +520,13 @@ internal fun onlineFocusItemIndex(state: OnlineScreenState, key: String): Int? {
         }
         if (key == "online:retry-library") return body
         val rows = state.library?.items.orEmpty()
-        if (key == "online:previous-library" || key == "online:next-library") return body + rows.size
+        if (key == "online:previous-library" || key == "online:next-library")
+            return body + if (rows.isEmpty() || state.libraryError.isNotBlank()) 1 else rows.size
         return rows.indexOfFirst { key.startsWith("online:record:${it.item.id}:") }.takeIf { it >= 0 }?.let { body + it }
     }
     val source = state.sources?.items?.firstOrNull { it.id == state.sourceId }
     if (key == "online:source-button") return body.takeIf { source != null }
+    if (key == "online:clear-filters") return body.takeIf { state.categoryId.isNotBlank() || state.year.isNotBlank() }
     if (key == "online:root") return body.takeIf { source?.browseSupported == true &&
         (state.loadedSelection?.browsing != false || source.searchFiltersSupported) }
     if (key == "online:year") return body.takeIf { source?.browseSupported == true &&

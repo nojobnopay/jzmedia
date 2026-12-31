@@ -1,7 +1,7 @@
 <template>
-  <section v-if="active && mode !== 'off' && (items.length || error || loading)" class="tv-updates" aria-label="最近播出 · 尚未收藏">
+  <section v-if="active && mode !== 'off' && (items.length || error || loading)" class="tv-updates" aria-label="最近播出 · 尚未入库">
     <div class="updates-head">
-      <h3>最近播出<span v-if="items.length" class="updates-count">{{ items.length }} 部尚未收藏新集</span></h3>
+      <h3>最近播出<span v-if="items.length" class="updates-count">{{ items.length }} 部尚未入库新集</span></h3>
       <JzButton v-if="items.length" ref="updatesButton" size="compact" variant="ghost" :aria-expanded="expanded" aria-controls="tv-updates-list" @click="expanded = !expanded">{{ expanded ? '收起' : '查看更新' }}</JzButton>
     </div>
     <p v-if="loading && !items.length" class="updates-note" role="status">正在读取剧集更新…</p>
@@ -12,7 +12,7 @@
         <img v-if="item.poster_path" :src="posterUrl(item.poster_path)" alt="" loading="lazy" />
         <ArtworkPlaceholder v-else kind="poster" :label="item.title" class="update-poster" />
         <span class="update-copy"><strong>{{ item.title }}<span v-if="item.year" class="updates-year"> ({{ item.year }})</span></strong>
-          <span>{{ tvUpdateEpisodeLabel(item.events[0]) }}{{ item.events.length > 1 ? ' 等 ' + item.events.length + ' 集' : '' }} · 已播未收藏</span>
+          <span>{{ tvUpdateEpisodeLabel(item.events[0]) }}{{ item.events.length > 1 ? ' 等 ' + item.events.length + ' 集' : '' }} · 已播未入库</span>
           <span>{{ item.events[0].air_date }}<span v-if="item.events[0].title"> · {{ item.events[0].title }}</span></span>
         </span>
       </router-link>
